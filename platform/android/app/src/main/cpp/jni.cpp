@@ -1,0 +1,23 @@
+#include <jni.h>
+#include "sim.h"
+#include <new>
+static CsSim* sim(jlong p) { return reinterpret_cast<CsSim*>(p); }
+extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNIEnv*,jclass) {
+    CsSim* s = new(std::nothrow) CsSim(); if (!s) return 0;
+    cs_init(s);
+    int a=cs_add_gate(s,CS_INPUT,40,90,"A"), b=cs_add_gate(s,CS_INPUT,40,190,"B");
+    int g=cs_add_gate(s,CS_AND,190,140,"AND"), o=cs_add_gate(s,CS_OUTPUT,350,140,"OUT");
+    cs_connect(s,a,g,0); cs_connect(s,b,g,1); cs_connect(s,g,o,0);
+    return reinterpret_cast<jlong>(s);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong p){delete sim(p);}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeStep(JNIEnv*,jclass,jlong p){if(p)cs_step(sim(p));}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReverse(JNIEnv*,jclass,jlong p){if(p)cs_reverse(sim(p));}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReset(JNIEnv*,jclass,jlong p){if(p)cs_reset(sim(p));}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeToggleInput(JNIEnv*,jclass,jlong p,jint index){if(!p)return;CsSim*s=sim(p);for(int i=0;i<s->gate_count;i++)if(s->gates[i].type==CS_INPUT){if(index--==0){cs_set_input(s,i,!s->gates[i].value);return;}}}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateCount(JNIEnv*,jclass,jlong p){return p?cs_gate_count(sim(p)):0;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateType(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->type:-1;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateX(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->x:0;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateY(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->y:0;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateValue(JNIEnv*,jclass,jlong p,jint i){return p?cs_gate_value(sim(p),i):0;}
+extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeTicks(JNIEnv*,jclass,jlong p){return p?(jlong)cs_ticks(sim(p)):0;}
