@@ -66,6 +66,7 @@ static void render(void){
   for(int wx=grid_x;wx<=world_right;wx+=20)
    for(int wy=grid_y;wy<=world_bottom;wy+=20)
     pixel(vx(wx),vy(wy),0x2945);
+  if(area_anchor){line(vx(area_x),vy(area_y),vx(cursor_x),vy(area_y),0x07ff);line(vx(cursor_x),vy(area_y),vx(cursor_x),vy(cursor_y),0x07ff);line(vx(cursor_x),vy(cursor_y),vx(area_x),vy(cursor_y),0x07ff);line(vx(area_x),vy(cursor_y),vx(area_x),vy(area_y),0x07ff);}
   for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
   for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=selected_set[i]?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   placement_valid=can_place(cursor_x,cursor_y);
@@ -77,7 +78,7 @@ static void render(void){
   if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s",sim.gates[selected].name);}
   draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+START: menu");
   draw_text(0,7,"Ghost preview: green=valid, translucent red=blocked");
-  draw_text(0,8,"D-pad movement snaps to 20-unit grid");
+  draw_text(0,8,area_anchor?"Area select: move cursor to opposite corner":"D-pad movement snaps to 20-unit grid");
   pspDebugScreenSetXY(0,9);pspDebugScreenPrintf("Add: %d | Cursor: %d,%d | %s",add_type,cursor_x,cursor_y,placement_valid?"PLACE OK":"BLOCKED");
   pspDebugScreenSetXY(0,10);pspDebugScreenPrintf("Ticks: %llu | Running: %s | Stop: %d",cs_ticks(&sim),running?"yes":"no",cs_stop_reason(&sim));
  }else if(menu){
