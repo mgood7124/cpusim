@@ -95,7 +95,6 @@ jobs:
             gh release create cpusim-signing-key --prerelease --title "CPUSim PUBLIC Android signing identity" --notes "PUBLIC SIGNING IDENTITY: the keystore and its password are intentionally published here. Anyone can extract the key and sign apps that appear to share CPUSim's Android signing identity. This does not prove an APK was built or published by mgood7124."
           fi
           gh release upload cpusim-signing-key "signing/$ASSET" "signing/$PASSWORD_ASSET" --clobber
-          rm -f cpusim-release.jks
           echo "enabled=true" >> "$GITHUB_OUTPUT"
           echo "::warning::The Android signing password and encrypted keystore are public release assets. If regenerated, existing app installs may require uninstall/reinstall because Android signing identity changed."
       - name: Build Android APK
