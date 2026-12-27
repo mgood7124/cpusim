@@ -190,11 +190,6 @@ int main(void){
     if(pressed(bts,PSP_CTRL_RIGHT))cursor_x+=20;
     if(pressed(bts,PSP_CTRL_UP))cursor_y-=20;
     if(pressed(bts,PSP_CTRL_DOWN))cursor_y+=20;
-    selected=-1;
-    for(int i=0;i<sim.gate_count;i++){
-     CsGate *g=&sim.gates[i];
-     if(cursor_x>=g->x&&cursor_x<g->x+34&&cursor_y>=g->y&&cursor_y<g->y+24){selected=i;break;}
-    }
    }
    if(running){cs_step(&sim);if(cs_stop_reason(&sim))running=0;}
   }
