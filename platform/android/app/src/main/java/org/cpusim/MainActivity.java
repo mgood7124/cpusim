@@ -38,6 +38,9 @@ public class MainActivity extends Activity {
     private native static int nativeGateX(long p,int i);
     private native static int nativeGateY(long p,int i);
     private native static int nativeGateValue(long p,int i);
+    private native static int nativeGateInputA(long p,int i);
+    private native static int nativeGateInputB(long p,int i);
+    private native static void nativeMoveGate(long p,int i,int x,int y);
     private native static long nativeTicks(long p);
 
     @Override public void onCreate(Bundle b) {
@@ -99,7 +102,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){ running=false; super.onPause(); }
     private final class SimView extends View {
         private final Paint p=new Paint(3);
-        private long frames, start=System.nanoTime();
+        private int dragGate=-1;\n        private long spsWindow=System.nanoTime(),spsTicks,measuredSps;
         SimView(){super(MainActivity.this);setFocusable(true);}
         void text(Canvas c,String s,float x,float y,int size,int color){p.setColor(color);p.setTextSize(size);c.drawText(s,x,y,p);}
         @Override protected void onDraw(Canvas c){
@@ -123,10 +126,27 @@ public class MainActivity extends Activity {
             if(running){long now=System.nanoTime();if(now-lastFrame>100000000L){nativeStep(handle);frames++;lastFrame=now;}postInvalidateDelayed(16);}
         }
         @Override public boolean onTouchEvent(MotionEvent e){
-            if(e.getAction()!=MotionEvent.ACTION_UP)return true;
             float x=e.getX()*480f/getWidth(),y=e.getY()*272f/getHeight();
-            if(y>220){int b=(int)(x/77);switch(b){case 0:nativeToggleInput(handle,0);break;case 1:nativeToggleInput(handle,1);break;case 2:nativeStep(handle);break;case 3:nativeReverse(handle);break;case 4:running=!running;break;case 5:running=false;nativeReset(handle);break;}}
-            invalidate();return true;
+            if(e.getAction()==MotionEvent.ACTION_DOWN){
+                dragGate=-1;
+                if(y<215)for(int i=0;i<nativeGateCount(handle);i++){
+                    float dx=x-nativeGateX(handle,i),dy=y-nativeGateY(handle,i);
+                    if(dx*dx+dy*dy<42*42){dragGate=i;break;}
+                }
+                return true;
+            }
+            if(e.getAction()==MotionEvent.ACTION_MOVE && dragGate>=0){
+                nativeMoveGate(handle,dragGate,(int)x,(int)y);invalidate();return true;
+            }
+            if(e.getAction()==MotionEvent.ACTION_UP){
+                if(dragGate<0 && y>220){int b=(int)(x/77);switch(b){
+                    case 0:nativeToggleInput(handle,0);break;case 1:nativeToggleInput(handle,1);break;
+                    case 2:nativeStep(handle);break;case 3:nativeReverse(handle);break;
+                    case 4:running=!running;break;case 5:running=false;nativeReset(handle);break;
+                }}
+                dragGate=-1;invalidate();return true;
+            }
+            return true;
         }
     }
 }
