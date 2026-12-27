@@ -10,7 +10,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define W 480
 #define H 272
 static unsigned short __attribute__((aligned(64))) fb[W*H];
-static CsSim sim; static int selected=0,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
+static CsSim sim; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
 static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0;
 static CsGate clip_gates[CS_MAX_GATES];static int clip_from[CS_MAX_WIRES],clip_to[CS_MAX_WIRES],clip_pin[CS_MAX_WIRES],clip_count=0,clip_wires=0;
