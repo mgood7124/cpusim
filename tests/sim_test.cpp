@@ -202,6 +202,22 @@ static void test_chip_authoring_from_selection() {
  assert(cs_gate_instance(&s,dup[0])==1);
  {int bad[]={a,g,o};assert(cs_create_custom_chip_from_selection(&s,bad,3,0,0,"BAD",dup,4)==0);}
 }
+static void test_chip_instance_copy_on_edit_from_selection() {
+ CsSim s;cs_init(&s);
+ int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B");
+ int andg=cs_add_gate(&s,CS_AND,60,20,"AND"),out=cs_add_gate(&s,CS_OUTPUT,120,20,"OUT");
+ assert(cs_connect(&s,a,andg,0)&&cs_connect(&s,b,andg,1)&&cs_connect(&s,andg,out,0));
+ int region[]={a,b,andg,out},proxies[4];assert(cs_create_custom_chip_from_selection(&s,region,4,240,20,"PAIR",proxies,4)==1);
+ int second[4];assert(cs_duplicate_custom_chip_instance(&s,0,420,20,"PAIR2",second,4)==1);
+ int c=cs_add_gate(&s,CS_INPUT,0,100,"C"),d=cs_add_gate(&s,CS_INPUT,0,140,"D");
+ int org=cs_add_gate(&s,CS_OR,60,120,"OR"),oo=cs_add_gate(&s,CS_OUTPUT,120,120,"OUT2");
+ assert(cs_connect(&s,c,org,0)&&cs_connect(&s,d,org,1)&&cs_connect(&s,org,oo,0));
+ int replacement[]={c,d,org,oo};
+ assert(cs_update_custom_chip_instance_from_selection(&s,0,replacement,4));
+ assert(s.instances[0].template_id!=s.instances[1].template_id);
+ assert(s.gates[proxies[0]].type==CS_CUSTOM&&cs_gate_instance(&s,proxies[0])==0);
+ assert(cs_gate_instance(&s,second[0])==1);
+}
 static void test_instance_rejects_stateful_or_feedback_logic() {
     CsSim definition,machine;cs_init(&definition);cs_init(&machine);
     int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
@@ -305,6 +321,7 @@ int main() {
     test_chip_graph_equivalence_ignores_gate_order();
     test_instance_rejects_stateful_or_feedback_logic();
     test_chip_authoring_from_selection();
+    test_chip_instance_copy_on_edit_from_selection();
     test_debug_stops();
     test_save_load();
     test_help_registry_is_complete();

@@ -165,6 +165,30 @@ int cs_create_custom_chip_from_selection(CsSim*s,const int*ids,int count,int x,i
  if(outputs<=0||outputs>output_capacity)return 0;
  return cs_add_custom_chip(s,&def,x,y,name,input_sources,inputs,output_ids,output_capacity);
 }
+int cs_update_custom_chip_instance_from_selection(CsSim*s,int iid,const int*ids,int count){
+ if(!s||!ids||iid<0||iid>=s->instance_count||count<=0||count>CS_MAX_GATES)return 0;
+ int map[CS_MAX_GATES],inputs=0;
+ for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;
+ for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||map[id]>=0)return 0;map[id]=-2;if(n&&ids[n-1]>=id)return 0;}
+ int minx=32767,miny=32767;
+ for(int n=0;n<count;n++){const CsGate*g=&s->gates[ids[n]];if(g->x<minx)minx=g->x;if(g->y<miny)miny=g->y;}
+ CsSim def;cs_init(&def);
+ for(int n=0;n<count;n++){
+  const CsGate*g=&s->gates[ids[n]];
+  if(g->type==CS_CLOCK||g->type==CS_CUSTOM||!g->enabled)return 0;
+  int id=cs_add_gate(&def,(CsGateType)g->type,g->x-minx,g->y-miny,g->name);if(id!=n)return 0;
+  map[ids[n]]=id;if(g->type==CS_INPUT)inputs++;
+ }
+ for(int n=0;n<count;n++){
+  const CsGate*g=&s->gates[ids[n]];CsGate*q=&def.gates[n];
+  if(g->type==CS_INPUT){if(g->in_a!=-1||g->in_b!=-1)return 0;continue;}
+  if(g->in_a<0||g->in_a>=s->gate_count||map[g->in_a]<0)return 0;q->in_a=(int16_t)map[g->in_a];
+  if(g->type==CS_AND||g->type==CS_OR||g->type==CS_XOR||g->type==CS_NAND||g->type==CS_NOR){
+   if(g->in_b<0||g->in_b>=s->gate_count||map[g->in_b]<0)return 0;q->in_b=(int16_t)map[g->in_b];
+  }else if(g->in_b!=-1)return 0;
+ }
+ return cs_update_custom_chip_instance(s,iid,&def);
+}
 int cs_gate_instance(const CsSim*s,int gate){
  if(!s||gate<0||gate>=s->gate_count||s->gates[gate].type!=CS_CUSTOM)return -1;
  int iid=s->gates[gate].instance;return iid>=0&&iid<s->instance_count&&s->instances[iid].active?iid:-1;
