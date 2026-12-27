@@ -26,16 +26,16 @@ static void test_nested_visual_groups() {
     int innerIds[2]={a,b};int inner=cs_create_group(&s,innerIds,2,"INNER");
     assert(inner==0&&cs_gate_group(&s,a)==inner);
     int outerIds[2]={a,b};int outer=cs_create_group(&s,outerIds,2,"OUTER");
-    assert(outer==1&&cs_group_parent(&s,outer)==-1);
-    int nestedIds[1]={c};int nested=cs_create_group(&s,nestedIds,1,"NESTED");
-    assert(nested==2);
+    assert(outer==1&&cs_group_parent(&s,outer)==inner);
+    int nested=cs_create_group(&s,outerIds,2,"NESTED");
+    assert(nested==2&&cs_group_parent(&s,nested)==outer);
     assert(cs_save(&s,"cpusim-groups-test.bin"));
     assert(cs_load(&loaded,"cpusim-groups-test.bin"));
-    assert(cs_group_count(&loaded)==3&&cs_gate_group(&loaded,c)==nested);
+    assert(cs_group_count(&loaded)==3&&cs_gate_group(&loaded,a)==nested);
     int l,t,r,bottom;assert(cs_group_bounds(&loaded,outer,&l,&t,&r,&bottom));
     assert(l<=-42&&r>=122);
     assert(cs_ungroup(&loaded,outer));
-    assert(cs_gate_group(&loaded,a)==-1);
+    assert(cs_group_parent(&loaded,nested)==inner);
     remove("cpusim-groups-test.bin");
 }
 
