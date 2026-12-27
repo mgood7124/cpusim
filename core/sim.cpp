@@ -59,9 +59,9 @@ static int graph_equivalent(const CsSim*a,const CsSim*b){
  for(int i=0;i<=CS_CUSTOM;i++)if(ac[i]!=bc[i])return 0;
  /* External input and output pins are interface identities, not anonymous
     graph vertices. Their order is the definition's gate-array order. */
- int ai=0,bi=0,ao=0,bo=0;
- for(int i=0;i<a->gate_count;i++)if(a->gates[i].type==CS_INPUT){while(bi<b->gate_count&&b->gates[bi].type!=CS_INPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;ai++;bi++;}
- ai=bi=0;
+ int bi=0,ao=0;
+ for(int i=0;i<a->gate_count;i++)if(a->gates[i].type==CS_INPUT){while(bi<b->gate_count&&b->gates[bi].type!=CS_INPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;bi++;}
+ bi=0;
  for(int i=0;i<a->gate_count;i++)if(a->gates[i].type==CS_OUTPUT){while(bi<b->gate_count&&b->gates[bi].type!=CS_OUTPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;ao++;bi++;}
  (void)ai;(void)bo;
  for(int i=0;i<a->gate_count;i++)if(map[i]>=0){
