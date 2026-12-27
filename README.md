@@ -19,8 +19,8 @@ The core provides:
 | Feature | Shared engine | Android frontend | PSP frontend | Why a frontend may lack it |
 |---|---|---|---|---|
 | Logic gates and simulation | Yes | Yes | Yes | Same core evaluation on both devices. |
-| Inputs, outputs and wire connections | Yes | Touch toggle/connect | Sample circuit and input toggle; no wire-edit UI | PSP currently prioritizes a compact controller demo; wire-edit navigation and pin selection are not implemented. |
-| Add gates | Yes | AND button only | No add-gate menu | Android has a minimal touch toolbar; PSP has no gate palette/menu yet. |
+| Inputs, outputs and wire connections | Yes | Touch toggle/connect | Input toggle; SELECT+CROSS connects selected gate to next gate (alternates input 0/1) | PSP has a compact one-step connection workflow rather than touch pin selection. |
+| Add gates | Yes | AND button only | SELECT+SQUARE adds the selected gate type; SELECT+TRIANGLE cycles type | PSP uses a controller shortcut instead of a visual palette. |
 | Move gates | Yes | Drag, 20-unit snap | SELECT + D-pad, 20-unit snap | Different input methods; both move the same core coordinates. |
 | Workspace navigation | N/A (view state) | Drag empty space to pan; pinch zoom 35–300% | Analog stick pan; L/R zoom 40–250% | Touch gestures are not available on PSP; PSP uses its analog stick and triggers. |
 | Grid | N/A (view) | Visible 20-unit dot grid and snapped placement/movement | Visible zoom-aware 20-unit dot grid and snapped selected-gate movement | Grid is a frontend alignment aid, not simulation logic. |
@@ -46,9 +46,9 @@ gradle assembleDebug
 
 ## PSP
 
-Install [pspdev](https://github.com/pspdev/pspdev), then run `make` in `platform/psp`. The native shell builds `EBOOT.PBP` and currently demonstrates a sample circuit. Controls: START run/pause, CROSS step, CIRCLE reverse, SQUARE reset, LEFT/RIGHT select a gate, UP/DOWN toggle a selected input, analog stick pan, L/R zoom (40–250%), and SELECT+D-pad move the selected gate by one 20-world-unit grid interval (snapping to the grid first). TRIANGLE opens the custom on-screen name keyboard; D-pad selects characters, CROSS inserts, CIRCLE deletes, START accepts, TRIANGLE cancels. The keyboard does not invoke the PSP system keyboard.
+Install [pspdev](https://github.com/pspdev/pspdev), then run `make` in `platform/psp`. The native shell builds `EBOOT.PBP` and currently demonstrates a sample circuit. Controls: START run/pause, CROSS step, CIRCLE reverse, SQUARE reset, LEFT/RIGHT select a gate, UP/DOWN toggle a selected input, analog stick pan, L/R zoom (40–250%), and SELECT+D-pad move the selected gate by one 20-world-unit grid interval (snapping to the grid first). SELECT+SQUARE adds a gate offset from the selected gate; SELECT+TRIANGLE cycles the type used for the next gate; SELECT+CROSS connects the selected gate to the next gate in index order, alternating target input 0/1 after each successful connection. TRIANGLE opens the custom on-screen name keyboard; D-pad selects characters, CROSS inserts, CIRCLE deletes, START accepts, TRIANGLE cancels. The keyboard does not invoke the PSP system keyboard.
 
-The PSP framebuffer is 480×272. Content outside the viewport is clipped. The grid is drawn only for visible intersections. The PSP frontend does not yet provide add-gate, wire-edit, breakpoint/watchpoint, project save/load or custom-chip controls. Reasons and corresponding Android availability are listed in the matrix above.
+The PSP framebuffer is 480×272. Content outside the viewport is clipped. The grid is drawn only for visible intersections. The PSP frontend now supports basic gate creation and sequential wire connection through controller shortcuts. It does not yet provide a visual gate palette, arbitrary pin selection, breakpoint/watchpoint, project save/load or custom-chip controls. Reasons and corresponding Android availability are listed in the matrix above.
 
 ## Tests
 
