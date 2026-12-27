@@ -2,6 +2,7 @@
 #include <pspdisplay.h>
 #include <pspctrl.h>
 #include <pspdebug.h>
+#include <pspiofilemgr.h>
 #include <string.h>
 #include "../../core/sim.h"
 PSP_MODULE_INFO("CPUSim",0,1,0);
@@ -15,6 +16,15 @@ static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
 static int snap20(int v){return v>=0?((v+10)/20)*20:-(((-v+10)/20)*20);}
 static unsigned int previous_buttons=0;
+static int menu=0, menu_page=0, menu_cursor=0;
+static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files"};
+static const char *menu_items[4][5]={
+ {"Run / pause","Step once","Reverse one step","Reset simulation",0},
+ {"Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate"},
+ {"Toggle breakpoint","Toggle watchpoint",0,0,0},
+ {"Save project","Load project",0,0,0}
+};
+static const char *project_path="ms0:/PSP/GAME/CPUSIM/circuit.cps";
 static char edit_name[CS_NAME];
 static const char *keys[4]={"ABCDEFGHIJ","KLMNOPQRST","UVWXYZ0123","456789-_ ."};
 static void pixel(int x,int y,unsigned short c){if(x>=0&&x<W&&y>=0&&y<H)fb[y*W+x]=c;}
@@ -24,7 +34,7 @@ static int pressed(unsigned int buttons,unsigned int mask){return (buttons&mask)
 static void draw_text(int x,int y,const char *s){pspDebugScreenSetXY(x,y);pspDebugScreenPrintf("%s",s);}
 static void render(void){
  memset(fb,0,sizeof(fb));
- if(!keyboard){
+ if(!keyboard&&!menu){
   /* Draw only grid intersections visible in the 480x272 viewport. */
   int world_left=(int)((0.0f-view_x)/view_zoom)-20;
   int world_right=(int)((W-view_x)/view_zoom)+20;
@@ -39,14 +49,26 @@ static void render(void){
     pixel(vx(wx),vy(wy),0x2945);
   for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
   for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=i==selected?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
-  pspDebugScreenSetTextColor(0xffffffff);draw_text(0,0,"CPUSim  | START run  CROSS step  CIRCLE reverse  SQUARE reset");
-  draw_text(0,2,"UP/DOWN: toggle input   LEFT/RIGHT: select gate");
+  pspDebugScreenSetTextColor(0xffffffff);draw_text(0,0,"CPUSim | SELECT: hierarchical control menu");
+  draw_text(0,2,"LEFT/RIGHT: select gate | Analog: pan | L/R: zoom");
   if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s  (TRIANGLE: rename)",sim.gates[selected].name);}
   draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+D-pad: move gate");
-  draw_text(0,7,"SELECT+SQUARE: add gate | SELECT+CROSS: wire to next gate");
-  draw_text(0,8,"SELECT+TRIANGLE: cycle gate type | TRIANGLE: rename");
+  draw_text(0,7,"All simulation, edit, debugger and file actions are in menu");
+  draw_text(0,8,"TRIANGLE: custom name keyboard | SELECT+D-pad: move gate");
   pspDebugScreenSetXY(0,9);pspDebugScreenPrintf("Add: %d | Wire input: %d | Zoom: %d%%",add_type,wire_pin,(int)(view_zoom*100));
   draw_text(0,10,"PSP still lacks save/load + debugger UI; Android has touch/updater.");
+ }else if(menu){
+  block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
+  pspDebugScreenSetTextColor(0xffffffff);
+  draw_text(2,1,"CPUSim - CONTROL MENU");
+  draw_text(2,3,"D-pad: navigate | CROSS: choose | CIRCLE: back");
+  if(menu_page==0){
+   for(int i=0;i<4;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
+  }else{
+   for(int i=0;i<5&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
+  }
+  pspDebugScreenSetTextColor(0xffffffff);
+  pspDebugScreenSetXY(2,24);pspDebugScreenPrintf("Gate %d: %s",selected,selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"none");
  }else{
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);draw_text(1,1,"CPUSim - CUSTOM NAME KEYBOARD");
@@ -95,8 +117,36 @@ int main(void){
    if(pressed(bts,PSP_CTRL_CIRCLE))backspace();
    if(pressed(bts,PSP_CTRL_START)){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
    if(pressed(bts,PSP_CTRL_TRIANGLE))keyboard=0;
+  }else if(menu){
+   int count=0;
+   if(menu_page==0)count=4;else while(count<5&&menu_items[menu_page-1][count])count++;
+   if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
+   if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
+   if(pressed(bts,PSP_CTRL_CIRCLE)){if(menu_page==0)menu=0;else{menu_page=0;menu_cursor=0;}}
+   if(pressed(bts,PSP_CTRL_CROSS)){
+    if(menu_page==0){menu_page=menu_cursor+1;menu_cursor=0;}
+    else if(menu_page==1){
+     if(menu_cursor==0)running=!running;
+     else if(menu_cursor==1)cs_step(&sim);
+     else if(menu_cursor==2)cs_reverse(&sim);
+     else if(menu_cursor==3)cs_reset(&sim);
+    }else if(menu_page==2){
+     if(menu_cursor==0&&selected>=0&&selected<sim.gate_count){CsGate *g=&sim.gates[selected];int id=cs_add_gate(&sim,(CsGateType)add_type,snap20(g->x+60),snap20(g->y+40),"GATE");if(id>=0)selected=id;}
+     else if(menu_cursor==1){static const int types[]={CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_INPUT,CS_OUTPUT};int i=0;while(i<9&&types[i]!=add_type)i++;add_type=types[(i+1)%9];}
+     else if(menu_cursor==2&&sim.gate_count>1){int target=(selected+1)%sim.gate_count;if(cs_connect(&sim,selected,target,wire_pin))wire_pin=1-wire_pin;}
+     else if(menu_cursor==3&&selected>=0&&selected<sim.gate_count&&sim.gates[selected].type==CS_INPUT)cs_set_input(&sim,selected,!sim.gates[selected].value);
+     else if(menu_cursor==4)begin_keyboard();
+    }else if(menu_page==3&&selected>=0&&selected<sim.gate_count){
+     if(menu_cursor==0)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
+     else if(menu_cursor==1)cs_set_watchpoint(&sim,selected,!sim.watchpoints[selected],sim.gates[selected].value);
+    }else if(menu_page==4){
+     sceIoMkdir("ms0:/PSP/GAME/CPUSIM",0777);
+     if(menu_cursor==0)cs_save(&sim,project_path);
+     else if(menu_cursor==1&&cs_load(&sim,project_path)){selected=0;running=0;view_x=view_y=0;view_zoom=1.0f;}
+    }
+   }
   }else{
-   if(pressed(bts,PSP_CTRL_START))running=!running;
+   if(pressed(bts,PSP_CTRL_SELECT)){menu=1;menu_page=0;menu_cursor=0;}
    if(p.Lx<112)view_x+=((112-p.Lx)/16.0f);
    if(p.Lx>144)view_x-=((p.Lx-144)/16.0f);
    if(p.Ly<112)view_y+=((112-p.Ly)/16.0f);
@@ -105,25 +155,8 @@ int main(void){
    if(bts&PSP_CTRL_RTRIGGER)view_zoom+=0.015f;
    if(view_zoom<0.4f)view_zoom=0.4f;
    if(view_zoom>2.5f)view_zoom=2.5f;
-   if(!(bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_CROSS))cs_step(&sim);
-   if(pressed(bts,PSP_CTRL_CIRCLE))cs_reverse(&sim);
-   if(!(bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_SQUARE))cs_reset(&sim);
-   if((bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_TRIANGLE)){
-    static const int types[]={CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_INPUT,CS_OUTPUT};
-    int n=(int)(sizeof(types)/sizeof(types[0])),i=0;
-    while(i<n&&types[i]!=add_type)i++;
-    add_type=types[(i+1)%n];
-   }else if(pressed(bts,PSP_CTRL_TRIANGLE))begin_keyboard();
-   if((bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_SQUARE)&&selected>=0&&selected<sim.gate_count){
-    CsGate *base=&sim.gates[selected];
-    int nx=snap20(base->x+60),ny=snap20(base->y+40);
-    int id=cs_add_gate(&sim,(CsGateType)add_type,nx,ny,"GATE");
-    if(id>=0)selected=id;
-   }
-   if((bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_CROSS)&&sim.gate_count>1&&selected>=0&&selected<sim.gate_count){
-    int target=(selected+1)%sim.gate_count;
-    if(target!=selected&&cs_connect(&sim,selected,target,wire_pin))wire_pin=1-wire_pin;
-   }
+
+   if(pressed(bts,PSP_CTRL_TRIANGLE))begin_keyboard();
    if((bts&PSP_CTRL_SELECT)&&selected>=0&&selected<sim.gate_count){
     int nx=snap20(sim.gates[selected].x),ny=snap20(sim.gates[selected].y);
     if(pressed(bts,PSP_CTRL_LEFT))nx-=20;
@@ -134,10 +167,9 @@ int main(void){
    }else{
     if(pressed(bts,PSP_CTRL_LEFT)&&selected>0)selected--;
     if(pressed(bts,PSP_CTRL_RIGHT)&&selected<sim.gate_count-1)selected++;
-    if(selected>=0&&selected<sim.gate_count&&pressed(bts,PSP_CTRL_UP)&&sim.gates[selected].type==CS_INPUT)cs_set_input(&sim,selected,1);
-    if(selected>=0&&selected<sim.gate_count&&pressed(bts,PSP_CTRL_DOWN)&&sim.gates[selected].type==CS_INPUT)cs_set_input(&sim,selected,0);
+
    }
-   if(running)cs_step(&sim);
+   if(running){cs_step(&sim);if(cs_stop_reason(&sim))running=0;}
   }
   previous_buttons=bts;render();
  }
