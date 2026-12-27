@@ -42,6 +42,14 @@ static void test_advanced_redpiler_passes(){
  assert(cs_gate_value(&s,cse1)==1&&cs_gate_value(&s,cse2)==1&&cs_gate_value(&s,nand)==0&&cs_gate_value(&s,nor)==0&&cs_gate_value(&s,constpass)==1);
 }
 
+static void test_connection_link_normalization(){
+ CsSim s;cs_init(&s);int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B"),o=cs_add_gate(&s,CS_OUTPUT,80,0,"OUT");
+ assert(cs_connect(&s,a,o,0));assert(cs_wire_count(&s)==1);
+ assert(cs_connect(&s,a,o,0));assert(cs_wire_count(&s)==1);
+ assert(cs_connect(&s,b,o,0));assert(cs_wire_count(&s)==1);
+ assert(s.gates[o].in_a==b&&s.wires[0].from==b);
+}
+
 static void test_logic_and_reverse() {
     CsSim s; cs_init(&s);
     int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
@@ -238,6 +246,7 @@ static void test_save_load() {
 int main() {
     test_profiling_and_optimization_levels();
     test_advanced_redpiler_passes();
+    test_connection_link_normalization();
     test_logic_and_reverse();
     test_full_reverse_history();
     test_nested_visual_groups();
