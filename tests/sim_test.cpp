@@ -18,6 +18,27 @@ static void test_logic_and_reverse() {
     assert(cs_gate_value(&s,o)==1 && cs_ticks(&s)==1);
 }
 
+static void test_nested_visual_groups() {
+    CsSim s,loaded;cs_init(&s);cs_init(&loaded);
+    int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
+    int b=cs_add_gate(&s,CS_NOT,80,0,"B");
+    int c=cs_add_gate(&s,CS_OUTPUT,160,0,"C");
+    int innerIds[2]={a,b};int inner=cs_create_group(&s,innerIds,2,"INNER");
+    assert(inner==0&&cs_gate_group(&s,a)==inner);
+    int outerIds[2]={a,b};int outer=cs_create_group(&s,outerIds,2,"OUTER");
+    assert(outer==1&&cs_group_parent(&s,outer)==-1);
+    int nestedIds[1]={c};int nested=cs_create_group(&s,nestedIds,1,"NESTED");
+    assert(nested==2);
+    assert(cs_save(&s,"cpusim-groups-test.bin"));
+    assert(cs_load(&loaded,"cpusim-groups-test.bin"));
+    assert(cs_group_count(&loaded)==3&&cs_gate_group(&loaded,c)==nested);
+    int l,t,r,bottom;assert(cs_group_bounds(&loaded,outer,&l,&t,&r,&bottom));
+    assert(l<=-42&&r>=122);
+    assert(cs_ungroup(&loaded,outer));
+    assert(cs_gate_group(&loaded,a)==-1);
+    remove("cpusim-groups-test.bin");
+}
+
 static void test_full_reverse_history() {
     CsSim s; cs_init(&s);
     int input=cs_add_gate(&s,CS_INPUT,0,0,"HISTORY");
@@ -87,6 +108,7 @@ static void test_save_load() {
 int main() {
     test_logic_and_reverse();
     test_full_reverse_history();
+    test_nested_visual_groups();
     test_custom_chip_instance();
     test_debug_stops();
     test_save_load();
