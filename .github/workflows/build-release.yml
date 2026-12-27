@@ -37,7 +37,7 @@ jobs:
           gradle-version: '8.7'
       - name: Build Android APK
         working-directory: platform/android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon -PgitCommit=$GITHUB_SHA assembleDebug
       - name: Package Android APK
         run: |
           mkdir -p dist/android
@@ -95,9 +95,11 @@ jobs:
         run: |
           mkdir -p release
           cp dist/cpusim-android/cpusim-android.zip release/
+          unzip -p release/cpusim-android.zip android/cpusim-android-debug.apk > release/cpusim-android.apk
           cp dist/cpusim-psp/cpusim-psp.zip release/
           VERSION="${REF_NAME}"
-          ANDROID_SHA256="$(sha256sum release/cpusim-android.zip | cut -d' ' -f1)"
+          ANDROID_SHA256="$(sha256sum release/cpusim-android.apk | cut -d' ' -f1)"
+          ANDROID_BUNDLE_SHA256="$(sha256sum release/cpusim-android.zip | cut -d' ' -f1)"
           PSP_SHA256="$(sha256sum release/cpusim-psp.zip | cut -d' ' -f1)"
           cat > release/update-manifest.json <<EOF
           {
@@ -107,11 +109,13 @@ jobs:
             "published_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "minimum_android_api": 24,
             "assets": {
-              "android": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android.zip",
+              "android": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android.apk",
+              "android_bundle": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android.zip",
               "psp": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-psp.zip"
             },
             "sha256": {
               "android": "$ANDROID_SHA256",
+              "android_bundle": "$ANDROID_BUNDLE_SHA256",
               "psp": "$PSP_SHA256"
             },
             "release": "https://github.com/$REPOSITORY/releases/tag/build-$SHA"
@@ -125,5 +129,6 @@ jobs:
           make_latest: true
           files: |
             release/cpusim-android.zip
+            release/cpusim-android.apk
             release/cpusim-psp.zip
             release/update-manifest.json
