@@ -297,7 +297,8 @@ public class MainActivity extends Activity {
             debug.add("Toggle watchpoint").setOnMenuItemClickListener(item->{
                 if(selectedSource>=0)nativeSetWatchpoint(handle,selectedSource,nativeIsWatchpoint(handle,selectedSource)==0?1:0,nativeGateValue(handle,selectedSource));
                 invalidate();return true;
-            });\nandroid.view.SubMenu project=root.addSubMenu("Project files");
+            });
+            android.view.SubMenu project=root.addSubMenu("Project files");
             project.add("Save project").setOnMenuItemClickListener(item->{saveProject();return true;});
             project.add("Load project").setOnMenuItemClickListener(item->{loadProject();return true;});
             android.view.SubMenu simulation=root.addSubMenu("Simulation");
