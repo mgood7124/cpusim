@@ -74,7 +74,7 @@ int cs_create_group(CsSim*s,const int*ids,int count,const char*name){
   else if(s->gates[id].group!=parent)return -1;
  }
  if(parent>=0&&(parent>=s->group_count||!s->groups[parent].active))return -1;
- int id=s->group_count++;CsGroup*g=&s->groups[id];memset(g,0,sizeof(*g));g->active=1;g->parent=parent;
+ int id=-1;for(int i=0;i<s->group_count;i++)if(!s->groups[i].active){id=i;break;}if(id<0){if(s->group_count>=CS_MAX_GROUPS)return -1;id=s->group_count++;}CsGroup*g=&s->groups[id];memset(g,0,sizeof(*g));g->active=1;g->parent=parent;
  if(name&&name[0])strncpy(g->name,name,CS_NAME-1);else strncpy(g->name,"CHIP",CS_NAME-1);
  for(int n=0;n<count;n++)s->gates[ids[n]].group=id;
  return id;
