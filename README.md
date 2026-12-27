@@ -55,7 +55,7 @@ The PSP framebuffer is 480×272. Content outside the viewport is clipped. The gr
 
 Both frontends expose a shared help catalog from `core/help.h`. Open **Help and feature information** from the Android workspace context menu or the PSP SELECT+START hierarchical menu. Each entry includes a concise summary, detailed explanation, usage guidance, internal behaviour, simulation effects, limitations and explicit Android/PSP availability. The registry is shared so platform descriptions remain consistent. Documentation must describe implemented behaviour; planned or unavailable features are labelled as such. Add a registry entry whenever a new user-facing feature or setting is introduced, and update its platform status whenever frontend support changes.
 
-Current help entries cover simulation run/step/reverse, breakpoints, watchpoints, optimization levels, chip containers, project save/load and grid placement. This is the initial documentation foundation; the catalog should expand alongside future features.
+Current help entries cover simulation run/step/reverse/reset, gate types, gate selection and movement, wire connections, clipboard editing, breakpoints, watchpoints, optimization levels and profiling, visual chip containers, the core custom-chip instance API, project save/load and grid placement. The PSP help topic list scrolls through the shared catalog; Android presents the full catalog in a scrollable dialog. This is the initial documentation foundation; add or update an entry whenever a user-facing feature changes.
 
 ## Profiling and optimization
 

@@ -247,7 +247,7 @@ static void test_save_load() {
 }
 
 static void test_help_registry_is_complete() {
-    assert(CS_HELP_COUNT >= 11);
+    assert(CS_HELP_COUNT >= 15);
     for (int i=0;i<CS_HELP_COUNT;i++) {
         const CsHelpEntry &entry=cs_help_entries[i];
         assert(entry.id && entry.id[0]);

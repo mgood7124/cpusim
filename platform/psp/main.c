@@ -27,7 +27,7 @@ static const char *menu_items[5][12]={
  {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected chip"},
  {"Toggle breakpoint","Toggle watchpoint",0,0,0},
  {"Save project","Load project",0,0,0},
- {"Run / pause","Single step","Reverse step","Breakpoints","Watchpoints","Optimization levels","Chip containers","Save / load","Grid placement","Gate types","Selection and clipboard","Reusable chip instances"}
+ {0}
 };
 
 static const char *menu_summary(void){
@@ -117,6 +117,14 @@ static void render(void){
   draw_text(2,3,"D-pad: navigate | CROSS: choose / more info | CIRCLE: back");
   if(menu_page==0){
    for(int i=0;i<5;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,5+i*2);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
+  }else if(menu_page==5){
+   int first=menu_cursor>8?menu_cursor-8:0;
+   for(int row=0;row<10&&first+row<CS_HELP_COUNT;row++){
+    int topic=first+row;
+    pspDebugScreenSetTextColor(topic==menu_cursor?0xffe0:0xffffffff);
+    pspDebugScreenSetXY(4,6+row*2);
+    pspDebugScreenPrintf("%c %s",topic==menu_cursor?'>':' ',cs_help_entries[topic].title);
+   }
   }else{
    for(int i=0;i<12&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
   }
