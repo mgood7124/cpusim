@@ -66,7 +66,29 @@ static void test_custom_chip_instance() {
     assert(cs_gate_value(&machine,outputs[0])==1);
 }
 
-static void test_debug_stops() {
+static void test_logic_merge_optimizer() {
+    CsSim s; cs_init(&s);
+    int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
+    int b=cs_add_gate(&s,CS_INPUT,0,40,"B");
+    int ag=cs_add_gate(&s,CS_AND,60,20,"AND");
+    int inv=cs_add_gate(&s,CS_NOT,120,20,"INVERT");
+    int out=cs_add_gate(&s,CS_OUTPUT,180,20,"OUT");
+    assert(cs_connect(&s,a,ag,0)); assert(cs_connect(&s,b,ag,1));
+    assert(cs_connect(&s,ag,inv,0)); assert(cs_connect(&s,inv,out,0));
+    assert(cs_optimize(&s)==1);
+    assert(cs_gate_count(&s)==4 && cs_gate(&s,2)->type==CS_NAND);
+    cs_set_input(&s,a,1);cs_set_input(&s,b,1);assert(cs_step(&s));
+    assert(cs_gate_value(&s,3)==0);
+    cs_set_input(&s,b,0);assert(cs_step(&s));
+    assert(cs_gate_value(&s,3)==1);
+}
+static void test_compact_coordinate_bounds() {
+    CsSim s;cs_init(&s);
+    assert(cs_add_gate(&s,CS_AND,32768,0,"BAD")==-1);
+    int g=cs_add_gate(&s,CS_AND,32767,-32768,"EDGE");
+    assert(g==0 && !cs_move_gate(&s,g,0,32768));
+}
+\nstatic void test_debug_stops() {
     CsSim s; cs_init(&s);
     int input=cs_add_gate(&s,CS_INPUT,0,0,"INPUT");
     int output=cs_add_gate(&s,CS_OUTPUT,80,0,"OUTPUT");
@@ -108,7 +130,7 @@ static void test_save_load() {
 int main() {
     test_logic_and_reverse();
     test_full_reverse_history();
-    test_nested_visual_groups();
+    test_nested_visual_groups();\n    test_logic_merge_optimizer();\n    test_compact_coordinate_bounds();
     test_custom_chip_instance();
     test_debug_stops();
     test_save_load();
