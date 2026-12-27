@@ -92,3 +92,10 @@ Android menu actions display concise descriptions alongside their names. Each ma
 Visual grouping is explicitly distinguished from reusable chip authoring: grouping only organizes gates in the editor and does not create a reusable chip definition. The Android and PSP labels and confirmation text reflect this limitation.
 
 Descriptions should be updated whenever an action's behaviour changes. Detailed documentation remains in the shared `core/help.h` catalog so both frontends use the same source of truth.
+
+
+### Searching help
+
+Android's help catalog includes a live search field that matches topic titles, summaries, detailed explanations and platform-availability text. On PSP, open Help and feature information and use L/R to filter topics by their initial letter; press START to clear the filter and show all topics. The PSP filter keeps the topic list usable with the controller and does not require the system keyboard.
+
+The portable test suite validates that every shared help entry has a unique ID, a title, summary, detailed explanation, both platform-availability labels, and the required purpose/limitations sections. This guards the shared documentation registry against incomplete or duplicate entries.
