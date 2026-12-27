@@ -265,7 +265,7 @@ public class MainActivity extends Activity {
             content.addView(title);content.addView(body);
         }
         android.widget.TextView availability=new android.widget.TextView(MainActivity.this);
-        availability.setText("DEVICE AVAILABILITY\nAndroid: "+nativeHelpAndroid(index)+"\\nPSP: "+nativeHelpPsp(index));
+        availability.setText("DEVICE AVAILABILITY\nAndroid: "+nativeHelpAndroid(index)+"\nPSP: "+nativeHelpPsp(index));
         availability.setTextSize(14);availability.setPadding(0,18,0,12);content.addView(availability);
         scroll.addView(content);
         new AlertDialog.Builder(MainActivity.this).setTitle(nativeHelpTitle(index))
