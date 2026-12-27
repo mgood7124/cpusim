@@ -257,9 +257,9 @@ public class MainActivity extends Activity {
             long now=System.nanoTime(),ticks=nativeTicks(handle);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
-            text(c,"DEVICE GAP: Android touch editor; PSP uses controller-only sample UI",14,78,8,Color.rgb(255,190,90));
-            text(c,"PSP lacks add/wire edit, debugger UI and file picker; see README",14,90,8,Color.LTGRAY);
-            text(c,"Core is shared; missing controls are frontend/platform work",14,102,8,Color.LTGRAY);
+            text(c,"Android: touch editor | PSP: controller-driven hierarchical menu",14,78,8,Color.rgb(255,190,90));
+            text(c,"Both share simulation, save format and debugger markers",14,90,8,Color.LTGRAY);
+            text(c,"Remaining gaps: gate rename on Android; visual chip editor on both",14,102,8,Color.LTGRAY);
             int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
             else text(c,"D-pad: 20px grid | drag gates/pan | pinch zoom",14,62,9,Color.LTGRAY);
@@ -284,6 +284,7 @@ public class MainActivity extends Activity {
                 p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
                 c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
                 if(nativeIsBreakpoint(handle,i)!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
+                if(nativeIsWatchpoint(handle,i)!=0){p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
             }
             placementValid=selectedSource<0&&canPlace(cursorX,cursorY);
             if(selectedSource<0){
