@@ -47,6 +47,7 @@ static void test_debug_stops() {
     assert(cs_step(&s));
     assert(cs_stop_reason(&s)==1 && cs_stop_gate(&s)==output);
     assert(cs_set_breakpoint(&s,output,0));
+    cs_set_input(&s,input,0);
     assert(cs_step(&s));
     assert(cs_stop_reason(&s)==2 && cs_stop_gate(&s)==input);
     assert(cs_reverse(&s));
