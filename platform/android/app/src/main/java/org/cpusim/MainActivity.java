@@ -246,16 +246,54 @@ public class MainActivity extends Activity {
             areaSelecting=false;areaDragging=false;invalidate();
         }
         private void showHelpEntry(int index) {
-        String body=nativeHelpDetails(index)+"\n\nDEVICE AVAILABILITY\nAndroid: "+nativeHelpAndroid(index)+"\nPSP: "+nativeHelpPsp(index);
+        String[] sections=nativeHelpDetails(index).split("\\n\\n");
+        android.widget.LinearLayout content=new android.widget.LinearLayout(MainActivity.this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setPadding(20,8,20,8);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(MainActivity.this);
+        for(String section:sections){
+            int split=section.indexOf('\\n');
+            String heading=split>=0?section.substring(0,split):section;
+            String detail=split>=0?section.substring(split+1):"";
+            android.widget.TextView title=new android.widget.TextView(MainActivity.this);
+            title.setText(heading+"  ▾");title.setTextSize(16);title.setTypeface(null,android.graphics.Typeface.BOLD);
+            title.setPadding(0,14,0,8);
+            android.widget.TextView body=new android.widget.TextView(MainActivity.this);
+            body.setText(detail);body.setTextSize(14);body.setPadding(8,0,4,10);
+            body.setVisibility(android.view.View.GONE);
+            title.setOnClickListener(v->{boolean open=body.getVisibility()!=android.view.View.VISIBLE;body.setVisibility(open?android.view.View.VISIBLE:android.view.View.GONE);title.setText(heading+(open?"  ▴":"  ▾"));});
+            content.addView(title);content.addView(body);
+        }
+        android.widget.TextView availability=new android.widget.TextView(MainActivity.this);
+        availability.setText("DEVICE AVAILABILITY\\nAndroid: "+nativeHelpAndroid(index)+"\\nPSP: "+nativeHelpPsp(index));
+        availability.setTextSize(14);availability.setPadding(0,18,0,12);content.addView(availability);
+        scroll.addView(content);
         new AlertDialog.Builder(MainActivity.this).setTitle(nativeHelpTitle(index))
-            .setMessage(body).setPositiveButton("Close",null).show();
+            .setView(scroll).setPositiveButton("Close",null).show();
     }
     private void showHelpCatalog() {
-        int count=nativeHelpCount();String[] titles=new String[count];
-        for(int i=0;i<count;i++)titles[i]=nativeHelpTitle(i)+"\n"+nativeHelpSummary(i);
+        int count=nativeHelpCount();
+        android.widget.LinearLayout content=new android.widget.LinearLayout(MainActivity.this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);content.setPadding(16,8,16,8);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(MainActivity.this);
+        for(int i=0;i<count;i++){
+            final int topic=i;
+            android.widget.LinearLayout row=new android.widget.LinearLayout(MainActivity.this);
+            row.setOrientation(android.widget.LinearLayout.VERTICAL);row.setPadding(4,12,4,12);
+            android.widget.TextView title=new android.widget.TextView(MainActivity.this);
+            title.setText(nativeHelpTitle(i));title.setTextSize(16);title.setTypeface(null,android.graphics.Typeface.BOLD);
+            android.widget.TextView summary=new android.widget.TextView(MainActivity.this);
+            summary.setText(nativeHelpSummary(i));summary.setTextSize(13);
+            android.widget.Button more=new android.widget.Button(MainActivity.this);
+            more.setText("More info");more.setOnClickListener(v->showHelpEntry(topic));
+            row.addView(title);row.addView(summary);row.addView(more);content.addView(row);
+            android.view.View divider=new android.view.View(MainActivity.this);
+            divider.setBackgroundColor(Color.rgb(90,100,115));
+            content.addView(divider,new android.widget.LinearLayout.LayoutParams(-1,1));
+        }
+        scroll.addView(content);
         new AlertDialog.Builder(MainActivity.this).setTitle("CPUSim help and feature information")
-            .setItems(titles,(dialog,which)->showHelpEntry(which))
-            .setNegativeButton("Close",null).show();
+            .setView(scroll).setPositiveButton("Close",null).show();
     }
     private void showGridContextMenu(){
             PopupMenu menu=new PopupMenu(MainActivity.this,this);
