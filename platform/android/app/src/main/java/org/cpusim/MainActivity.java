@@ -265,9 +265,7 @@ public class MainActivity extends Activity {
             if(e.getAction()==MotionEvent.ACTION_UP){
                 if(dragGate>=0&&!dragMoved){
                     if(e.getEventTime()-e.getDownTime()>500){nativeSetBreakpoint(handle,dragGate,nativeIsBreakpoint(handle,dragGate)==0?1:0);}
-                    else if(selectedSource<0)selectedSource=dragGate;
-                    else if(selectedSource!=dragGate){int pin=nativeGateInputA(handle,dragGate)<0?0:1;nativeConnect(handle,selectedSource,dragGate,pin);selectedSource=-1;}
-                    else selectedSource=-1;
+                    
                 }else if(dragGate<0&&y<215&&e.getEventTime()-e.getDownTime()>500){
                     cursorX=Math.round(((x-panX)/zoom)/20f)*20;
                     cursorY=Math.round(((y-panY)/zoom)/20f)*20;
