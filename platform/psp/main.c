@@ -76,7 +76,7 @@ static void render(void){
    line(sx,sy,ex,sy,0x07ff);line(ex,sy,ex,ey,0x07ff);
    line(ex,ey,sx,ey,0x07ff);line(sx,ey,sx,sy,0x07ff);
   }
-  for(int gi=0;gi<cs_group_count(&sim);gi++)if(cs_group_active(&sim,gi)){int l,t,r,b;if(cs_group_bounds(&sim,gi,&l,&t,&r,&b)){line(vx(l),vy(t),vx(r),vy(t),0x9d7f);line(vx(r),vy(t),vx(r),vy(b),0x9d7f);line(vx(r),vy(b),vx(l),vy(b),0x9d7f);line(vx(l),vy(b),vx(l),vy(t),0x9d7f);}}
+  for(int gi=0;gi<cs_group_count(&sim);gi++)if(cs_group_active(&sim,gi)){int l,t,r,b;if(cs_group_bounds(&sim,gi,&l,&t,&r,&b)){int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);if(x0>=0&&x0<W&&y0>=0&&y0<H){pspDebugScreenSetXY(x0/8,y0/8);pspDebugScreenSetTextColor(0xffbfffff);pspDebugScreenPrintf("%s",cs_group_name(&sim,gi));}}}
   for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
   for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=selected_set[i]?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   placement_valid=can_place(cursor_x,cursor_y);
@@ -97,7 +97,7 @@ static void render(void){
   draw_text(2,1,"CPUSim - CONTROL MENU");
   draw_text(2,3,"D-pad: navigate | CROSS: choose | CIRCLE: back");
   if(menu_page==0){
-   for(int i=0;i<4;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
+   for(int i=0;i<4;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,5+i*2);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
   }else{
    for(int i=0;i<12&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
   }
