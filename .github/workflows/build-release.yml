@@ -86,6 +86,16 @@ jobs:
           name: cpusim-android
           path: cpusim-android.zip
 
+  core-tests:
+    name: Portable core tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Configure and test
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel && ctest --test-dir build --output-on-failure
+
   psp:
     name: PSP CFW EBOOT
     runs-on: ubuntu-latest
@@ -101,7 +111,7 @@ jobs:
           mkdir -p dist/psp
           cp platform/psp/EBOOT.PBP dist/psp/
           printf 'CPUSim PSP package\nCommit: %s\n' "$GITHUB_SHA" > dist/psp/README.txt
-          python3 -c "import zipfile; z=zipfile.ZipFile(\"cpusim-psp.zip\",\"w\",zipfile.ZIP_DEFLATED); [z.write(\"dist/\"+p, p) for p in (\"psp/EBOOT.PBP\",\"psp/README.txt\")]; z.close()"
+
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-psp
