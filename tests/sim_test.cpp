@@ -2,6 +2,7 @@
 #include "help.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 static void test_profiling_and_optimization_levels() {
     CsSim s;cs_init(&s);
