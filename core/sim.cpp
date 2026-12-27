@@ -183,14 +183,14 @@ static void eval_instance(CsSim*s,int iid){
 /* Compile safe combinational pairs once per graph change. */
 static void compile_fusion(CsSim*s){
  int consumers[CS_MAX_GATES]={0},only[CS_MAX_GATES];
- memset(s->fused_consumer,0,sizeof(s->fused_consumer));memset(s->fusion_skip,0,sizeof(s->fusion_skip));
+ memset(s->fused_consumer,0xff,sizeof(s->fused_consumer));memset(s->fusion_skip,0,sizeof(s->fusion_skip));
  for(int i=0;i<CS_MAX_GATES;i++)only[i]=-1;
  for(int i=0;i<s->wire_count;i++){int from=s->wires[i].from;if(from>=0&&from<s->gate_count){consumers[from]++;only[from]=s->wires[i].to;}}
  for(int i=0;i<s->gate_count;i++){
   CsGate*g=&s->gates[i];if((g->type!=CS_AND&&g->type!=CS_NAND&&g->type!=CS_OR&&g->type!=CS_NOR)||!g->enabled||consumers[i]!=1)continue;
   int n=only[i];if(n<=i||n>=s->gate_count)continue;CsGate*next=&s->gates[n];
   if(next->type==CS_NOT&&next->enabled&&next->in_a==i&&next->in_b==-1&&g->in_a>=0&&g->in_a<i&&(g->in_b<0||g->in_b<i)){
-   s->fused_consumer[i]=(int8_t)(n+1);s->fusion_skip[n]=1;
+   s->fused_consumer[i]=(int8_t)n;s->fusion_skip[n]=1;
   }
  }
  s->fusion_dirty=0;
@@ -201,7 +201,7 @@ static void eval(CsSim*s){
   CsGate*g=&s->gates[i];if(!g->enabled||s->fusion_skip[i])continue;
   if(g->type==CS_CUSTOM&&g->instance>=0){if(g->pin==0)eval_instance(s,g->instance);continue;}
   int a=src(s,g->in_a),b=src(s,g->in_b);g->value=bit(eval_value(g->type,a,b,g->value));
-  if(s->fused_consumer[i]){int n=s->fused_consumer[i]-1;s->gates[n].value=(uint8_t)!g->value;}
+  if(s->fused_consumer[i]>=0){int n=s->fused_consumer[i];s->gates[n].value=(uint8_t)!g->value;}
  }
 }
 int cs_set_breakpoint(CsSim*s,int g,int enabled){if(!s||g<0||g>=s->gate_count)return 0;s->breakpoints[g]=bit(enabled);return 1;}
