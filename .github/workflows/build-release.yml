@@ -41,38 +41,52 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Determine Android signing mode
+      - name: Restore or create persistent Android signing key
         id: signing
         env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE_PASSWORD: ${{ secrets.CPUSIM_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Android signing secrets are missing; this is a development APK and updater is disabled."
+            echo "::warning::Set the CPUSIM_KEYSTORE_PASSWORD Actions secret to enable stable Android signing."
+            exit 0
           fi
+          ASSET=cpusim-signing-keystore.jks.enc
+          RELEASE_EXISTS=false
+          if gh release view cpusim-signing-key >/dev/null 2>&1; then RELEASE_EXISTS=true; fi
+          ASSET_EXISTS=false
+          if [ "$RELEASE_EXISTS" = true ] && gh release view cpusim-signing-key --json assets --jq '.assets[].name' | grep -Fxq "$ASSET"; then ASSET_EXISTS=true; fi
+          if [ "$ASSET_EXISTS" = true ]; then
+            mkdir -p signing
+            gh release download cpusim-signing-key --pattern "$ASSET" --dir signing
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "signing/$ASSET" -out cpusim-release.jks -pass env:KEYSTORE_PASSWORD
+            echo "Restored the persistent Android signing identity."
+          else
+            keytool -genkeypair -v -keystore cpusim-release.jks -storetype JKS -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -alias cpusim -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=CPUSim Android Release, OU=CPUSim, O=CPUSim"
+            openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -in cpusim-release.jks -out "$ASSET" -pass env:KEYSTORE_PASSWORD
+            if [ "$RELEASE_EXISTS" = true ]; then
+              gh release upload cpusim-signing-key "$ASSET" --clobber
+            else
+              gh release create cpusim-signing-key "$ASSET" --prerelease --title "CPUSim Android signing identity" --notes "Encrypted backup of the stable Android APK signing keystore. Keep CPUSIM_KEYSTORE_PASSWORD configured in repository Actions secrets. Do not delete this release."
+            fi
+            echo "::notice::Created the persistent Android signing key and stored its encrypted backup in the dedicated signing-key release."
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
       - name: Build Android APK
         working-directory: platform/android
         run: gradle --no-daemon -PgitCommit=$GITHUB_SHA -PupdatesEnabled=${{ steps.signing.outputs.enabled }} assembleDebug
       - name: Sign and package Android APK
         id: sign
         env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.CPUSIM_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p dist/android
           APK=platform/android/app/build/outputs/apk/debug/app-debug.apk
           if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
-            echo "$KEYSTORE" | base64 --decode > cpusim-release.jks
             BT="$ANDROID_HOME/build-tools/35.0.0"
             "$BT/zipalign" -f -v 4 "$APK" dist/android/aligned.apk
-            "$BT/apksigner" sign --ks cpusim-release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/android/cpusim-android.apk dist/android/aligned.apk
+            "$BT/apksigner" sign --ks cpusim-release.jks --ks-key-alias cpusim --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/android/cpusim-android.apk dist/android/aligned.apk
             "$BT/apksigner" verify --verbose dist/android/cpusim-android.apk
             rm -f dist/android/aligned.apk cpusim-release.jks
             echo "signed=true" >> "$GITHUB_OUTPUT"
