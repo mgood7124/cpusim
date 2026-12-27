@@ -52,7 +52,7 @@ jobs:
             echo "::warning::Set the CPUSIM_KEYSTORE_PASSWORD Actions secret to enable stable Android signing."
             exit 0
           fi
-          ASSET=cpusim-signing-keystore.jks.enc
+          ASSET=cpusim-signing-keystore.jks.gpg
           RELEASE_EXISTS=false
           if gh release view cpusim-signing-key >/dev/null 2>&1; then RELEASE_EXISTS=true; fi
           ASSET_EXISTS=false
@@ -60,11 +60,11 @@ jobs:
           if [ "$ASSET_EXISTS" = true ]; then
             mkdir -p signing
             gh release download cpusim-signing-key --pattern "$ASSET" --dir signing
-            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "signing/$ASSET" -out cpusim-release.jks -pass env:KEYSTORE_PASSWORD
+            printf '%s' "$KEYSTORE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --output cpusim-release.jks --decrypt "signing/$ASSET"
             echo "Restored the persistent Android signing identity."
           else
-            keytool -genkeypair -v -keystore cpusim-release.jks -storetype JKS -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -alias cpusim -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=CPUSim Android Release, OU=CPUSim, O=CPUSim"
-            openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -in cpusim-release.jks -out "$ASSET" -pass env:KEYSTORE_PASSWORD
+            keytool -genkeypair -v -keystore cpusim-release.jks -storetype JKS -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD -alias cpusim -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=CPUSim Android Release, OU=CPUSim, O=CPUSim"
+            printf '%s' "$KEYSTORE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$ASSET" cpusim-release.jks
             if [ "$RELEASE_EXISTS" = true ]; then
               gh release upload cpusim-signing-key "$ASSET" --clobber
             else
