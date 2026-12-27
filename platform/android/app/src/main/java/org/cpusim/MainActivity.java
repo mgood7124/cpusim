@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
     private native static int nativeWireTo(long p,int i);
     private native static int nativeWirePin(long p,int i);
     private native static int nativeRemoveGate(long p,int i);
+    private native static String nativeGateName(long p,int i);
+    private native static void nativeSetGateValue(long p,int i,int value);
     private native static void nativeMoveGate(long p,int i,int x,int y);
     private native static int nativeAddGate(long p,int type,int x,int y);
     private native static int nativeConnect(long p,int from,int to,int pin);
@@ -147,7 +149,8 @@ public class MainActivity extends Activity {
         private boolean[] selected=new boolean[128];
         private boolean areaSelecting=false,areaDragging=false;
         private float areaX,areaY,areaNowX,areaNowY;
-        private int[] clipType=new int[128],clipX=new int[128],clipY=new int[128],clipValue=new int[128],clipFrom=new int[256],clipTo=new int[256],clipPin=new int[256];
+        private int[] clipType=new int[128],clipX=new int[128],clipY=new int[128],clipValue=new int[128],clipFrom=new int[256],clipTo=new int[256],clipPin=new int[256],clipBreak=new int[128],clipWatch=new int[128];
+        private String[] clipName=new String[128];
         private int clipGates=0,clipWires=0;
         private int cursorX=200,cursorY=140;
         private boolean placementValid=true;
@@ -205,7 +208,7 @@ public class MainActivity extends Activity {
             clipGates=clipWires=0;int[] map=new int[128];java.util.Arrays.fill(map,-1);int minX=Integer.MAX_VALUE,minY=Integer.MAX_VALUE;
             for(int i=0;i<nativeGateCount(handle);i++)if(selected[i]){map[i]=clipGates++;minX=Math.min(minX,nativeGateX(handle,i));minY=Math.min(minY,nativeGateY(handle,i));}
             if(clipGates==0&&selectedSource>=0){selected[selectedSource]=true;copySelection();return;}
-            for(int i=0;i<nativeGateCount(handle);i++)if(map[i]>=0){int k=map[i];clipType[k]=nativeGateType(handle,i);clipX[k]=nativeGateX(handle,i)-minX;clipY[k]=nativeGateY(handle,i)-minY;clipValue[k]=nativeGateValue(handle,i);}
+            for(int i=0;i<nativeGateCount(handle);i++)if(map[i]>=0){int k=map[i];clipType[k]=nativeGateType(handle,i);clipX[k]=nativeGateX(handle,i)-minX;clipY[k]=nativeGateY(handle,i)-minY;clipValue[k]=nativeGateValue(handle,i);clipName[k]=nativeGateName(handle,i);clipBreak[k]=nativeIsBreakpoint(handle,i);clipWatch[k]=nativeIsWatchpoint(handle,i);}
             for(int i=0;i<nativeWireCount(handle);i++){int a=nativeWireFrom(handle,i),b=nativeWireTo(handle,i);if(a>=0&&b>=0&&map[a]>=0&&map[b]>=0){clipFrom[clipWires]=map[a];clipTo[clipWires]=map[b];clipPin[clipWires++]=nativeWirePin(handle,i);}}
             Toast.makeText(MainActivity.this,clipGates+" gate(s) copied",Toast.LENGTH_SHORT).show();
         }
@@ -213,9 +216,10 @@ public class MainActivity extends Activity {
         private void pasteClipboard(){
             if(clipGates==0){Toast.makeText(MainActivity.this,"Clipboard is empty",Toast.LENGTH_SHORT).show();return;}
             int[] map=new int[128];int ox=cursorX,oy=cursorY;
+            if(nativeGateCount(handle)+clipGates>128){Toast.makeText(MainActivity.this,"Paste blocked: gate capacity",Toast.LENGTH_SHORT).show();return;}
             for(int i=0;i<clipGates;i++)if(!canPlace(ox+clipX[i],oy+clipY[i])){Toast.makeText(MainActivity.this,"Paste blocked: overlap or capacity",Toast.LENGTH_SHORT).show();return;}
             clearSelection();
-            for(int i=0;i<clipGates;i++){map[i]=nativeAddGate(handle,clipType[i],ox+clipX[i],oy+clipY[i]);if(map[i]<0)return;if(clipType[i]==0)nativeSetGateInput(handle,map[i],clipValue[i]);selected[map[i]]=true;selectedSource=map[i];}
+            for(int i=0;i<clipGates;i++){map[i]=nativeAddGate(handle,clipType[i],ox+clipX[i],oy+clipY[i]);if(map[i]<0)return;nativeSetGateValue(handle,map[i],clipValue[i]);nativeSetBreakpoint(handle,map[i],clipBreak[i]);nativeSetWatchpoint(handle,map[i],clipWatch[i],clipValue[i]);selected[map[i]]=true;selectedSource=map[i];}
             for(int i=0;i<clipWires;i++)nativeConnect(handle,map[clipFrom[i]],map[clipTo[i]],clipPin[i]);
             cursorX+=60;cursorY+=60;invalidate();
         }
