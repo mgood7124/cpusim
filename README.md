@@ -20,7 +20,7 @@ The core provides:
 |---|---|---|---|---|
 | Logic gates and simulation | Yes | Yes | Yes | Same core evaluation on both devices. |
 | Inputs, outputs and wire connections | Yes | Input buttons; hierarchical Edit menu connects selected source to the next free target pin | Input toggle and sequential connection via hierarchical Edit menu | Both frontends expose connection and input operations through device-appropriate controls; neither has arbitrary pin dragging yet. |
-| Add gates | Yes | AND button only | Hierarchical Edit menu: add gate, cycle type | PSP uses a controller shortcut instead of a visual palette. |
+| Add gates | Yes | AND quick button plus hierarchical Edit > Add gate palette | Hierarchical Edit menu: add gate, cycle type | Android uses touch context menus; PSP uses controller navigation. |
 | Grid navigation and placement | Shared coordinates | D-pad moves selected gate, otherwise cursor; long-press opens hierarchical menu; translucent green/red placement preview | D-pad moves selected gate, otherwise cursor; hierarchical menu; translucent green/red placement preview | Both reject overlapping gate movement and placement; Android touch drag and PSP controller input provide equivalent movement. |
 | Move gates | Yes | Drag or D-pad, 20-unit snap; D-pad moves selected gate | D-pad moves selected gate directly in 20-unit increments | Different input methods; both move the same core coordinates and reject overlap. |
 | Workspace navigation | N/A (view state) | Drag empty space to pan; pinch zoom 35–300% | Analog stick pan; L/R zoom 40–250% | Touch gestures are not available on PSP; PSP uses its analog stick and triggers. |
