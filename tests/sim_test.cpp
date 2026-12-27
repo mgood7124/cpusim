@@ -202,6 +202,24 @@ static void test_chip_authoring_from_selection() {
  assert(cs_gate_instance(&s,dup[0])==1);
  {int bad[]={a,g,o};assert(cs_create_custom_chip_from_selection(&s,bad,3,0,0,"BAD",dup,4)==0);}
 }
+static void test_nested_chip_selection_authoring(){
+ CsSim s;cs_init(&s);
+ CsSim inner;cs_init(&inner);
+ int pin=cs_add_gate(&inner,CS_INPUT,0,0,"IN");
+ int inv=cs_add_gate(&inner,CS_NOT,40,0,"NOT");
+ int out=cs_add_gate(&inner,CS_OUTPUT,80,0,"OUT");
+ assert(cs_connect(&inner,pin,inv,0)&&cs_connect(&inner,inv,out,0));
+ int source=cs_add_gate(&s,CS_INPUT,0,0,"SOURCE"),inner_proxy[1];
+ assert(cs_add_custom_chip(&s,&inner,100,0,"INNER",&source,1,inner_proxy,1)==1);
+ int outer_out=cs_add_gate(&s,CS_OUTPUT,200,0,"OUTER_OUT");
+ assert(cs_connect(&s,inner_proxy[0],outer_out,0));
+ int region[]={source,inner_proxy[0],outer_out},outer_proxy[1];
+ assert(cs_create_custom_chip_from_selection(&s,region,3,300,0,"OUTER",outer_proxy,1)==1);
+ int outer_iid=cs_gate_instance(&s,outer_proxy[0]);
+ assert(outer_iid>=0&&s.templates[s.instances[outer_iid].template_id].gate_count==3);
+ cs_set_input(&s,source,0);assert(cs_step(&s));assert(cs_gate_value(&s,outer_proxy[0])==1);
+ cs_set_input(&s,source,1);assert(cs_step(&s));assert(cs_gate_value(&s,outer_proxy[0])==0);
+}
 static void test_chip_instance_copy_on_edit_from_selection() {
  CsSim s;cs_init(&s);
  int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B");
@@ -342,6 +360,7 @@ int main() {
     test_instance_rejects_stateful_or_feedback_logic();
     test_nested_custom_chip_flattening();
     test_chip_authoring_from_selection();
+    test_nested_chip_selection_authoring();
     test_chip_instance_copy_on_edit_from_selection();
     test_debug_stops();
     test_save_load();
