@@ -28,3 +28,8 @@ extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeMoveGate(JN
 
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeAddGate(JNIEnv*,jclass,jlong p,jint type,jint x,jint y){return p?cs_add_gate(sim(p),(CsGateType)type,x,y,"GATE"):-1;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeConnect(JNIEnv*,jclass,jlong p,jint from,jint to,jint pin){return p?cs_connect(sim(p),from,to,pin):0;}
+
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetBreakpoint(JNIEnv*,jclass,jlong p,jint i,jint enabled){if(p)cs_set_breakpoint(sim(p),i,enabled);}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeIsBreakpoint(JNIEnv*,jclass,jlong p,jint i){const CsSim*s=p?sim(p):0;return s&&i>=0&&i<s->gate_count?s->breakpoints[i]:0;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeStopReason(JNIEnv*,jclass,jlong p){return p?cs_stop_reason(sim(p)):0;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeStopGate(JNIEnv*,jclass,jlong p){return p?cs_stop_gate(sim(p)):-1;}
