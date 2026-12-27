@@ -252,7 +252,7 @@ public class MainActivity extends Activity {
         content.setPadding(20,8,20,8);
         android.widget.ScrollView scroll=new android.widget.ScrollView(MainActivity.this);
         for(String section:sections){
-            int split=section.indexOf('\\n');
+            int split=section.indexOf('\n');
             String heading=split>=0?section.substring(0,split):section;
             String detail=split>=0?section.substring(split+1):"";
             android.widget.TextView title=new android.widget.TextView(MainActivity.this);
@@ -265,7 +265,7 @@ public class MainActivity extends Activity {
             content.addView(title);content.addView(body);
         }
         android.widget.TextView availability=new android.widget.TextView(MainActivity.this);
-        availability.setText("DEVICE AVAILABILITY\\nAndroid: "+nativeHelpAndroid(index)+"\\nPSP: "+nativeHelpPsp(index));
+        availability.setText("DEVICE AVAILABILITY\nAndroid: "+nativeHelpAndroid(index)+"\\nPSP: "+nativeHelpPsp(index));
         availability.setTextSize(14);availability.setPadding(0,18,0,12);content.addView(availability);
         scroll.addView(content);
         new AlertDialog.Builder(MainActivity.this).setTitle(nativeHelpTitle(index))
