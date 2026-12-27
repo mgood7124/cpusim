@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
                 String page=manifest.optString("release","https://github.com/mgood7124/cpusim/releases/latest");
                 if(!apk.startsWith("https://github.com/mgood7124/cpusim/releases/download/") || !page.startsWith("https://github.com/mgood7124/cpusim/releases/") || sha.length()!=64)return;
                 runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this).setTitle("CPUSim update available")
-                    .setMessage("Publisher: mgood7124/cpusim\\nBuild: "+commit.substring(0,7)+"\\n\\nSHA-256 is checked against the manifest hosted in the same release. This detects corruption, but is not independent proof of publisher identity or build authenticity.\\n\\nKnown limitations: no full drag-and-drop editor, no visual nested-chip editor, and PSP remains a basic demo. Continue to the GitHub release?")
+                    .setMessage("Publisher: mgood7124/cpusim\nBuild: "+commit.substring(0,7)+"\n\nSHA-256 is checked against the manifest hosted in the same release. This detects corruption, but is not independent proof of publisher identity or build authenticity.\n\nKnown limitations: no full drag-and-drop editor, no visual nested-chip editor, and PSP remains a basic demo. Continue to the GitHub release?")
                     .setNegativeButton("Later",null).setPositiveButton("Update",(d,w)->downloadAndInstall(apk,sha,page)).show());
             } catch(Exception ignored) { }
         }).start();
