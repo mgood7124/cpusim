@@ -41,45 +41,61 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Restore or create persistent Android signing key
+      - name: Restore or create public Android signing identity
         id: signing
         env:
           GH_TOKEN: ${{ github.token }}
-          KEYSTORE_PASSWORD: ${{ secrets.CPUSIM_KEYSTORE_PASSWORD }}
+          LEGACY_KEYSTORE_PASSWORD: ${{ secrets.CPUSIM_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Set the CPUSIM_KEYSTORE_PASSWORD Actions secret to enable stable Android signing."
-            exit 0
-          fi
           ASSET=cpusim-signing-keystore.jks.gpg
+          PASSWORD_ASSET=cpusim-signing-password.txt
           RELEASE_EXISTS=false
           if gh release view cpusim-signing-key >/dev/null 2>&1; then RELEASE_EXISTS=true; fi
           ASSET_EXISTS=false
-          if [ "$RELEASE_EXISTS" = true ] && gh release view cpusim-signing-key --json assets --jq '.assets[].name' | grep -Fxq "$ASSET"; then ASSET_EXISTS=true; fi
-          if [ "$ASSET_EXISTS" = true ]; then
-            mkdir -p signing
-            gh release download cpusim-signing-key --pattern "$ASSET" --dir signing
-            printf '%s' "$KEYSTORE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --output cpusim-release.jks --decrypt "signing/$ASSET"
-            echo "Restored the persistent Android signing identity."
-          else
-            keytool -genkeypair -v -keystore cpusim-release.jks -storetype JKS -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD -alias cpusim -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=CPUSim Android Release, OU=CPUSim, O=CPUSim"
-            printf '%s' "$KEYSTORE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "$ASSET" cpusim-release.jks
-            if [ "$RELEASE_EXISTS" = true ]; then
-              gh release upload cpusim-signing-key "$ASSET" --clobber
-            else
-              gh release create cpusim-signing-key "$ASSET" --prerelease --title "CPUSim Android signing identity" --notes "Encrypted backup of the stable Android APK signing keystore. Keep CPUSIM_KEYSTORE_PASSWORD configured in repository Actions secrets. Do not delete this release."
-            fi
-            echo "::notice::Created the persistent Android signing key and stored its encrypted backup in the dedicated signing-key release."
+          PASSWORD_EXISTS=false
+          if [ "$RELEASE_EXISTS" = true ]; then
+            gh release view cpusim-signing-key --json assets --jq '.assets[].name' > /tmp/signing-assets.txt
+            grep -Fxq "$ASSET" /tmp/signing-assets.txt && ASSET_EXISTS=true || true
+            grep -Fxq "$PASSWORD_ASSET" /tmp/signing-assets.txt && PASSWORD_EXISTS=true || true
           fi
+
+          mkdir -p signing
+          if [ "$ASSET_EXISTS" = true ]; then
+            gh release download cpusim-signing-key --pattern "$ASSET" --dir signing
+            if [ "$PASSWORD_EXISTS" = true ]; then
+              gh release download cpusim-signing-key --pattern "$PASSWORD_ASSET" --dir signing
+              KEYSTORE_PASSWORD="$(cat "signing/$PASSWORD_ASSET")"
+            elif [ -n "$LEGACY_KEYSTORE_PASSWORD" ]; then
+              KEYSTORE_PASSWORD="$LEGACY_KEYSTORE_PASSWORD"
+              echo "::warning::Migrating the legacy signing backup to include its generated password as a public release asset."
+            else
+              echo "::error::The existing signing release has no password asset. Set CPUSIM_KEYSTORE_PASSWORD once to migrate it without changing the signing identity."
+              exit 1
+            fi
+            printf '%s' "$KEYSTORE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --output cpusim-release.jks --decrypt "signing/$ASSET"
+          else
+            KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
+            keytool -genkeypair -v -keystore cpusim-release.jks -storetype JKS -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD -alias cpusim -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=CPUSim Android Release, OU=CPUSim, O=CPUSim"
+            if [ "$RELEASE_EXISTS" = false ]; then
+              gh release create cpusim-signing-key --prerelease --title "CPUSim PUBLIC Android signing identity" --notes "PUBLIC SIGNING IDENTITY: the keystore and its password are intentionally published here. Anyone can extract the key and sign apps that appear to share CPUSim's Android signing identity. This does not prove an APK was built or published by mgood7124."
+              RELEASE_EXISTS=true
+            fi
+          fi
+
+          # Keep the password available to later steps and explicitly publish it with the encrypted keystore.
+          printf '%s' "$KEYSTORE_PASSWORD" > "signing/$PASSWORD_ASSET"
+          printf '%s' "$KEYSTORE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --output "signing/$ASSET" cpusim-release.jks
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          gh release upload cpusim-signing-key "signing/$ASSET" "signing/$PASSWORD_ASSET" --clobber
+          rm -f cpusim-release.jks
           echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "::warning::The Android signing password and encrypted keystore are public release assets. The signing identity is not secret and cannot authenticate publisher origin."
       - name: Build Android APK
         working-directory: platform/android
         run: gradle --no-daemon -PgitCommit=$GITHUB_SHA -PupdatesEnabled=${{ steps.signing.outputs.enabled }} assembleDebug
       - name: Sign and package Android APK
         id: sign
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.CPUSIM_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p dist/android
           APK=platform/android/app/build/outputs/apk/debug/app-debug.apk
