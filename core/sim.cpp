@@ -335,17 +335,39 @@ static void compile_fusion(CsSim*s){
  }
  s->fusion_dirty=0;
 }
+/* Redpiler-inspired conservative compile pass. Kind 0 = normal,
+   1 = copy an equivalent/identity node, 2 = constant zero. */
+static int optimized_root(const CsSim*s,int id){int guard=0;while(id>=0&&id<s->gate_count&&s->optimized_alias[id]>=0&&guard++<CS_MAX_GATES)id=s->optimized_alias[id];return id;}
+static int pure_gate(int t){return t==CS_AND||t==CS_OR||t==CS_XOR||t==CS_NOT||t==CS_NAND||t==CS_NOR;}
 static void compile_execution_plan(CsSim*s){
  s->execution_plan_count=0;
- for(int i=0;i<s->gate_count;i++)if(s->gates[i].enabled&&!(s->fusion_skip[i>>3]&(uint8_t)(1u<<(i&7))))s->execution_plan[s->execution_plan_count++]=(uint8_t)i;
+ for(int i=0;i<CS_MAX_GATES;i++){s->optimized_alias[i]=-1;s->optimized_source[i]=-1;s->optimized_kind[i]=0;}
+ for(int i=0;i<s->gate_count;i++){
+  CsGate*g=&s->gates[i];if(!g->enabled||(s->fusion_skip[i>>3]&(uint8_t)(1u<<(i&7))))continue;
+  s->execution_plan[s->execution_plan_count++]=(uint8_t)i;if(!pure_gate(g->type))continue;
+  int a=g->in_a,b=g->in_b;if(a>=0&&a<i)a=optimized_root(s,a);if(b>=0&&b<i)b=optimized_root(s,b);
+  if((g->type==CS_AND||g->type==CS_OR||g->type==CS_XOR||g->type==CS_NAND||g->type==CS_NOR)&&a>b){int q=a;a=b;b=q;}
+  if((g->type==CS_AND||g->type==CS_OR)&&a>=0&&a==b){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+  if(g->type==CS_XOR&&a>=0&&a==b){s->optimized_kind[i]=2;continue;}
+  if(g->type==CS_NOT&&a>=0&&a<i&&s->gates[a].type==CS_NOT&&s->optimized_source[a]>=0){s->optimized_kind[i]=1;s->optimized_alias[i]=s->optimized_source[a];continue;}
+  s->optimized_source[i]=(int8_t)a;
+  if(a<0||a>=i||(g->type!=CS_NOT&&(b<0||b>=i)))continue;
+  for(int j=0;j<i;j++){
+   CsGate*q=&s->gates[j];if(!q->enabled||q->type!=g->type||s->optimized_kind[j]!=0||!pure_gate(q->type))continue;
+   int qa=q->in_a,qb=q->in_b;if(qa>=0&&qa<j)qa=optimized_root(s,qa);if(qb>=0&&qb<j)qb=optimized_root(s,qb);
+   if((q->type==CS_AND||q->type==CS_OR||q->type==CS_XOR||q->type==CS_NAND||q->type==CS_NOR)&&qa>qb){int z=qa;qa=qb;qb=z;}
+   if(qa==a&&(g->type==CS_NOT||qb==b)){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)j;break;}
+  }
+ }
  if(s->profile_enabled)s->profile.plan_rebuilds++;
 }
 static void eval_gate(CsSim*s,int i){
- CsGate*g=&s->gates[i];
- if(s->profile_enabled)s->profile.gates_evaluated++;
+ CsGate*g=&s->gates[i];if(s->profile_enabled)s->profile.gates_evaluated++;
  if(g->type==CS_CUSTOM&&g->instance>=0){if(g->pin==0)eval_instance(s,g->instance);return;}
- int a=src(s,g->in_a),b=src(s,g->in_b);g->value=bit(eval_value(g->type,a,b,g->value));
- if(g->type!=CS_INPUT&&g->type!=CS_OUTPUT&&g->type!=CS_CLOCK&&g->type!=CS_CUSTOM&&s->profile_enabled)s->profile.logic_operations++;
+ if(s->optimization_level==CS_OPTIMIZE_ADVANCED&&s->optimized_kind[i]==1)g->value=(uint8_t)src(s,s->optimized_alias[i]);
+ else if(s->optimization_level==CS_OPTIMIZE_ADVANCED&&s->optimized_kind[i]==2)g->value=0;
+ else {int a=src(s,g->in_a),b=src(s,g->in_b);g->value=bit(eval_value(g->type,a,b,g->value));}
+ if(g->type!=CS_INPUT&&g->type!=CS_OUTPUT&&g->type!=CS_CLOCK&&g->type!=CS_CUSTOM&&s->profile_enabled&&!(s->optimization_level==CS_OPTIMIZE_ADVANCED&&s->optimized_kind[i]))s->profile.logic_operations++;
  if(s->fused_consumer[i]>=0){int n=s->fused_consumer[i];s->gates[n].value=(uint8_t)!g->value;if(s->profile_enabled)s->profile.fused_operations++;}
 }
 static void eval(CsSim*s){
