@@ -91,6 +91,8 @@ int cs_copy_custom_chip_definition(const CsSim*s,int iid,CsSim*out,int*input_sou
  (void)pin;
  *out=tmp;return tmp.gate_count;
 }
+static void compact_templates(CsSim*s);
+
 /* Copy-on-write replacement: the edited instance keeps its visible output
    proxy IDs, names, positions, wires and debugger references. */
 int cs_update_custom_chip_instance(CsSim*s,int iid,const CsSim*def){
@@ -106,6 +108,10 @@ int cs_update_custom_chip_instance(CsSim*s,int iid,const CsSim*def){
   for(int i=0;i<def->gate_count;i++){CsTemplateGate*g=&s->template_gates[s->template_gate_count++];g->type=def->gates[i].type;g->in_a=(int8_t)def->gates[i].in_a;g->in_b=(int8_t)def->gates[i].in_b;}
  }
  in->template_id=(int8_t)tid;
+ /* Canonicalize storage after switching: if the old definition has no other
+    users, reclaim it; all active instances are remapped to compact IDs. */
+ compact_templates(s);
+ in=&s->instances[iid];
  s->history_head=s->history_count=0;s->stop_reason=0;s->stop_gate=-1;
  for(int i=0;i<in->output_count;i++){int id=s->bindings[in->binding_offset+in->input_count+i].gate;if(id>=0&&id<s->gate_count)s->gates[id].value=0;}
  return 1;
