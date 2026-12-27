@@ -42,6 +42,8 @@ public class MainActivity extends Activity {
     private native static int nativeGateInputA(long p,int i);
     private native static int nativeGateInputB(long p,int i);
     private native static void nativeMoveGate(long p,int i,int x,int y);
+    private native static int nativeAddGate(long p,int type,int x,int y);
+    private native static int nativeConnect(long p,int from,int to,int pin);
     private native static long nativeTicks(long p);
 
     @Override public void onCreate(Bundle b) {
@@ -111,7 +113,9 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){ running=false; super.onPause(); }
     private final class SimView extends View {
         private final Paint p=new Paint(3);
-        private int dragGate=-1;
+        private int dragGate=-1, selectedSource=-1;
+        private float downX,downY;
+        private boolean dragMoved=false;
         private long lastFrame, spsWindow=System.nanoTime(), spsTicks, measuredSps;
         SimView(){super(MainActivity.this);setFocusable(true);}
         void text(Canvas c,String s,float x,float y,int size,int color){p.setColor(color);p.setTextSize(size);c.drawText(s,x,y,p);}
@@ -166,18 +170,27 @@ public class MainActivity extends Activity {
                 return true;
             }
             if(e.getAction()==MotionEvent.ACTION_MOVE && dragGate>=0){
-                nativeMoveGate(handle,dragGate,(int)x,(int)y);invalidate();return true;
+                if(Math.abs(x-downX)+Math.abs(y-downY)>5)dragMoved=true;
+                if(dragMoved)nativeMoveGate(handle,dragGate,(int)x,(int)y);
+                invalidate();return true;
             }
             if(e.getAction()==MotionEvent.ACTION_UP){
-                if(dragGate<0 && y>220){
-                    int button=(int)(x/77);
+                if(dragGate>=0 && !dragMoved){
+                    if(selectedSource<0)selectedSource=dragGate;
+                    else if(selectedSource!=dragGate){
+                        int pin=nativeGateInputA(handle,dragGate)<0?0:1;
+                        nativeConnect(handle,selectedSource,dragGate,pin);selectedSource=-1;
+                    } else selectedSource=-1;
+                } else if(dragGate<0 && y>220){
+                    int button=(int)((x-6)/68);
                     switch(button){
                         case 0:nativeToggleInput(handle,0);break;
                         case 1:nativeToggleInput(handle,1);break;
-                        case 2:nativeStep(handle);break;
-                        case 3:nativeReverse(handle);break;
-                        case 4:running=!running;break;
-                        case 5:running=false;nativeReset(handle);break;
+                        case 2:nativeAddGate(handle,2,240,145);break;
+                        case 3:nativeStep(handle);break;
+                        case 4:nativeReverse(handle);break;
+                        case 5:running=!running;break;
+                        case 6:running=false;nativeReset(handle);selectedSource=-1;break;
                     }
                 }
                 dragGate=-1;invalidate();return true;
