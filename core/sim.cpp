@@ -103,10 +103,47 @@ int cs_group_bounds(const CsSim*s,int id,int*l,int*t,int*r,int*b){
 }
 
 void cs_init(CsSim*s){if(!s)return;memset(s,0,sizeof(*s));for(int i=0;i<CS_MAX_GATES;i++){s->gates[i].in_a=-1;s->gates[i].in_b=-1;s->gates[i].group=-1;s->gates[i].enabled=1;}for(int i=0;i<CS_MAX_GROUPS;i++)s->groups[i].parent=-1;}
-int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->enabled=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
+int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->enabled=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
 int cs_connect(CsSim*s,int f,int t,int p){if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1)||s->wire_count>=CS_MAX_WIRES)return 0;if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=p;return 1;}
 int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;s->gates[g].value=bit(v);return 1;}
-int cs_move_gate(CsSim*s,int g,int x,int y){if(!s||g<0||g>=s->gate_count)return 0;s->gates[g].x=x;s->gates[g].y=y;return 1;}
+int cs_move_gate(CsSim*s,int g,int x,int y){if(!s||g<0||g>=s->gate_count||x<-32768||x>32767||y<-32768||y>32767)return 0;s->gates[g].x=x;s->gates[g].y=y;return 1;}
+static int gate_has_only_consumer(const CsSim*s,int source,int consumer){
+ int count=0;
+ for(int i=0;i<s->wire_count;i++)if(s->wires[i].from==source){
+  if(s->wires[i].to!=consumer)return 0;
+  count++;
+ }
+ return count==1;
+}
+/* Fold safe single-use gate + NOT pairs without changing sequential tick order. */
+int cs_optimize(CsSim*s){
+ if(!s)return 0;
+ int removed=0,changed=1;
+ while(changed){
+  changed=0;
+  for(int inv=0;inv<s->gate_count&&!changed;inv++){
+   CsGate*n=&s->gates[inv];
+   if(n->type!=CS_NOT||n->in_a<0||n->in_b!=-1)continue;
+   int src=n->in_a;
+   if(src>=inv||src<0||src>=s->gate_count)continue;
+   CsGate*g=&s->gates[src];
+   int replacement=-1;
+   if(g->type==CS_AND)replacement=CS_NAND;
+   else if(g->type==CS_NAND)replacement=CS_AND;
+   else if(g->type==CS_OR)replacement=CS_NOR;
+   else if(g->type==CS_NOR)replacement=CS_OR;
+   if(replacement<0||g->in_a<0||g->in_b<0||g->group!=n->group||
+      s->breakpoints[src]||s->watchpoints[src]||
+      !gate_has_only_consumer(s,src,inv))continue;
+   int a=g->in_a,b=g->in_b;
+   if((a>src&&a<inv)||(b>src&&b<inv))continue;
+   n->type=(int8_t)replacement;n->in_a=(int16_t)a;n->in_b=(int16_t)b;
+   cs_remove_gate(s,src);
+   removed++;changed=1;
+  }
+ }
+ return removed;
+}
 int cs_remove_gate(CsSim*s,int id){
  if(!s||id<0||id>=s->gate_count)return 0;
  for(int i=0;i<s->wire_count;){
