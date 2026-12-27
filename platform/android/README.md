@@ -1,6 +1,6 @@
 # Android N (API 24+) application
 
-This is a native Android application project with a Java Canvas frontend and a shared C++11 simulation engine connected through JNI.
+Native Android application with a Java Canvas frontend and a shared C++11 simulation engine connected through JNI. The core simulation and project format are shared with the PSP build; frontend controls are not yet fully feature-parity.
 
 ## Build
 
@@ -10,25 +10,35 @@ Install Android SDK, NDK, CMake 3.22.1 and Gradle 8.7, then:
 gradle -PgitCommit=local assembleDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions workflow builds the APK for ARM64, ARMv7, x86 and x86-64.
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions builds the APK for ARM64, ARMv7, x86 and x86-64.
 
-## Included
+## Included Android controls
 
 - Touch controls for two logic inputs.
 - Run/pause, single-step, reverse-step and reset.
-- Circuit rendering and tick/status display.
-- Save and load buttons for the current circuit in app-private storage. The portable file format preserves gate layout, connections, values and debugger markers.
-- Startup release check against the repository's latest GitHub release.
-- User-confirmed APK download, repository-host URL restriction, SHA-256 verification and Android package-installer handoff. The update prompt identifies `mgood7124/cpusim` as the claimed publisher and explains that a checksum from the same release is not independent authenticity proof.
+- Circuit rendering, tick/SPS status and a 20-unit alignment grid.
+- Drag gates with 20-unit snapping; drag empty space to pan; pinch to zoom.
+- Add an AND gate, select/connect gates, and long-press a gate to toggle its breakpoint.
+- Save/load the current circuit in app-private storage. The portable file format preserves gate layout, connections, values and debugger markers.
+- Startup release check on release-signed builds, user-confirmed APK download, repository-host restriction, SHA-256 verification and Android package-installer handoff.
 
-Android's package installer may require the user to grant permission to install apps from CPUSim. The app never silently installs an update. CI enables the updater only for APKs signed with a stable release key. Configure the single repository Actions secret `CPUSIM_KEYSTORE_PASSWORD` with a strong, persistent password. On first use, CI generates an RSA keystore and stores an GPG AES-256 encrypted backup in the dedicated prerelease `cpusim-signing-key` as `cpusim-signing-keystore.jks.gpg`. Future builds restore the same key; if the release asset is absent, CI generates a replacement and uploads a new encrypted backup. Keep the password stable and securely backed up. A replacement signing key cannot update APKs installed with the previous key. The password must remain a GitHub secret and must not be committed to source. Without the secret, CI emits a debug-only artifact and suppresses release publishing.
+Android's package installer may require permission to install apps from this source. The app does not silently install updates. A checksum from the same release is not independent publisher authentication.
 
-## Known limitations shown in the app UI
+## Cross-device feature availability and reasons
 
-- The Android editor is a basic circuit demo; it has no full drag-and-drop palette or visual nested-chip hierarchy editor.
-- The PSP build is a controller-driven demo, not feature-parity with Android.
-- SHA-256 verifies that the downloaded APK matches the release manifest, not that the publisher or build process is independently authenticated.
+Both platforms use the same core for logic evaluation, gate data, stepping, reverse history, breakpoints/watchpoints and project serialization. The current Android UI exposes only part of that API:
 
-## Remaining work
+- **Not exposed on Android yet:** watchpoint creation/editing, gate renaming, custom-chip authoring/instantiation UI, full gate palette and richer pin/wire editing. These need dedicated touch controls and editor workflows; their absence is a frontend gap, not a different simulation engine.
+- **PSP-only interaction:** the custom controller-driven on-screen name keyboard and discrete SELECT+D-pad gate movement. Android uses touch drag and currently has no gate-name editor.
+- **Android-only interaction/services:** pinch zoom, touch panning, APK download and package-installer handoff. PSP has no touchscreen or Android package-installer APIs; a PSP updater would need its own Memory Stick/CFW installation flow.
+- **PSP frontend gaps:** add-gate, wire editing, breakpoints/watchpoints and project save/load are not yet exposed. PSP's 480×272 framebuffer and controller-only input require a compact palette, navigation and Memory Stick file-picker/confirmation flow.
 
-The current screen is a starter circuit demonstration, not yet a full canvas editor. Drag/drop palette placement, custom-chip hierarchy UI and a richer watchpoint editor remain to be implemented.
+See the repository root README's feature matrix for the complete current Android/PSP comparison. Update both documents whenever availability changes.
+
+## Signing and updater
+
+The updater is enabled only for release-signed builds. CI creates a random signing password and stores it alongside an encrypted keystore in the public `cpusim-signing-key` prerelease. Both are intentionally public, so anyone can recover the signing key and sign APKs with the same Android signing identity. This accepts copying/impersonation risk and is not proof that an APK was built by the repository owner. Do not install APKs from untrusted sources. Replacing the signing key may require users to uninstall/reinstall if Android rejects an update.
+
+## Remaining frontend work
+
+The Android UI still needs watchpoint controls, gate renaming, a full gate palette, more flexible wire/pin editing and a custom-chip editor. These should use the shared core APIs rather than reimplement simulation behavior.
