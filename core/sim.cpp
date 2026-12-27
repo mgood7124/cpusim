@@ -237,6 +237,8 @@ int cs_optimization_level(const CsSim*s){return s?s->optimization_level:0;}
 void cs_set_profiling(CsSim*s,int enabled){if(s)s->profile_enabled=enabled?1:0;}
 void cs_profile_reset(CsSim*s){if(s)memset(&s->profile,0,sizeof(s->profile));}
 int cs_profile_get(const CsSim*s,CsProfile*out){if(!s||!out)return 0;*out=s->profile;return 1;}
+static void compile_fusion(CsSim*);
+static void compile_execution_plan(CsSim*);
 int cs_optimizer_report(CsSim*s,char*out,int capacity){
  if(!s||!out||capacity<=0)return -1;
  int used=0;out[0]=0;

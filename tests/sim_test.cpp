@@ -46,9 +46,9 @@ static void test_advanced_redpiler_passes(){
 }
 
 static void test_optimizer_analysis_report(){
- CsSim s;cs_init(&s);int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
+ CsSim s;cs_init(&s);int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),z=cs_add_gate(&s,CS_INPUT,0,40,"B");
  int b=cs_add_gate(&s,CS_AND,40,0,"AND"),c=cs_add_gate(&s,CS_AND,80,0,"AND_COPY");
- assert(cs_connect(&s,a,b,0)&&cs_connect(&s,a,b,1)&&cs_connect(&s,a,c,0)&&cs_connect(&s,a,c,1));
+ assert(cs_connect(&s,a,b,0)&&cs_connect(&s,z,b,1)&&cs_connect(&s,a,c,0)&&cs_connect(&s,z,c,1));
  cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);char report[4096];
  int n=cs_optimizer_report(&s,report,sizeof(report));
  assert(n>0&&strstr(report,"Level: Advanced")&&strstr(report,"Aliases / coalesced: 1"));
