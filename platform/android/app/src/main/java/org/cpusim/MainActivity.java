@@ -348,9 +348,9 @@ public class MainActivity extends Activity {
                 p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(58,35,155,255));
                 c.drawRect(left,top,right,bottom,p);
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(Color.argb(220,75,205,255));
-                int sx=(int)Math.ceil(left/20f)*20,sy=(int)Math.ceil(top/20f)*20;
-                for(int xx=sx;xx<right;xx+=20)c.drawLine(xx,top,xx,bottom,p);
-                for(int yy=sy;yy<bottom;yy+=20)c.drawLine(left,yy,right,yy,p);
+                int gridStartX=(int)Math.ceil(left/20f)*20,gridStartY=(int)Math.ceil(top/20f)*20;
+                for(int xx=gridStartX;xx<right;xx+=20)c.drawLine(xx,top,xx,bottom,p);
+                for(int yy=gridStartY;yy<bottom;yy+=20)c.drawLine(left,yy,right,yy,p);
                 p.setStrokeWidth(3);p.setColor(Color.rgb(90,220,255));c.drawRect(left,top,right,bottom,p);
                 p.setStyle(Paint.Style.FILL);
             }
