@@ -10,6 +10,9 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define H 272
 static unsigned short __attribute__((aligned(64))) fb[W*H];
 static CsSim sim; static int selected=0,running=0,keyboard=0,key_selected=0;
+static float view_x=0,view_y=0,view_zoom=1.0f;
+static int vx(int x){return (int)(x*view_zoom+view_x);}
+static int vy(int y){return (int)(y*view_zoom+view_y);}
 static unsigned int previous_buttons=0;
 static char edit_name[CS_NAME];
 static const char *keys[4]={"ABCDEFGHIJ","KLMNOPQRST","UVWXYZ0123","456789-_ ."};
@@ -21,12 +24,13 @@ static void draw_text(int x,int y,const char *s){pspDebugScreenSetXY(x,y);pspDeb
 static void render(void){
  memset(fb,0,sizeof(fb));
  if(!keyboard){
-  for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(a->x+34,a->y+12,b->x,b->y+12,a->value?0x07e0:0x7bef);}
-  for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=i==selected?0xffe0:(g->value?0x07e0:0x39e7);block(g->x,g->y,34,24,c);}
+  for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
+  for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=i==selected?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   pspDebugScreenSetTextColor(0xffffffff);draw_text(0,0,"CPUSim  | START run  CROSS step  CIRCLE reverse  SQUARE reset");
   draw_text(0,2,"UP/DOWN: toggle selected input   LEFT/RIGHT: select gate");
   if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s  (TRIANGLE: rename)",sim.gates[selected].name);}
-  draw_text(0,6,"Gate positions are clipped to the 480x272 display.");
+  draw_text(0,6,"Analog: pan | L/R: zoom | TRIANGLE: rename");
+  pspDebugScreenSetXY(0,7);pspDebugScreenPrintf("Zoom: %d%%", (int)(view_zoom*100));
  }else{
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);draw_text(1,1,"CPUSim - CUSTOM NAME KEYBOARD");
@@ -77,6 +81,14 @@ int main(void){
    if(pressed(bts,PSP_CTRL_TRIANGLE))keyboard=0;
   }else{
    if(pressed(bts,PSP_CTRL_START))running=!running;
+   if(p.Lx<112)view_x+=((112-p.Lx)/16.0f);
+   if(p.Lx>144)view_x-=((p.Lx-144)/16.0f);
+   if(p.Ly<112)view_y+=((112-p.Ly)/16.0f);
+   if(p.Ly>144)view_y-=((p.Ly-144)/16.0f);
+   if(bts&PSP_CTRL_LTRIGGER)view_zoom-=0.015f;
+   if(bts&PSP_CTRL_RTRIGGER)view_zoom+=0.015f;
+   if(view_zoom<0.4f)view_zoom=0.4f;
+   if(view_zoom>2.5f)view_zoom=2.5f;
    if(pressed(bts,PSP_CTRL_CROSS))cs_step(&sim);
    if(pressed(bts,PSP_CTRL_CIRCLE))cs_reverse(&sim);
    if(pressed(bts,PSP_CTRL_SQUARE))cs_reset(&sim);
