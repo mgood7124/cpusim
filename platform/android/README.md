@@ -20,7 +20,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Ac
 - Startup release check against the repository's latest GitHub release.
 - User-confirmed APK download, SHA-256 verification and Android package-installer handoff.
 
-Android's package installer may require the user to grant permission to install apps from CPUSim. The app never silently installs an update.
+Android's package installer may require the user to grant permission to install apps from CPUSim. The app never silently installs an update. CI enables the updater only for APKs signed with a stable release key. Configure the repository Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Without them, CI emits a debug-only artifact and suppresses release publishing; this avoids offering an update signed by a different ephemeral debug key.
 
 ## Remaining work
 
