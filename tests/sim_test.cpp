@@ -88,7 +88,8 @@ static void test_compact_coordinate_bounds() {
     int g=cs_add_gate(&s,CS_AND,32767,-32768,"EDGE");
     assert(g==0 && !cs_move_gate(&s,g,0,32768));
 }
-\nstatic void test_debug_stops() {
+
+static void test_debug_stops() {
     CsSim s; cs_init(&s);
     int input=cs_add_gate(&s,CS_INPUT,0,0,"INPUT");
     int output=cs_add_gate(&s,CS_OUTPUT,80,0,"OUTPUT");
@@ -130,7 +131,9 @@ static void test_save_load() {
 int main() {
     test_logic_and_reverse();
     test_full_reverse_history();
-    test_nested_visual_groups();\n    test_logic_merge_optimizer();\n    test_compact_coordinate_bounds();
+    test_nested_visual_groups();
+    test_logic_merge_optimizer();
+    test_compact_coordinate_bounds();
     test_custom_chip_instance();
     test_debug_stops();
     test_save_load();
