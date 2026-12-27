@@ -12,6 +12,8 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 static unsigned short __attribute__((aligned(64))) fb[W*H];
 static CsSim sim; static int selected=0,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
+static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0;
+static CsGate clip_gates[CS_MAX_GATES];static int clip_from[CS_MAX_WIRES],clip_to[CS_MAX_WIRES],clip_pin[CS_MAX_WIRES],clip_count=0,clip_wires=0;
 static float view_x=0,view_y=0,view_zoom=1.0f;
 static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
@@ -19,9 +21,9 @@ static int snap20(int v){return v>=0?((v+10)/20)*20:-(((-v+10)/20)*20);}
 static unsigned int previous_buttons=0;
 static int menu=0, menu_page=0, menu_cursor=0;
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files"};
-static const char *menu_items[4][6]={
+static const char *menu_items[4][10]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
- {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate"},
+ {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish"},
  {"Toggle breakpoint","Toggle watchpoint",0,0,0},
  {"Save project","Load project",0,0,0}
 };
@@ -65,7 +67,7 @@ static void render(void){
    for(int wy=grid_y;wy<=world_bottom;wy+=20)
     pixel(vx(wx),vy(wy),0x2945);
   for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
-  for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=i==selected?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
+  for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=selected_set[i]?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   placement_valid=can_place(cursor_x,cursor_y);
   ghost_block(vx(cursor_x),vy(cursor_y),(int)(34*view_zoom),(int)(24*view_zoom),placement_valid?0x07e0:0xf800,96);
   line(vx(cursor_x+17),vy(cursor_y-5),vx(cursor_x+17),vy(cursor_y+29),0xffff);
@@ -86,7 +88,7 @@ static void render(void){
   if(menu_page==0){
    for(int i=0;i<4;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
   }else{
-   for(int i=0;i<6&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
+   for(int i=0;i<10&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
   }
   pspDebugScreenSetTextColor(0xffffffff);
   pspDebugScreenSetXY(2,24);pspDebugScreenPrintf("Gate %d: %s",selected,selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"none");
@@ -115,6 +117,31 @@ static void render(void){
 static void begin_keyboard(void){if(selected<0||selected>=sim.gate_count)return;strncpy(edit_name,sim.gates[selected].name,CS_NAME-1);edit_name[CS_NAME-1]=0;key_selected=0;keyboard=1;}
 static void add_char(char c){size_t n=strlen(edit_name);if(n<CS_NAME-1){edit_name[n]=c;edit_name[n+1]=0;}}
 static void backspace(void){size_t n=strlen(edit_name);if(n)edit_name[n-1]=0;}
+static void clear_selection(void){for(int i=0;i<CS_MAX_GATES;i++)selected_set[i]=0;selected=-1;}
+static void select_at_cursor(void){
+ clear_selection();
+ for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(cursor_x>=g->x-34&&cursor_x<g->x+34&&cursor_y>=g->y-20&&cursor_y<g->y+20){selected=i;selected_set[i]=1;break;}}
+}
+static void area_select(void){
+ int l=area_x<cursor_x?area_x:cursor_x,r=area_x>cursor_x?area_x:cursor_x;
+ int t=area_y<cursor_y?area_y:cursor_y,b=area_y>cursor_y?area_y:cursor_y;clear_selection();
+ for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(g->x-34>=l&&g->x+34<=r&&g->y-24>=t&&g->y+24<=b){selected_set[i]=1;selected=i;}}
+}
+static void copy_selection(void){
+ int map[CS_MAX_GATES],minx=0,miny=0,first=1;for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;clip_count=clip_wires=0;
+ for(int i=0;i<sim.gate_count;i++)if(selected_set[i]){if(first){minx=sim.gates[i].x;miny=sim.gates[i].y;first=0;}if(sim.gates[i].x<minx)minx=sim.gates[i].x;if(sim.gates[i].y<miny)miny=sim.gates[i].y;map[i]=clip_count++;}
+ if(!clip_count&&selected>=0&&selected<sim.gate_count){selected_set[selected]=1;copy_selection();return;}
+ for(int i=0;i<sim.gate_count;i++)if(map[i]>=0){clip_gates[map[i]]=sim.gates[i];clip_gates[map[i]].x-=minx;clip_gates[map[i]].y-=miny;}
+ for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];if(map[w->from]>=0&&map[w->to]>=0){clip_from[clip_wires]=map[w->from];clip_to[clip_wires]=map[w->to];clip_pin[clip_wires++]=w->input;}}
+}
+static void cut_selection(void){for(int i=sim.gate_count-1;i>=0;i--)if(selected_set[i])cs_remove_gate(&sim,i);clear_selection();}
+static void paste_selection(void){
+ if(!clip_count)return;int map[CS_MAX_GATES];for(int i=0;i<clip_count;i++)if(!can_place(cursor_x+clip_gates[i].x,cursor_y+clip_gates[i].y))return;
+ clear_selection();
+ for(int i=0;i<clip_count;i++){CsGate*g=&clip_gates[i];map[i]=cs_add_gate(&sim,(CsGateType)g->type,cursor_x+g->x,cursor_y+g->y,g->name);if(map[i]<0)return;sim.gates[map[i]].value=g->value;sim.gates[map[i]].enabled=g->enabled;selected_set[map[i]]=1;selected=map[i];}
+ for(int i=0;i<clip_wires;i++)cs_connect(&sim,map[clip_from[i]],map[clip_to[i]],clip_pin[i]);
+ cursor_x=snap20(cursor_x+60);cursor_y=snap20(cursor_y+60);
+}
 int main(void){
  sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
  pspDebugScreenInitEx(fb,W,H,PSP_DISPLAY_PIXEL_FORMAT_565);
@@ -140,7 +167,7 @@ int main(void){
    if(pressed(bts,PSP_CTRL_TRIANGLE))keyboard=0;
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=4;else while(count<6&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=4;else while(count<10&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(pressed(bts,PSP_CTRL_CIRCLE)){if(menu_page==0)menu=0;else{menu_page=0;menu_cursor=0;}}
@@ -152,12 +179,16 @@ int main(void){
      else if(menu_cursor==2)cs_reverse(&sim);
      else if(menu_cursor==3)cs_reset(&sim);
     }else if(menu_page==2){
-     if(menu_cursor==0){selected=-1;for(int i=0;i<sim.gate_count;i++){CsGate *g=&sim.gates[i];if(cursor_x>=g->x-34&&cursor_x<g->x+34&&cursor_y>=g->y-20&&cursor_y<g->y+20){selected=i;break;}}}
+     if(menu_cursor==0)select_at_cursor();
      else if(menu_cursor==1&&placement_valid){int id=cs_add_gate(&sim,(CsGateType)add_type,cursor_x,cursor_y,"GATE");if(id>=0){selected=id;cursor_x=snap20(cursor_x+60);cursor_y=snap20(cursor_y);}}
      else if(menu_cursor==2){static const int types[]={CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_INPUT,CS_OUTPUT};int i=0;while(i<9&&types[i]!=add_type)i++;add_type=types[(i+1)%9];}
      else if(menu_cursor==3&&sim.gate_count>1){int target=(selected+1)%sim.gate_count;if(cs_connect(&sim,selected,target,wire_pin))wire_pin=1-wire_pin;}
      else if(menu_cursor==4&&selected>=0&&selected<sim.gate_count&&sim.gates[selected].type==CS_INPUT)cs_set_input(&sim,selected,!sim.gates[selected].value);
      else if(menu_cursor==5)begin_keyboard();
+     else if(menu_cursor==6)copy_selection();
+     else if(menu_cursor==7){copy_selection();cut_selection();}
+     else if(menu_cursor==8)paste_selection();
+     else if(menu_cursor==9){if(!area_anchor){area_x=cursor_x;area_y=cursor_y;area_anchor=1;}else{area_select();area_anchor=0;}}
     }else if(menu_page==3&&selected>=0&&selected<sim.gate_count){
      if(menu_cursor==0)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
      else if(menu_cursor==1)cs_set_watchpoint(&sim,selected,!sim.watchpoints[selected],sim.gates[selected].value);
@@ -179,14 +210,15 @@ int main(void){
    if(view_zoom>2.5f)view_zoom=2.5f;
 
    if(selected>=0&&selected<sim.gate_count){
-    int nx=snap20(sim.gates[selected].x),ny=snap20(sim.gates[selected].y);
-    if(pressed(bts,PSP_CTRL_LEFT))nx-=20;
-    if(pressed(bts,PSP_CTRL_RIGHT))nx+=20;
-    if(pressed(bts,PSP_CTRL_UP))ny-=20;
-    if(pressed(bts,PSP_CTRL_DOWN))ny+=20;
-    if(nx!=sim.gates[selected].x||ny!=sim.gates[selected].y){
-     cs_move_gate(&sim,selected,nx,ny);
-     cursor_x=nx;cursor_y=ny;
+    int dx=pressed(bts,PSP_CTRL_LEFT)?-20:(pressed(bts,PSP_CTRL_RIGHT)?20:0);
+    int dy=pressed(bts,PSP_CTRL_UP)?-20:(pressed(bts,PSP_CTRL_DOWN)?20:0),ok=1;
+    if(dx||dy){
+     for(int i=0;i<sim.gate_count;i++)if(selected_set[i])for(int j=0;j<sim.gate_count;j++)if(!selected_set[j]){
+      int nx=sim.gates[i].x+dx,ny=sim.gates[i].y+dy,gx=sim.gates[j].x,gy=sim.gates[j].y;
+      if(nx<gx+34&&nx+34>gx&&ny<gy+24&&ny+24>gy)ok=0;
+     }
+     if(ok)for(int i=0;i<sim.gate_count;i++)if(selected_set[i])cs_move_gate(&sim,i,sim.gates[i].x+dx,sim.gates[i].y+dy);
+     cursor_x+=dx;cursor_y+=dy;
     }
    }else{
     if(pressed(bts,PSP_CTRL_LEFT))cursor_x-=20;
