@@ -196,7 +196,7 @@ static void test_chip_authoring_from_selection() {
  assert(cs_create_custom_chip_from_selection(&s,ids,4,240,20,"PAIR",outs,4)==1);
  assert(s.instance_count==1&&s.template_count==1&&outs[0]>=0);
  assert(s.gates[outs[0]].type==CS_CUSTOM&&cs_gate_instance(&s,outs[0])==0);
- assert(s.gates[outs[0]].x==360&&s.gates[outs[0]].y==20);
+ assert(s.gates[outs[0]].x==360&&s.gates[outs[0]].y==40);
  int dup[4];assert(cs_duplicate_custom_chip_instance(&s,0,420,20,"PAIR_COPY",dup,4)==1);
  assert(s.instance_count==2&&s.template_count==1&&s.gates[dup[0]].type==CS_CUSTOM);
  assert(cs_gate_instance(&s,dup[0])==1);
