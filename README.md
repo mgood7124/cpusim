@@ -11,7 +11,7 @@ The core provides:
 - Gate positioning/removal, two-input wire connections and deterministic tick evaluation.
 - Bounded reverse-step history (256 states), bit-packed to one bit per gate (4 KiB at maximum capacity), breakpoints and value watchpoints.
 - Versioned project save/load with validation before replacing the live circuit.
-- Reusable custom-circuit instantiation via `cs_add_custom_chip`; visual nested containers can be created from selected gates, saved with parent relationships, and rendered on both devices.
+- Reusable custom-circuit cloning via `cs_add_custom_chip`; visual nested containers can be created from selected gates, saved with parent relationships, and rendered on both devices. Runtime gate, wire and group records use compact 8/16-bit fields while the portable save format remains field-serialized with 32-bit values. `cs_optimize` folds safe single-use AND/NAND/OR/NOR-plus-NOT pairs into one gate, reducing gate count and per-tick evaluation work without changing sequential feedback semantics.
 - Fixed capacities: 128 gates, 256 wires; gate labels up to 23 visible characters.
 
 ## Feature availability by device
@@ -72,4 +72,4 @@ CI creates a random password and publishes it with an AES-256 encrypted keystore
 - PSP is currently a compact controller-driven sample-circuit editor, not a full visual circuit designer.
 - Visual chip containers are organizational groups around existing gates; they do not yet provide collapsed single-gate instances, external pin mapping, or independent reusable chip definitions.
 - PSP viewport navigation is not persisted with the project.
-- The core uses fixed-capacity storage (128 gates/256 wires); labels are limited to 23 visible characters. Reverse history stores 128 gate values in 16 bytes per tick (4 KiB for 256 ticks), rather than a byte per gate (32 KiB). This keeps full reverse-step depth without dynamically allocated history.
+- The core uses fixed-capacity storage (128 gates/256 wires); labels are limited to 23 visible characters. Runtime coordinates are signed 16-bit values (-32768 to 32767); save fields remain 32-bit. Reverse history stores 128 gate values in 16 bytes per tick (4 KiB for 256 ticks). Custom-chip cloning still expands definitions into gates and wires: shared-template instances with independent internal state are not yet implemented. `cs_optimize` folds only safe single-use AND/NAND/OR/NOR + NOT pairs; it avoids transformations that could change evaluation order, debugger stops or group ownership.
