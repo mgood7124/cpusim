@@ -309,8 +309,9 @@ static void eval_instance(CsSim*s,int iid){
  CsTemplate*t=&s->templates[in->template_id];uint8_t values[CS_MAX_TEMPLATE_GATES];memset(values,0,sizeof(values));int input_pin=0;
  for(int i=0;i<t->gate_count;i++){
   CsTemplateGate*g=&s->template_gates[t->gate_offset+i];
+  if(s->profile_enabled)s->profile.gates_evaluated++;
   if(g->type==CS_INPUT){int id=s->bindings[in->binding_offset+input_pin++].gate;values[i]=(uint8_t)src(s,id);}
-  else {int a=values[g->in_a],b=g->in_b>=0?values[g->in_b]:0;values[i]=(uint8_t)eval_value(g->type,a,b,0);}
+  else {int a=values[g->in_a],b=g->in_b>=0?values[g->in_b]:0;values[i]=(uint8_t)eval_value(g->type,a,b,0);if(g->type!=CS_OUTPUT&&s->profile_enabled)s->profile.logic_operations++;}
  }
  int out=0;
  for(int i=0;i<t->gate_count;i++)if(s->template_gates[t->gate_offset+i].type==CS_OUTPUT){
