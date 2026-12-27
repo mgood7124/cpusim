@@ -7,6 +7,19 @@ import android.graphics.Paint;
 import android.graphics.Color;
 import android.view.MotionEvent;
 import android.view.View;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+
 
 public class MainActivity extends Activity {
     static { System.loadLibrary("cpusim"); }
@@ -28,8 +41,60 @@ public class MainActivity extends Activity {
     private native static long nativeTicks(long p);
 
     @Override public void onCreate(Bundle b) {
-        super.onCreate(b); handle=nativeCreate(); view=new SimView(); setContentView(view);
+        super.onCreate(b); handle=nativeCreate(); view=new SimView(); setContentView(view); checkForUpdate();
     }
+
+    private void checkForUpdate() {
+        new Thread(() -> {
+            try {
+                JSONObject release=getJson("https://api.github.com/repos/mgood7124/cpusim/releases/latest");
+                JSONArray assets=release.getJSONArray("assets"); String manifestUrl=null;
+                for(int i=0;i<assets.length();i++){JSONObject a=assets.getJSONObject(i);if("update-manifest.json".equals(a.getString("name")))manifestUrl=a.getString("browser_download_url");}
+                if(manifestUrl==null)return;
+                JSONObject manifest=getJson(manifestUrl); String commit=manifest.optString("commit","");
+                if(commit.length()==0 || commit.equals(BuildConfig.GIT_COMMIT))return;
+                String apk=manifest.getJSONObject("assets").optString("android","");
+                String sha=manifest.getJSONObject("sha256").optString("android","");
+                String page=manifest.optString("release","https://github.com/mgood7124/cpusim/releases/latest");
+                if(apk.length()==0 || sha.length()!=64)return;
+                runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this).setTitle("CPUSim update available")
+                    .setMessage("A newer build is available ("+commit.substring(0,7)+"). Download and verify the APK?")
+                    .setNegativeButton("Later",null).setPositiveButton("Update",(d,w)->downloadAndInstall(apk,sha,page)).show());
+            } catch(Exception ignored) { }
+        }).start();
+    }
+    private JSONObject getJson(String address) throws Exception {
+        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+        c.setConnectTimeout(8000);c.setReadTimeout(10000);c.setRequestProperty("Accept","application/vnd.github+json");
+        try { ByteArrayOutputStream b=new ByteArrayOutputStream();InputStream in=c.getInputStream();byte[] buf=new byte[4096];int n;while((n=in.read(buf))>0)b.write(buf,0,n);in.close();return new JSONObject(b.toString("UTF-8")); }
+        finally { c.disconnect(); }
+    }
+    private void downloadAndInstall(String address,String expectedSha,String releasePage) {
+        new Thread(() -> {
+            try {
+                HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();c.setConnectTimeout(10000);c.setReadTimeout(30000);
+                File apk=new File(getCacheDir(),"cpusim-update.apk");
+                try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(apk)){byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);}finally{c.disconnect();}
+                MessageDigest md=MessageDigest.getInstance("SHA-256");
+                try(InputStream in=new FileInputStream(apk)){byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)md.update(buf,0,n);}
+                StringBuilder actual=new StringBuilder();for(byte v:md.digest())actual.append(String.format("%02x",v&255));
+                if(!actual.toString().equalsIgnoreCase(expectedSha))throw new SecurityException("APK checksum mismatch");
+                runOnUiThread(() -> installApk(apk));
+            } catch(Exception ex) { runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this).setTitle("Update failed")
+                .setMessage(ex.getMessage()==null?"Could not download update":ex.getMessage())
+                .setPositiveButton("Open releases",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(releasePage))))
+                .setNegativeButton("Close",null).show()); }
+        }).start();
+    }
+    private void installApk(File apk) {
+        if(Build.VERSION.SDK_INT>=26 && !getPackageManager().canRequestPackageInstalls()) {
+            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));return;
+        }
+        Uri uri=FileProvider.getUriForFile(this,"org.cpusim.fileprovider",apk);
+        Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(uri,"application/vnd.android.package-archive");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);
+    }
+
     @Override protected void onDestroy(){ if(handle!=0)nativeDestroy(handle); handle=0; super.onDestroy(); }
     @Override protected void onPause(){ running=false; super.onPause(); }
     private final class SimView extends View {
