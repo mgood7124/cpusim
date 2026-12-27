@@ -11,7 +11,7 @@ The core provides:
 - Gate positioning/removal, two-input wire connections and deterministic tick evaluation.
 - Bounded reverse-step history (256 states), bit-packed to one bit per gate (4 KiB at maximum capacity), breakpoints and value watchpoints.
 - Versioned project save/load with validation before replacing the live circuit.
-- Reusable custom-circuit instantiation via `cs_add_custom_chip`; definitions are flattened into ordinary gates and wires.
+- Reusable custom-circuit instantiation via `cs_add_custom_chip`; visual nested containers can be created from selected gates, saved with parent relationships, and rendered on both devices.
 - Fixed capacities: 128 gates, 256 wires; gate labels up to 23 visible characters.
 
 ## Feature availability by device
@@ -70,6 +70,6 @@ CI creates a random password and publishes it with an AES-256 encrypted keystore
 - The feature matrix above is the authoritative per-device inventory; frontend gaps are explicit and should be updated whenever a feature changes.
 - Android's workspace is not yet a full drag-and-drop gate palette or hierarchical chip editor.
 - PSP is currently a compact controller-driven sample-circuit editor, not a full visual circuit designer.
-- Custom-chip instances are flattened into ordinary gates and wires. There is no visual grouping, chip boundary/pin layout, resize/reflow or dedicated chip editor.
+- Visual chip containers are organizational groups around existing gates; they do not yet provide collapsed single-gate instances, external pin mapping, or independent reusable chip definitions.
 - PSP viewport navigation is not persisted with the project.
 - The core uses fixed-capacity storage (128 gates/256 wires); labels are limited to 23 visible characters. Reverse history stores 128 gate values in 16 bytes per tick (4 KiB for 256 ticks), rather than a byte per gate (32 KiB). This keeps full reverse-step depth without dynamically allocated history.
