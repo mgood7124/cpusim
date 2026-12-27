@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Color;
 import android.view.MotionEvent;
+import android.view.KeyEvent;
 import android.view.View;
 import android.app.AlertDialog;
 import android.widget.Toast;
@@ -134,12 +135,45 @@ public class MainActivity extends Activity {
     private final class SimView extends View {
         private final Paint p=new Paint(3);
         private int dragGate=-1,selectedSource=-1;
+        private int cursorX=200,cursorY=140;
+        private boolean placementValid=true;
         private float downX,downY;
         private boolean dragMoved=false, panning=false;
         private float panX=0,panY=0,zoom=1f,lastTouchX,lastTouchY,pinchDistance,pinchZoom;
         private long lastFrame,spsWindow=System.nanoTime(),spsTicks,measuredSps;
         SimView(){super(MainActivity.this);setFocusable(true);}
         void clearSelection(){selectedSource=-1;}
+
+        private boolean canPlace(int x,int y){
+            if(nativeGateCount(handle)>=128)return false;
+            for(int i=0;i<nativeGateCount(handle);i++){
+                int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);
+                if(x<gx+34&&x+34>gx&&y<gy+24&&y+24>gy)return false;
+            }
+            return true;
+        }
+        private void moveCursor(int dx,int dy){
+            cursorX+=dx*20;cursorY+=dy*20;selectedSource=-1;
+            for(int i=0;i<nativeGateCount(handle);i++){
+                int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);
+                if(cursorX>=gx-34&&cursorX<gx+34&&cursorY>=gy-20&&cursorY<gy+20){selectedSource=i;break;}
+            }
+            invalidate();
+        }
+        @Override public boolean onKeyDown(int keyCode,KeyEvent event){
+            switch(keyCode){
+                case KeyEvent.KEYCODE_DPAD_LEFT:moveCursor(-1,0);return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT:moveCursor(1,0);return true;
+                case KeyEvent.KEYCODE_DPAD_UP:moveCursor(0,-1);return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN:moveCursor(0,1);return true;
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                    if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)nativeToggleInput(handle,selectedSource);
+                    invalidate();return true;
+            }
+            return super.onKeyDown(keyCode,event);
+        }
+
         void text(Canvas c,String s,float x,float y,int size,int color){p.setColor(color);p.setTextSize(size);c.drawText(s,x,y,p);}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);c.drawColor(Color.rgb(17,23,34));
@@ -153,7 +187,7 @@ public class MainActivity extends Activity {
             text(c,"Core is shared; missing controls are frontend/platform work",14,102,8,Color.LTGRAY);
             int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
-            else text(c,"Drag gates | drag empty space to pan | pinch to zoom",14,62,9,Color.LTGRAY);
+            else text(c,"D-pad: 20px grid | drag gates/pan | pinch zoom",14,62,9,Color.LTGRAY);
             c.save();c.translate(panX,panY);c.scale(zoom,zoom);
             p.setColor(Color.rgb(31,42,58));
             int gx0=(int)Math.floor((-panX/zoom)/20f)*20;
@@ -176,6 +210,12 @@ public class MainActivity extends Activity {
                 c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
                 if(nativeIsBreakpoint(handle,i)!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
             }
+            placementValid=canPlace(cursorX,cursorY);
+            p.setColor(placementValid?Color.argb(105,40,220,100):Color.argb(125,255,35,35));
+            c.drawRoundRect(cursorX-34,cursorY-20,cursorX+34,cursorY+20,7,7,p);
+            p.setColor(Color.WHITE);p.setStrokeWidth(1.5f);
+            c.drawLine(cursorX-42,cursorY,cursorX+42,cursorY,p);
+            c.drawLine(cursorX,cursorY-28,cursorX,cursorY+28,p);
             c.restore();
             text(c,"ZOOM "+Math.round(zoom*100)+"%   Grid 20px",340,24,9,Color.LTGRAY);
             String[] buttons={"A","B","ADD","STEP","REV","RUN","RST","SAVE","LOAD"};
@@ -226,7 +266,7 @@ public class MainActivity extends Activity {
                     switch(button){
                         case 0:nativeToggleInput(handle,0);break;
                         case 1:nativeToggleInput(handle,1);break;
-                        case 2:nativeAddGate(handle,2,Math.round(((240-panX)/zoom)/20f)*20,Math.round(((145-panY)/zoom)/20f)*20);break;
+                        case 2:if(placementValid){int id=nativeAddGate(handle,2,cursorX,cursorY);if(id>=0){selectedSource=id;cursorX+=60;}}break;
                         case 3:nativeStep(handle);break;
                         case 4:nativeReverse(handle);break;
                         case 5:running=!running;break;
