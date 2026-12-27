@@ -11,7 +11,7 @@ The core provides:
 - Gate positioning/removal, two-input wire connections and deterministic tick evaluation.
 - Bounded reverse-step history (256 states), bit-packed to one bit per gate (4 KiB at maximum capacity), breakpoints and value watchpoints.
 - Versioned project save/load with validation before replacing the live circuit.
-- Reusable custom-circuit instancing via `cs_add_custom_chip`; visual nested containers can be created from selected gates, saved with parent relationships, and rendered on both devices. Runtime gate, wire and group records use compact 8/16-bit fields while the portable save format remains field-serialized with 32-bit values. Safe single-use AND/NAND/OR/NOR + NOT pairs are fused automatically by the engine; the fused execution plan is cached and rebuilt only when the circuit graph changes.
+- Reusable custom-circuit instancing via `cs_add_custom_chip`; template deduplication uses directed graph isomorphism (not gate-array order), preserves ordered input/output pins and fan-out, and ignores names/coordinates. Editing is copy-on-write; committing an edit reuses any graph-equivalent template and reclaims unused templates, so later edits can converge on a previously edited definition. Visual nested containers can be created from selected gates, saved with parent relationships, and rendered on both devices. Runtime gate, wire and group records use compact 8/16-bit fields while the portable save format remains field-serialized with 32-bit values. Safe single-use AND/NAND/OR/NOR + NOT pairs are fused automatically by the engine; the fused execution plan is cached and rebuilt only when the circuit graph changes.
 - Fixed capacities: 128 gates, 256 wires; gate labels up to 23 visible characters.
 
 ## Feature availability by device
