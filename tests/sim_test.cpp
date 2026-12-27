@@ -187,6 +187,21 @@ static void test_chip_graph_equivalence_ignores_gate_order() {
     assert(cs_add_custom_chip(&machine,&b,200,0,"B",src,2,ob,1)==1);
     assert(machine.template_count==1&&machine.template_gate_count==6);
 }
+static void test_chip_authoring_from_selection() {
+ CsSim s;cs_init(&s);
+ int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B");
+ int g=cs_add_gate(&s,CS_AND,60,20,"AND"),o=cs_add_gate(&s,CS_OUTPUT,120,20,"OUT");
+ assert(cs_connect(&s,a,g,0)&&cs_connect(&s,b,g,1)&&cs_connect(&s,g,o,0));
+ int ids[]={a,b,g,o},outs[4];
+ assert(cs_create_custom_chip_from_selection(&s,ids,4,240,20,"PAIR",outs,4)==1);
+ assert(s.instance_count==1&&s.template_count==1&&outs[0]>=0);
+ assert(s.gates[outs[0]].type==CS_CUSTOM&&cs_gate_instance(&s,outs[0])==0);
+ assert(s.gates[outs[0]].x==360&&s.gates[outs[0]].y==20);
+ int dup[4];assert(cs_duplicate_custom_chip_instance(&s,0,420,20,"PAIR_COPY",dup,4)==1);
+ assert(s.instance_count==2&&s.template_count==1&&s.gates[dup[0]].type==CS_CUSTOM);
+ assert(cs_gate_instance(&s,dup[0])==1);
+ {int bad[]={a,g,o};assert(cs_create_custom_chip_from_selection(&s,bad,3,0,0,"BAD",dup,4)==0);}
+}
 static void test_instance_rejects_stateful_or_feedback_logic() {
     CsSim definition,machine;cs_init(&definition);cs_init(&machine);
     int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
@@ -289,6 +304,7 @@ int main() {
     test_custom_chip_copy_on_edit();
     test_chip_graph_equivalence_ignores_gate_order();
     test_instance_rejects_stateful_or_feedback_logic();
+    test_chip_authoring_from_selection();
     test_debug_stops();
     test_save_load();
     test_help_registry_is_complete();

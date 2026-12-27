@@ -134,6 +134,49 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
  return out;
 }
 
+/* Turn a selected, topologically ordered combinational subgraph into a shared
+   template and place its first instance. Selected INPUT gates define the
+   ordered interface; selected OUTPUT gates define the ordered outputs.
+   Original gates and wires remain as the editable source circuit. */
+int cs_create_custom_chip_from_selection(CsSim*s,const int*ids,int count,int x,int y,const char*name,int*output_ids,int output_capacity){
+ if(!s||!ids||count<=0||count>CS_MAX_GATES||!output_ids||output_capacity<=0)return 0;
+ int map[CS_MAX_GATES],input_sources[CS_MAX_GATES],inputs=0;
+ for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;
+ for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||map[id]>=0)return 0;map[id]=-2;if(n&&ids[n-1]>=id)return 0;}
+ int minx=32767,miny=32767;
+ for(int n=0;n<count;n++){const CsGate*g=&s->gates[ids[n]];if(g->x<minx)minx=g->x;if(g->y<miny)miny=g->y;}
+ CsSim def;cs_init(&def);
+ for(int n=0;n<count;n++){
+  int src=ids[n];const CsGate*g=&s->gates[src];
+  if(g->type==CS_CLOCK||g->type==CS_CUSTOM||!g->enabled)return 0;
+  int id=cs_add_gate(&def,(CsGateType)g->type,g->x-minx,g->y-miny,g->name);
+  if(id!=n)return 0;map[src]=id;if(g->type==CS_INPUT)input_sources[inputs++]=src;
+ }
+ for(int n=0;n<count;n++){
+  const CsGate*g=&s->gates[ids[n]];CsGate*q=&def.gates[n];
+  if(g->type==CS_INPUT){if(g->in_a!=-1||g->in_b!=-1)return 0;continue;}
+  if(g->in_a<0||g->in_a>=s->gate_count||map[g->in_a]<0)return 0;
+  q->in_a=(int16_t)map[g->in_a];
+  if(g->type==CS_AND||g->type==CS_OR||g->type==CS_XOR||g->type==CS_NAND||g->type==CS_NOR){
+   if(g->in_b<0||g->in_b>=s->gate_count||map[g->in_b]<0)return 0;q->in_b=(int16_t)map[g->in_b];
+  }else if(g->in_b!=-1)return 0;
+ }
+ int outputs=0;for(int i=0;i<def.gate_count;i++)if(def.gates[i].type==CS_OUTPUT)outputs++;
+ if(outputs<=0||outputs>output_capacity)return 0;
+ return cs_add_custom_chip(s,&def,x,y,name,input_sources,inputs,output_ids,output_capacity);
+}
+int cs_gate_instance(const CsSim*s,int gate){
+ if(!s||gate<0||gate>=s->gate_count||s->gates[gate].type!=CS_CUSTOM)return -1;
+ int iid=s->gates[gate].instance;return iid>=0&&iid<s->instance_count&&s->instances[iid].active?iid:-1;
+}
+int cs_duplicate_custom_chip_instance(CsSim*s,int iid,int x,int y,const char*name,int*output_ids,int output_capacity){
+ if(!s||iid<0||iid>=s->instance_count||!output_ids||output_capacity<=0)return 0;
+ CsSim def;int inputs[CS_MAX_GATES],old_outputs[CS_MAX_GATES];
+ int n=cs_copy_custom_chip_definition(s,iid,&def,inputs,CS_MAX_GATES,old_outputs,CS_MAX_GATES);
+ if(n<=0)return 0;
+ return cs_add_custom_chip(s,&def,x,y,name,inputs,s->instances[iid].input_count,output_ids,output_capacity);
+}
+
 /* Materialize an instance's shared immutable template into a normal editable
    CsSim. The caller edits this private copy; no shared template is mutated. */
 int cs_copy_custom_chip_definition(const CsSim*s,int iid,CsSim*out,int*input_sources,int input_capacity,int*output_ids,int output_capacity){
