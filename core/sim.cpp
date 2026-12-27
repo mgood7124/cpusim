@@ -237,6 +237,28 @@ int cs_optimization_level(const CsSim*s){return s?s->optimization_level:0;}
 void cs_set_profiling(CsSim*s,int enabled){if(s)s->profile_enabled=enabled?1:0;}
 void cs_profile_reset(CsSim*s){if(s)memset(&s->profile,0,sizeof(s->profile));}
 int cs_profile_get(const CsSim*s,CsProfile*out){if(!s||!out)return 0;*out=s->profile;return 1;}
+int cs_optimizer_report(CsSim*s,char*out,int capacity){
+ if(!s||!out||capacity<=0)return -1;
+ int used=0;out[0]=0;
+ if(s->optimization_level!=CS_OPTIMIZE_ADVANCED)
+  return snprintf(out,(size_t)capacity,"Optimizer analysis\nLevel: Minimal\nAdvanced graph analysis is inactive. Select Advanced to inspect graph rewrites.");
+ if(s->fusion_dirty||s->execution_plan_count==0){compile_fusion(s);compile_execution_plan(s);}
+ int alias=0,zero=0,invert=0,one=0;
+ for(int i=0;i<s->gate_count;i++){if(s->optimized_kind[i]==1)alias++;else if(s->optimized_kind[i]==2)zero++;else if(s->optimized_kind[i]==3)invert++;else if(s->optimized_kind[i]==4)one++;}
+ used=snprintf(out,(size_t)capacity,"Optimizer analysis\nLevel: Advanced\nGates: %d | Plan entries: %u\nTransformed: %d\nAliases / coalesced: %d\nConstant zero: %d\nInverted source: %d\nConstant one: %d\n\n",s->gate_count,(unsigned)s->execution_plan_count,alias+zero+invert+one,alias,zero,invert,one);
+ if(used<0)return 0;
+ for(int i=0;i<s->gate_count;i++)if(s->optimized_kind[i]){
+  const char*k=s->optimized_kind[i]==1?"alias / equivalent logic":s->optimized_kind[i]==2?"constant 0":s->optimized_kind[i]==3?"inverted source":"constant 1";
+  int n;
+  if(s->optimized_kind[i]==1)n=snprintf(out+(used<capacity?used:capacity-1),(size_t)(used<capacity?capacity-used:1),"Gate %d (%s): %s -> gate %d\n",i,s->gates[i].name,k,(int)s->optimized_alias[i]);
+  else if(s->optimized_kind[i]==3)n=snprintf(out+(used<capacity?used:capacity-1),(size_t)(used<capacity?capacity-used:1),"Gate %d (%s): %s of gate %d\n",i,s->gates[i].name,k,(int)s->optimized_source[i]);
+  else n=snprintf(out+(used<capacity?used:capacity-1),(size_t)(used<capacity?capacity-used:1),"Gate %d (%s): %s\n",i,s->gates[i].name,k);
+  if(n>0)used+=n;
+ }
+ {int n=snprintf(out+(used<capacity?used:capacity-1),(size_t)(used<capacity?capacity-used:1),"\nNot implemented: dead-gate pruning, unreachable-output removal, stateful-node merging, nested-template optimization and SAT equivalence. This report never deletes editor gates.");if(n>0)used+=n;}
+ if(used>=capacity)out[capacity-1]=0;
+ return used;
+}
 int cs_run_ticks(CsSim*s,unsigned int count){if(!s)return 0;for(unsigned int i=0;i<count;i++)if(!cs_step(s))return 0;return 1;}
 int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;s->fusion_dirty=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
 int cs_connect(CsSim*s,int f,int t,int p){

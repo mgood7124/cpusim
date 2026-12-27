@@ -45,6 +45,19 @@ static void test_advanced_redpiler_passes(){
  CsProfile profile;assert(cs_profile_get(&s,&profile));assert(profile.plan_rebuilds==1&&profile.optimized_nodes>0&&profile.constant_folds>0&&profile.coalesced_nodes>0);
 }
 
+static void test_optimizer_analysis_report(){
+ CsSim s;cs_init(&s);int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
+ int b=cs_add_gate(&s,CS_AND,40,0,"AND"),c=cs_add_gate(&s,CS_AND,80,0,"AND_COPY");
+ assert(cs_connect(&s,a,b,0)&&cs_connect(&s,a,b,1)&&cs_connect(&s,a,c,0)&&cs_connect(&s,a,c,1));
+ cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);char report[4096];
+ int n=cs_optimizer_report(&s,report,sizeof(report));
+ assert(n>0&&strstr(report,"Level: Advanced")&&strstr(report,"Aliases / coalesced: 1"));
+ assert(strstr(report,"Gate 2 (AND_COPY): alias / equivalent logic -> gate 1"));
+ assert(strstr(report,"dead-gate pruning"));
+ char small[8];n=cs_optimizer_report(&s,small,sizeof(small));assert(n>=7&&small[7]==0);
+ cs_set_optimization_level(&s,CS_OPTIMIZE_MINIMAL);n=cs_optimizer_report(&s,report,sizeof(report));
+ assert(n>0&&strstr(report,"Level: Minimal"));
+}
 static void test_connection_link_normalization(){
  CsSim s;cs_init(&s);int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B"),o=cs_add_gate(&s,CS_OUTPUT,80,0,"OUT");
  assert(cs_connect(&s,a,o,0));assert(cs_wire_count(&s)==1);
@@ -263,6 +276,7 @@ static void test_help_registry_is_complete() {
 }
 
 int main() {
+    test_optimizer_analysis_report();
     test_profiling_and_optimization_levels();
     test_advanced_redpiler_passes();
     test_connection_link_normalization();
