@@ -102,6 +102,27 @@ static void test_custom_chip_copy_on_edit(){
  assert(cs_gate_value(&machine,a[0])==1&&cs_gate_value(&machine,b[0])==1);
 }
 
+static void test_chip_graph_equivalence_ignores_gate_order() {
+    CsSim a,b,machine;cs_init(&a);cs_init(&b);cs_init(&machine);
+    cs_add_gate(&a,CS_INPUT,0,0,"A");cs_add_gate(&a,CS_INPUT,0,40,"B");
+    cs_add_gate(&a,CS_AND,60,0,"AND");cs_add_gate(&a,CS_OR,60,40,"OR");
+    cs_add_gate(&a,CS_XOR,120,20,"XOR");cs_add_gate(&a,CS_OUTPUT,180,20,"OUT");
+    a.gates[2].in_a=0;a.gates[2].in_b=1;
+    a.gates[3].in_a=0;a.gates[3].in_b=1;
+    a.gates[4].in_a=2;a.gates[4].in_b=3;a.gates[5].in_a=4;
+    cs_add_gate(&b,CS_INPUT,0,0,"IN_A");cs_add_gate(&b,CS_INPUT,0,40,"IN_B");
+    /* Same directed graph, but independent internal gates are reordered. */
+    cs_add_gate(&b,CS_OR,60,40,"OR_RENAMED");cs_add_gate(&b,CS_AND,60,0,"AND_RENAMED");
+    cs_add_gate(&b,CS_XOR,120,20,"XOR");cs_add_gate(&b,CS_OUTPUT,180,20,"OUT");
+    b.gates[2].in_a=0;b.gates[2].in_b=1;
+    b.gates[3].in_a=1;b.gates[3].in_b=0;
+    b.gates[4].in_a=3;b.gates[4].in_b=2;b.gates[5].in_a=4;
+    int src[2]={cs_add_gate(&machine,CS_INPUT,0,0,"SRC_A"),cs_add_gate(&machine,CS_INPUT,0,40,"SRC_B")};
+    int oa[1],ob[1];
+    assert(cs_add_custom_chip(&machine,&a,100,0,"A",src,2,oa,1)==1);
+    assert(cs_add_custom_chip(&machine,&b,200,0,"B",src,2,ob,1)==1);
+    assert(machine.template_count==1&&machine.template_gate_count==6);
+}
 static void test_instance_rejects_stateful_or_feedback_logic() {
     CsSim definition,machine;cs_init(&definition);cs_init(&machine);
     int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
@@ -182,6 +203,7 @@ int main() {
     test_compact_coordinate_bounds();
     test_shared_custom_chip_instances();
     test_custom_chip_copy_on_edit();
+    test_chip_graph_equivalence_ignores_gate_order();
     test_instance_rejects_stateful_or_feedback_logic();
     test_debug_stops();
     test_save_load();
