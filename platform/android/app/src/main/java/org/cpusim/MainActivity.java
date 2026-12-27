@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
     private native static long nativeTicks(long p);
 
     @Override public void onCreate(Bundle b) {
-        super.onCreate(b); handle=nativeCreate(); view=new SimView(); setContentView(view); checkForUpdate();
+        super.onCreate(b); handle=nativeCreate(); view=new SimView(); setContentView(view); if(BuildConfig.UPDATE_INSTALL_ENABLED) checkForUpdate();
     }
 
     private void checkForUpdate() {
