@@ -9,7 +9,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define W 480
 #define H 272
 static unsigned short __attribute__((aligned(64))) fb[W*H];
-static CsSim sim; static int selected=0,running=0,keyboard=0,key_selected=0;
+static CsSim sim; static int selected=0,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static float view_x=0,view_y=0,view_zoom=1.0f;
 static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
@@ -40,13 +40,13 @@ static void render(void){
   for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
   for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=i==selected?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   pspDebugScreenSetTextColor(0xffffffff);draw_text(0,0,"CPUSim  | START run  CROSS step  CIRCLE reverse  SQUARE reset");
-  draw_text(0,2,"UP/DOWN: toggle selected input   LEFT/RIGHT: select gate");
+  draw_text(0,2,"UP/DOWN: toggle input   LEFT/RIGHT: select gate");
   if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s  (TRIANGLE: rename)",sim.gates[selected].name);}
-  draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+D-pad: move gate (20 grid)");
-  draw_text(0,7,"TRIANGLE: rename | SELECT+D-pad: move on 20 grid");
-  pspDebugScreenSetXY(0,8);pspDebugScreenPrintf("Zoom: %d%% | PSP demo: no add/wire edit/save/load", (int)(view_zoom*100));
-  draw_text(0,9,"No PSP debugger UI; core has break/watch + project save/load.");
-  draw_text(0,10,"Android-only: touch gestures + APK installer; see README.");
+  draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+D-pad: move gate");
+  draw_text(0,7,"SELECT+SQUARE: add gate | SELECT+CROSS: wire to next gate");
+  draw_text(0,8,"SELECT+TRIANGLE: cycle gate type | TRIANGLE: rename");
+  pspDebugScreenSetXY(0,9);pspDebugScreenPrintf("Add: %d | Wire input: %d | Zoom: %d%%",add_type,wire_pin,(int)(view_zoom*100));
+  draw_text(0,10,"PSP still lacks save/load + debugger UI; Android has touch/updater.");
  }else{
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);draw_text(1,1,"CPUSim - CUSTOM NAME KEYBOARD");
@@ -105,10 +105,25 @@ int main(void){
    if(bts&PSP_CTRL_RTRIGGER)view_zoom+=0.015f;
    if(view_zoom<0.4f)view_zoom=0.4f;
    if(view_zoom>2.5f)view_zoom=2.5f;
-   if(pressed(bts,PSP_CTRL_CROSS))cs_step(&sim);
+   if(!(bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_CROSS))cs_step(&sim);
    if(pressed(bts,PSP_CTRL_CIRCLE))cs_reverse(&sim);
-   if(pressed(bts,PSP_CTRL_SQUARE))cs_reset(&sim);
-   if(pressed(bts,PSP_CTRL_TRIANGLE))begin_keyboard();
+   if(!(bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_SQUARE))cs_reset(&sim);
+   if((bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_TRIANGLE)){
+    static const int types[]={CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_INPUT,CS_OUTPUT};
+    int n=(int)(sizeof(types)/sizeof(types[0])),i=0;
+    while(i<n&&types[i]!=add_type)i++;
+    add_type=types[(i+1)%n];
+   }else if(pressed(bts,PSP_CTRL_TRIANGLE))begin_keyboard();
+   if((bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_SQUARE)&&selected>=0&&selected<sim.gate_count){
+    CsGate *base=&sim.gates[selected];
+    int nx=snap20(base->x+60),ny=snap20(base->y+40);
+    int id=cs_add_gate(&sim,(CsGateType)add_type,nx,ny,"GATE");
+    if(id>=0)selected=id;
+   }
+   if((bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_CROSS)&&sim.gate_count>1&&selected>=0&&selected<sim.gate_count){
+    int target=(selected+1)%sim.gate_count;
+    if(target!=selected&&cs_connect(&sim,selected,target,wire_pin))wire_pin=1-wire_pin;
+   }
    if((bts&PSP_CTRL_SELECT)&&selected>=0&&selected<sim.gate_count){
     int nx=snap20(sim.gates[selected].x),ny=snap20(sim.gates[selected].y);
     if(pressed(bts,PSP_CTRL_LEFT))nx-=20;
