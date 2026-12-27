@@ -44,7 +44,7 @@ static void render(void){
   if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s  (TRIANGLE: rename)",sim.gates[selected].name);}
   draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+D-pad: move gate (20 grid)");
   draw_text(0,7,"TRIANGLE: rename");
-  pspDebugScreenSetXY(0,7);pspDebugScreenPrintf("Zoom: %d%%", (int)(view_zoom*100));
+  pspDebugScreenSetXY(0,8);pspDebugScreenPrintf("Zoom: %d%%", (int)(view_zoom*100));
  }else{
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);draw_text(1,1,"CPUSim - CUSTOM NAME KEYBOARD");
