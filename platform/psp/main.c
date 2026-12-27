@@ -180,7 +180,7 @@ int main(void){
      else if(menu_cursor==3)cs_reset(&sim);
     }else if(menu_page==2){
      if(menu_cursor==0)select_at_cursor();
-     else if(menu_cursor==1&&placement_valid){int id=cs_add_gate(&sim,(CsGateType)add_type,cursor_x,cursor_y,"GATE");if(id>=0){selected=id;cursor_x=snap20(cursor_x+60);cursor_y=snap20(cursor_y);}}
+     else if(menu_cursor==1&&placement_valid){int id=cs_add_gate(&sim,(CsGateType)add_type,cursor_x,cursor_y,"GATE");if(id>=0){clear_selection();selected=id;selected_set[id]=1;cursor_x=snap20(cursor_x+60);cursor_y=snap20(cursor_y);}}
      else if(menu_cursor==2){static const int types[]={CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_INPUT,CS_OUTPUT};int i=0;while(i<9&&types[i]!=add_type)i++;add_type=types[(i+1)%9];}
      else if(menu_cursor==3&&sim.gate_count>1){int target=(selected+1)%sim.gate_count;if(cs_connect(&sim,selected,target,wire_pin))wire_pin=1-wire_pin;}
      else if(menu_cursor==4&&selected>=0&&selected<sim.gate_count&&sim.gates[selected].type==CS_INPUT)cs_set_input(&sim,selected,!sim.gates[selected].value);
@@ -210,6 +210,7 @@ int main(void){
    if(view_zoom>2.5f)view_zoom=2.5f;
 
    if(selected>=0&&selected<sim.gate_count){
+    if(!selected_set[selected])selected_set[selected]=1;
     int dx=pressed(bts,PSP_CTRL_LEFT)?-20:(pressed(bts,PSP_CTRL_RIGHT)?20:0);
     int dy=pressed(bts,PSP_CTRL_UP)?-20:(pressed(bts,PSP_CTRL_DOWN)?20:0),ok=1;
     if(dx||dy){
