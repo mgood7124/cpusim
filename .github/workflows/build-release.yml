@@ -104,6 +104,8 @@ jobs:
           cp dist/cpusim-android-ndk/cpusim-android-ndk.zip release/
           cp dist/cpusim-psp/cpusim-psp.zip release/
           VERSION="${REF_NAME}"
+          ANDROID_SHA256="$(sha256sum release/cpusim-android-ndk.zip | cut -d' ' -f1)"
+          PSP_SHA256="$(sha256sum release/cpusim-psp.zip | cut -d' ' -f1)"
           cat > release/update-manifest.json <<EOF
           {
             "schema": 1,
@@ -114,6 +116,10 @@ jobs:
             "assets": {
               "android_ndk": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android-ndk.zip",
               "psp": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-psp.zip"
+            },
+            "sha256": {
+              "android_ndk": "$ANDROID_SHA256",
+              "psp": "$PSP_SHA256"
             },
             "release": "https://github.com/$REPOSITORY/releases/tag/build-$SHA"
           }
