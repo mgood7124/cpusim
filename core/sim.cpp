@@ -347,9 +347,36 @@ static void compile_execution_plan(CsSim*s){
   s->execution_plan[s->execution_plan_count++]=(uint8_t)i;if(!pure_gate(g->type))continue;
   int a=g->in_a,b=g->in_b;if(a>=0&&a<i)a=optimized_root(s,a);if(b>=0&&b<i)b=optimized_root(s,b);
   if((g->type==CS_AND||g->type==CS_OR||g->type==CS_XOR||g->type==CS_NAND||g->type==CS_NOR)&&a>b){int q=a;a=b;b=q;}
-  if((g->type==CS_AND||g->type==CS_OR)&&a>=0&&a==b){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
-  if(g->type==CS_XOR&&a>=0&&a==b){s->optimized_kind[i]=2;continue;}
+  int ak=(a>=0&&a<i)?s->optimized_kind[a]:0,bk=(b>=0&&b<i)?s->optimized_kind[b]:0;
+  if(g->type==CS_NOT&&ak==2){s->optimized_kind[i]=4;continue;}
+  if(g->type==CS_NOT&&ak==4){s->optimized_kind[i]=2;continue;}
   if(g->type==CS_NOT&&a>=0&&a<i&&s->gates[a].type==CS_NOT&&s->optimized_source[a]>=0){s->optimized_kind[i]=1;s->optimized_alias[i]=s->optimized_source[a];continue;}
+  if(g->type==CS_AND){
+   if(ak==2||bk==2){s->optimized_kind[i]=2;continue;}
+   if(ak==4){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)b;continue;}
+   if(bk==4){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+   if(a>=0&&a==b){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+  }
+  if(g->type==CS_OR){
+   if(ak==4||bk==4){s->optimized_kind[i]=4;continue;}
+   if(ak==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)b;continue;}
+   if(bk==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+   if(a>=0&&a==b){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+  }
+  if(g->type==CS_XOR){
+   if(ak==2&&bk==2){s->optimized_kind[i]=2;continue;}
+   if(ak==4&&bk==4){s->optimized_kind[i]=2;continue;}
+   if(ak==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)b;continue;}
+   if(bk==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+   if(ak==4||bk==4){s->optimized_kind[i]=3;s->optimized_source[i]=(int8_t)(ak==4?b:a);continue;}
+   if(a>=0&&a==b){s->optimized_kind[i]=2;continue;}
+  }
+  if(g->type==CS_NAND||g->type==CS_NOR){
+   if(g->type==CS_NAND&&(ak==2||bk==2)){s->optimized_kind[i]=4;continue;}
+   if(g->type==CS_NOR&&(ak==4||bk==4)){s->optimized_kind[i]=2;continue;}
+   if((g->type==CS_NAND&&(ak==4||bk==4))||(g->type==CS_NOR&&(ak==2||bk==2))){s->optimized_kind[i]=3;s->optimized_source[i]=(int8_t)(ak==2||ak==4?b:a);continue;}
+   if(a>=0&&a==b){s->optimized_kind[i]=3;s->optimized_source[i]=(int8_t)a;continue;}
+  }
   s->optimized_source[i]=(int8_t)a;
   if(a<0||a>=i||(g->type!=CS_NOT&&(b<0||b>=i)))continue;
   for(int j=0;j<i;j++){
@@ -368,6 +395,8 @@ static void eval_gate(CsSim*s,int i){
  if(g->type==CS_CUSTOM&&g->instance>=0){if(g->pin==0)eval_instance(s,g->instance);return;}
  if(s->optimization_level==CS_OPTIMIZE_ADVANCED&&s->optimized_kind[i]==1)g->value=(uint8_t)src(s,s->optimized_alias[i]);
  else if(s->optimization_level==CS_OPTIMIZE_ADVANCED&&s->optimized_kind[i]==2)g->value=0;
+ else if(s->optimization_level==CS_OPTIMIZE_ADVANCED&&s->optimized_kind[i]==3)g->value=(uint8_t)!src(s,s->optimized_source[i]);
+ else if(s->optimization_level==CS_OPTIMIZE_ADVANCED&&s->optimized_kind[i]==4)g->value=1;
  else {int a=src(s,g->in_a),b=src(s,g->in_b);g->value=bit(eval_value(g->type,a,b,g->value));}
  if(g->type!=CS_INPUT&&g->type!=CS_OUTPUT&&g->type!=CS_CLOCK&&g->type!=CS_CUSTOM&&s->profile_enabled&&!(s->optimization_level==CS_OPTIMIZE_ADVANCED&&s->optimized_kind[i]))s->profile.logic_operations++;
  if(s->fused_consumer[i]>=0){int n=s->fused_consumer[i];s->gates[n].value=(uint8_t)!g->value;if(s->profile_enabled)s->profile.fused_operations++;}
