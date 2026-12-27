@@ -180,7 +180,8 @@ int main() {
     test_nested_visual_groups();
     test_engine_logic_fusion();
     test_compact_coordinate_bounds();
-    test_shared_custom_chip_instances();\n    test_custom_chip_copy_on_edit();
+    test_shared_custom_chip_instances();
+    test_custom_chip_copy_on_edit();
     test_instance_rejects_stateful_or_feedback_logic();
     test_debug_stops();
     test_save_load();
