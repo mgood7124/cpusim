@@ -72,6 +72,28 @@ static void test_shared_custom_chip_instances() {
     assert(cs_remove_gate(&after_remove,2));assert(after_remove.template_count==0&&after_remove.template_gate_count==0);
     remove("cpusim-instances-test.bin");
 }
+static void test_custom_chip_copy_on_edit(){
+ CsSim def,machine,edit;cs_init(&def);cs_init(&machine);cs_init(&edit);
+ int pin=cs_add_gate(&def,CS_INPUT,0,0,"IN");
+ int inv=cs_add_gate(&def,CS_NOT,40,0,"NOT");
+ int out=cs_add_gate(&def,CS_OUTPUT,80,0,"OUT");
+ assert(cs_connect(&def,pin,inv,0)&&cs_connect(&def,inv,out,0));
+ int src=cs_add_gate(&machine,CS_INPUT,0,0,"SRC"),a[1],b[1];
+ assert(cs_add_custom_chip(&machine,&def,100,0,"A",&src,1,a,1)==1);
+ assert(cs_add_custom_chip(&machine,&def,100,60,"B",&src,1,b,1)==1);
+ int mapped_in[1],mapped_out[1];
+ assert(cs_copy_custom_chip_definition(&machine,0,&edit,mapped_in,1,mapped_out,1)==3);
+ assert(mapped_in[0]==src&&mapped_out[0]==a[0]);
+ /* Edit the private copy from inverter to buffer. */
+ edit.gates[1].type=CS_OUTPUT;edit.gates[1].in_a=0;edit.gates[1].in_b=-1;
+ edit.gates[2].type=CS_NOT;edit.gates[2].in_a=1;edit.gates[2].in_b=-1;
+ /* Output count remains one and the second instance retains the old template. */
+ assert(cs_update_custom_chip_instance(&machine,0,&edit));
+ assert(machine.template_count==2&&machine.instances[0].template_id!=machine.instances[1].template_id);
+ cs_set_input(&machine,src,1);assert(cs_step(&machine));
+ assert(cs_gate_value(&machine,a[0])==1&&cs_gate_value(&machine,b[0])==0);
+}
+
 static void test_instance_rejects_stateful_or_feedback_logic() {
     CsSim definition,machine;cs_init(&definition);cs_init(&machine);
     int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
@@ -150,7 +172,7 @@ int main() {
     test_nested_visual_groups();
     test_engine_logic_fusion();
     test_compact_coordinate_bounds();
-    test_shared_custom_chip_instances();
+    test_shared_custom_chip_instances();\n    test_custom_chip_copy_on_edit();
     test_instance_rejects_stateful_or_feedback_logic();
     test_debug_stops();
     test_save_load();
