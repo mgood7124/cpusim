@@ -69,9 +69,9 @@ public class MainActivity extends Activity {
                 String apk=manifest.getJSONObject("assets").optString("android","");
                 String sha=manifest.getJSONObject("sha256").optString("android","");
                 String page=manifest.optString("release","https://github.com/mgood7124/cpusim/releases/latest");
-                if(apk.length()==0 || sha.length()!=64)return;
+                if(!apk.startsWith("https://github.com/mgood7124/cpusim/releases/download/") || !page.startsWith("https://github.com/mgood7124/cpusim/releases/") || sha.length()!=64)return;
                 runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this).setTitle("CPUSim update available")
-                    .setMessage("A newer build is available ("+commit.substring(0,7)+"). Download and verify the APK?")
+                    .setMessage("Publisher: mgood7124/cpusim\\nBuild: "+commit.substring(0,7)+"\\n\\nSHA-256 is checked against the manifest hosted in the same release. This detects corruption, but is not independent proof of publisher identity or build authenticity.\\n\\nKnown limitations: no full drag-and-drop editor, no visual nested-chip editor, and PSP remains a basic demo. Continue to the GitHub release?")
                     .setNegativeButton("Later",null).setPositiveButton("Update",(d,w)->downloadAndInstall(apk,sha,page)).show());
             } catch(Exception ignored) { }
         }).start();
@@ -149,6 +149,8 @@ public class MainActivity extends Activity {
             long now=System.nanoTime(),ticks=nativeTicks(handle);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
+            text(c,"LIMITATIONS: basic editor; no drag/drop palette or visual chip hierarchy",14,78,8,Color.rgb(255,190,90));
+            text(c,"PSP: controller demo only | SHA-256 is not publisher authentication",14,90,8,Color.LTGRAY);
             int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
             else text(c,"Long-press a gate to toggle its breakpoint",14,62,9,Color.LTGRAY);
