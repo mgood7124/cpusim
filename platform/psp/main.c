@@ -24,6 +24,18 @@ static void draw_text(int x,int y,const char *s){pspDebugScreenSetXY(x,y);pspDeb
 static void render(void){
  memset(fb,0,sizeof(fb));
  if(!keyboard){
+  /* Draw only grid intersections visible in the 480x272 viewport. */
+  int world_left=(int)((0.0f-view_x)/view_zoom)-20;
+  int world_right=(int)((W-view_x)/view_zoom)+20;
+  int world_top=(int)((0.0f-view_y)/view_zoom)-20;
+  int world_bottom=(int)((H-view_y)/view_zoom)+20;
+  int grid_x=(world_left/20)*20;
+  int grid_y=(world_top/20)*20;
+  if(world_left<0 && world_left%20)grid_x-=20;
+  if(world_top<0 && world_top%20)grid_y-=20;
+  for(int wx=grid_x;wx<=world_right;wx+=20)
+   for(int wy=grid_y;wy<=world_bottom;wy+=20)
+    pixel(vx(wx),vy(wy),0x2945);
   for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
   for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=i==selected?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   pspDebugScreenSetTextColor(0xffffffff);draw_text(0,0,"CPUSim  | START run  CROSS step  CIRCLE reverse  SQUARE reset");
