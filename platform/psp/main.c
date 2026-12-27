@@ -5,6 +5,7 @@
 #include <pspiofilemgr.h>
 #include <string.h>
 #include "../../core/sim.h"
+#include "../../core/help.h"
 PSP_MODULE_INFO("CPUSim",0,1,0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define W 480
@@ -19,13 +20,14 @@ static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
 static int snap20(int v){return v>=0?((v+10)/20)*20:-(((-v+10)/20)*20);}
 static unsigned int previous_buttons=0;
-static int menu=0, menu_page=0, menu_cursor=0;
-static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files"};
-static const char *menu_items[4][12]={
+static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1;
+static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
+static const char *menu_items[5][12]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
  {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Create nested chip","Ungroup selected chip"},
  {"Toggle breakpoint","Toggle watchpoint",0,0,0},
- {"Save project","Load project",0,0,0}
+ {"Save project","Load project",0,0,0},
+ {"Run / pause","Single step","Reverse step","Breakpoints","Watchpoints","Optimization levels","Chip containers","Save / load","Grid placement",0}
 };
 static const char *project_path="ms0:/PSP/GAME/CPUSIM/circuit.cps";
 static char edit_name[CS_NAME];
@@ -53,7 +55,14 @@ static int pressed(unsigned int buttons,unsigned int mask){return (buttons&mask)
 static void draw_text(int x,int y,const char *s){pspDebugScreenSetXY(x,y);pspDebugScreenPrintf("%s",s);}
 static void render(void){
  memset(fb,0,sizeof(fb));
- if(!keyboard&&!menu){
+ if(help_detail>=0){
+  block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
+  pspDebugScreenSetTextColor(0xffffffff);
+  pspDebugScreenSetXY(2,1);pspDebugScreenPrintf("CPUSim HELP: %s",cs_help_entries[help_detail].title);
+  pspDebugScreenSetXY(2,3);pspDebugScreenPrintf("%s",cs_help_entries[help_detail].details);
+  pspDebugScreenSetXY(2,27);pspDebugScreenPrintf("Android: %s | PSP: %s",cs_help_entries[help_detail].android_status,cs_help_entries[help_detail].psp_status);
+  pspDebugScreenSetXY(2,29);pspDebugScreenPrintf("CIRCLE/CROSS: back to help topics");
+ }else if(!keyboard&&!menu){
   /* Draw only grid intersections visible in the 480x272 viewport. */
   int world_left=(int)((0.0f-view_x)/view_zoom)-20;
   int world_right=(int)((W-view_x)/view_zoom)+20;
@@ -95,9 +104,9 @@ static void render(void){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
   draw_text(2,1,"CPUSim - CONTROL MENU");
-  draw_text(2,3,"D-pad: navigate | CROSS: choose | CIRCLE: back");
+  draw_text(2,3,"D-pad: navigate | CROSS: choose / more info | CIRCLE: back");
   if(menu_page==0){
-   for(int i=0;i<4;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,5+i*2);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
+   for(int i=0;i<5;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,5+i*2);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
   }else{
    for(int i=0;i<12&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
   }
@@ -176,9 +185,11 @@ int main(void){
    if(pressed(bts,PSP_CTRL_CIRCLE))backspace();
    if(pressed(bts,PSP_CTRL_START)){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
    if(pressed(bts,PSP_CTRL_TRIANGLE))keyboard=0;
+  }else if(help_detail>=0){
+   if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS))help_detail=-1;
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=4;else while(count<12&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=5;else while(count<12&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(pressed(bts,PSP_CTRL_CIRCLE)){if(menu_page==0)menu=0;else{menu_page=0;menu_cursor=0;}}
@@ -209,6 +220,8 @@ int main(void){
      sceIoMkdir("ms0:/PSP/GAME/CPUSIM",0777);
      if(menu_cursor==0)cs_save(&sim,project_path);
      else if(menu_cursor==1&&cs_load(&sim,project_path)){selected=0;running=0;view_x=view_y=0;view_zoom=1.0f;}
+    }else if(menu_page==5){
+     if(menu_cursor>=0&&menu_cursor<CS_HELP_COUNT){help_detail=menu_cursor;menu=0;menu_page=0;menu_cursor=0;}
     }
    }
   }else{
