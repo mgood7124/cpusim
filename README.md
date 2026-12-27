@@ -4,7 +4,7 @@ A lightweight digital logic sandbox targeting Android 7.0 (API 24+) and PlayStat
 
 ## Architecture
 
-The portable C++11 core uses fixed-size storage for constrained devices. It provides AND, OR, XOR, NOT, NAND, NOR, input, output and clock components, editable 2D positions, wires, deterministic tick evaluation, bounded reverse-step history, and tick counters.
+The portable C++11 core uses fixed-size storage for constrained devices. It provides AND, OR, XOR, NOT, NAND, NOR, input, output and clock components, editable 2D positions, wires, deterministic tick evaluation, bounded reverse-step history, gate breakpoints and value watchpoints. The portable versioned project format saves gate types, positions, connections, current values and debugger markers, and validates loaded files before replacing the live circuit.
 
 Reusable circuits can be authored as a separate `CsSim` definition and instantiated with `cs_add_custom_chip`. The instance copies its internal gates and wires into the destination circuit, maps its input pins to existing source gates, and returns the instantiated output gate IDs. Since the result is flattened, nested definitions can be composed without runtime heap allocation.
 
@@ -36,4 +36,4 @@ GitHub Actions builds Android and PSP packages. A single concurrency group with 
 
 ## Current limitations
 
-The Android frontend is an initial functional shell, not a full drag-and-drop circuit editor. The PSP frontend remains a basic controller-driven demo. Custom-chip instances currently expand into ordinary gates and wires; a visual hierarchy editor, chip pin editor, persistent project format, richer breakpoints/watchpoints and full PSP update client remain future work. SPS is a frontend measurement and should be measured over a rolling wall-clock interval; simulated tick frequency is separate.
+The Android frontend is an initial functional shell, not a full drag-and-drop circuit editor. The PSP frontend remains a basic controller-driven demo. Custom-chip instances currently expand into ordinary gates and wires; a visual hierarchy editor, chip pin editor, richer watchpoint controls and full PSP update client remain future work. Android save/load controls persist the current project in the app-private files directory. SPS is a frontend measurement and should be measured over a rolling wall-clock interval; simulated tick frequency is separate.
