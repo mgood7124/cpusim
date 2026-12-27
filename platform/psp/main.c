@@ -13,7 +13,7 @@ static unsigned short __attribute__((aligned(64))) fb[W*H];
 static CsSim sim; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
 static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0;
-static CsGate clip_gates[CS_MAX_GATES];static int clip_from[CS_MAX_WIRES],clip_to[CS_MAX_WIRES],clip_pin[CS_MAX_WIRES],clip_count=0,clip_wires=0;
+static CsGate clip_gates[CS_MAX_GATES];static unsigned char clip_break[CS_MAX_GATES],clip_watch[CS_MAX_GATES],clip_watch_value[CS_MAX_GATES];static int clip_from[CS_MAX_WIRES],clip_to[CS_MAX_WIRES],clip_pin[CS_MAX_WIRES],clip_count=0,clip_wires=0;
 static float view_x=0,view_y=0,view_zoom=1.0f;
 static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
@@ -131,14 +131,14 @@ static void copy_selection(void){
  int map[CS_MAX_GATES],minx=0,miny=0,first=1;for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;clip_count=clip_wires=0;
  for(int i=0;i<sim.gate_count;i++)if(selected_set[i]){if(first){minx=sim.gates[i].x;miny=sim.gates[i].y;first=0;}if(sim.gates[i].x<minx)minx=sim.gates[i].x;if(sim.gates[i].y<miny)miny=sim.gates[i].y;map[i]=clip_count++;}
  if(!clip_count&&selected>=0&&selected<sim.gate_count){selected_set[selected]=1;copy_selection();return;}
- for(int i=0;i<sim.gate_count;i++)if(map[i]>=0){clip_gates[map[i]]=sim.gates[i];clip_gates[map[i]].x-=minx;clip_gates[map[i]].y-=miny;}
+ for(int i=0;i<sim.gate_count;i++)if(map[i]>=0){int k=map[i];clip_gates[k]=sim.gates[i];clip_gates[k].x-=minx;clip_gates[k].y-=miny;clip_break[k]=sim.breakpoints[i];clip_watch[k]=sim.watchpoints[i];clip_watch_value[k]=sim.watch_values[i];}
  for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];if(map[w->from]>=0&&map[w->to]>=0){clip_from[clip_wires]=map[w->from];clip_to[clip_wires]=map[w->to];clip_pin[clip_wires++]=w->input;}}
 }
 static void cut_selection(void){for(int i=sim.gate_count-1;i>=0;i--)if(selected_set[i])cs_remove_gate(&sim,i);clear_selection();}
 static void paste_selection(void){
- if(!clip_count)return;int map[CS_MAX_GATES];for(int i=0;i<clip_count;i++)if(!can_place(cursor_x+clip_gates[i].x,cursor_y+clip_gates[i].y))return;
+ if(!clip_count||sim.gate_count+clip_count>CS_MAX_GATES)return;int map[CS_MAX_GATES];for(int i=0;i<clip_count;i++)if(!can_place(cursor_x+clip_gates[i].x,cursor_y+clip_gates[i].y))return;
  clear_selection();
- for(int i=0;i<clip_count;i++){CsGate*g=&clip_gates[i];map[i]=cs_add_gate(&sim,(CsGateType)g->type,cursor_x+g->x,cursor_y+g->y,g->name);if(map[i]<0)return;sim.gates[map[i]].value=g->value;sim.gates[map[i]].enabled=g->enabled;selected_set[map[i]]=1;selected=map[i];}
+ for(int i=0;i<clip_count;i++){CsGate*g=&clip_gates[i];map[i]=cs_add_gate(&sim,(CsGateType)g->type,cursor_x+g->x,cursor_y+g->y,g->name);if(map[i]<0)return;sim.gates[map[i]].value=g->value;sim.gates[map[i]].enabled=g->enabled;sim.gates[map[i]].previous=g->previous;sim.breakpoints[map[i]]=clip_break[i];sim.watchpoints[map[i]]=clip_watch[i];sim.watch_values[map[i]]=clip_watch_value[i];selected_set[map[i]]=1;selected=map[i];}
  for(int i=0;i<clip_wires;i++)cs_connect(&sim,map[clip_from[i]],map[clip_to[i]],clip_pin[i]);
  cursor_x=snap20(cursor_x+60);cursor_y=snap20(cursor_y+60);
 }
