@@ -54,7 +54,7 @@ static void render(void){
   if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s  (TRIANGLE: rename)",sim.gates[selected].name);}
   draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+D-pad: move gate");
   draw_text(0,7,"All simulation, edit, debugger and file actions are in menu");
-  draw_text(0,8,"TRIANGLE: custom name keyboard | SELECT+D-pad: move gate");
+  draw_text(0,8,"SELECT+D-pad: move gate | SELECT+START: menu");
   pspDebugScreenSetXY(0,9);pspDebugScreenPrintf("Add: %d | Wire input: %d | Zoom: %d%%",add_type,wire_pin,(int)(view_zoom*100));
   draw_text(0,10,"PSP still lacks save/load + debugger UI; Android has touch/updater.");
  }else if(menu){
@@ -146,7 +146,7 @@ int main(void){
     }
    }
   }else{
-   if(pressed(bts,PSP_CTRL_SELECT)){menu=1;menu_page=0;menu_cursor=0;}
+   if((bts&PSP_CTRL_SELECT)&&pressed(bts,PSP_CTRL_START)){menu=1;menu_page=0;menu_cursor=0;}
    if(p.Lx<112)view_x+=((112-p.Lx)/16.0f);
    if(p.Lx>144)view_x-=((p.Lx-144)/16.0f);
    if(p.Ly<112)view_y+=((112-p.Ly)/16.0f);
@@ -156,7 +156,6 @@ int main(void){
    if(view_zoom<0.4f)view_zoom=0.4f;
    if(view_zoom>2.5f)view_zoom=2.5f;
 
-   if(pressed(bts,PSP_CTRL_TRIANGLE))begin_keyboard();
    if((bts&PSP_CTRL_SELECT)&&selected>=0&&selected<sim.gate_count){
     int nx=snap20(sim.gates[selected].x),ny=snap20(sim.gates[selected].y);
     if(pressed(bts,PSP_CTRL_LEFT))nx-=20;
