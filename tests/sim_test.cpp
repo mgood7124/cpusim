@@ -218,6 +218,26 @@ static void test_chip_instance_copy_on_edit_from_selection() {
  assert(s.gates[proxies[0]].type==CS_CUSTOM&&cs_gate_instance(&s,proxies[0])==0);
  assert(cs_gate_instance(&s,second[0])==1);
 }
+static void test_nested_custom_chip_flattening(){
+ CsSim inner,outer,machine,loaded;cs_init(&inner);cs_init(&outer);cs_init(&machine);cs_init(&loaded);
+ int pin=cs_add_gate(&inner,CS_INPUT,0,0,"IN");
+ int inv=cs_add_gate(&inner,CS_NOT,40,0,"NOT");
+ int out=cs_add_gate(&inner,CS_OUTPUT,80,0,"OUT");
+ assert(cs_connect(&inner,pin,inv,0)&&cs_connect(&inner,inv,out,0));
+ int outer_in=cs_add_gate(&outer,CS_INPUT,0,0,"OUTER_IN"),inner_proxy[1];
+ assert(cs_add_custom_chip(&outer,&inner,40,0,"INNER",&outer_in,1,inner_proxy,1)==1);
+ int outer_out=cs_add_gate(&outer,CS_OUTPUT,160,0,"OUTER_OUT");
+ assert(cs_connect(&outer,inner_proxy[0],outer_out,0));
+ int source=cs_add_gate(&machine,CS_INPUT,0,0,"SOURCE"),result[1];
+ assert(cs_add_custom_chip(&machine,&outer,200,0,"OUTER",&source,1,result,1)==1);
+ assert(machine.template_count==1&&machine.templates[0].gate_count==3);
+ cs_set_input(&machine,source,0);assert(cs_step(&machine));assert(cs_gate_value(&machine,result[0])==1);
+ cs_set_input(&machine,source,1);assert(cs_step(&machine));assert(cs_gate_value(&machine,result[0])==0);
+ assert(cs_save(&machine,"cpusim-nested-test.bin"));
+ assert(cs_load(&loaded,"cpusim-nested-test.bin"));
+ cs_set_input(&loaded,source,0);assert(cs_step(&loaded));assert(cs_gate_value(&loaded,result[0])==1);
+ remove("cpusim-nested-test.bin");
+}
 static void test_instance_rejects_stateful_or_feedback_logic() {
     CsSim definition,machine;cs_init(&definition);cs_init(&machine);
     int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
@@ -320,6 +340,7 @@ int main() {
     test_custom_chip_copy_on_edit();
     test_chip_graph_equivalence_ignores_gate_order();
     test_instance_rejects_stateful_or_feedback_logic();
+    test_nested_custom_chip_flattening();
     test_chip_authoring_from_selection();
     test_chip_instance_copy_on_edit_from_selection();
     test_debug_stops();
