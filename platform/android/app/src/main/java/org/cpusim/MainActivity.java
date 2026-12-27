@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private native static int nativeWirePin(long p,int i);
     private native static int nativeRemoveGate(long p,int i);
     private native static String nativeGateName(long p,int i);
+    private native static void nativeSetGateName(long p,int i,String name);
     private native static void nativeSetGateValue(long p,int i,int value);
     private native static void nativeMoveGate(long p,int i,int x,int y);
     private native static int nativeAddGate(long p,int type,int x,int y);
@@ -219,7 +220,7 @@ public class MainActivity extends Activity {
             if(nativeGateCount(handle)+clipGates>128){Toast.makeText(MainActivity.this,"Paste blocked: gate capacity",Toast.LENGTH_SHORT).show();return;}
             for(int i=0;i<clipGates;i++)if(!canPlace(ox+clipX[i],oy+clipY[i])){Toast.makeText(MainActivity.this,"Paste blocked: overlap or capacity",Toast.LENGTH_SHORT).show();return;}
             clearSelection();
-            for(int i=0;i<clipGates;i++){map[i]=nativeAddGate(handle,clipType[i],ox+clipX[i],oy+clipY[i]);if(map[i]<0)return;nativeSetGateValue(handle,map[i],clipValue[i]);nativeSetBreakpoint(handle,map[i],clipBreak[i]);nativeSetWatchpoint(handle,map[i],clipWatch[i],clipValue[i]);selected[map[i]]=true;selectedSource=map[i];}
+            for(int i=0;i<clipGates;i++){map[i]=nativeAddGate(handle,clipType[i],ox+clipX[i],oy+clipY[i]);if(map[i]<0)return;nativeSetGateValue(handle,map[i],clipValue[i]);nativeSetGateName(handle,map[i],clipName[i]);nativeSetBreakpoint(handle,map[i],clipBreak[i]);nativeSetWatchpoint(handle,map[i],clipWatch[i],clipValue[i]);selected[map[i]]=true;selectedSource=map[i];}
             for(int i=0;i<clipWires;i++)nativeConnect(handle,map[clipFrom[i]],map[clipTo[i]],clipPin[i]);
             cursorX+=60;cursorY+=60;invalidate();
         }
