@@ -17,6 +17,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Ac
 - Touch controls for two logic inputs.
 - Run/pause, single-step, reverse-step and reset.
 - Circuit rendering and tick/status display.
+- Save and load buttons for the current circuit in app-private storage. The portable file format preserves gate layout, connections, values and debugger markers.
 - Startup release check against the repository's latest GitHub release.
 - User-confirmed APK download, SHA-256 verification and Android package-installer handoff.
 
@@ -24,4 +25,4 @@ Android's package installer may require the user to grant permission to install 
 
 ## Remaining work
 
-The current screen is a starter circuit demonstration, not yet a full canvas editor. Drag/drop placement, wire drawing, custom-chip hierarchy UI, save/load, a rolling SPS meter and debugger watchpoints remain to be implemented.
+The current screen is a starter circuit demonstration, not yet a full canvas editor. Drag/drop palette placement, custom-chip hierarchy UI and a richer watchpoint editor remain to be implemented.
