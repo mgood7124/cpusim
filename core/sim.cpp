@@ -1,0 +1,13 @@
+#include "sim.h"
+#include <string.h>
+static int bit(int v){return v?1:0;}
+void cs_init(CsSim*s){if(!s)return;memset(s,0,sizeof(*s));for(int i=0;i<CS_MAX_GATES;i++){s->gates[i].in_a=-1;s->gates[i].in_b=-1;s->gates[i].enabled=1;}}
+int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->enabled=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
+int cs_connect(CsSim*s,int f,int t,int p){if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1)||s->wire_count>=CS_MAX_WIRES)return 0;if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=p;return 1;}
+int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;s->gates[g].value=bit(v);return 1;}
+static int src(const CsSim*s,int id){return id>=0&&id<s->gate_count?s->gates[id].value:0;}
+static void eval(CsSim*s){for(int i=0;i<s->gate_count;i++){CsGate*g=&s->gates[i];if(!g->enabled)continue;int a=src(s,g->in_a),b=src(s,g->in_b),v=g->value;switch((CsGateType)g->type){case CS_INPUT:break;case CS_OUTPUT:v=a;break;case CS_AND:v=a&b;break;case CS_OR:v=a|b;break;case CS_XOR:v=a^b;break;case CS_NOT:v=!a;break;case CS_NAND:v=!(a&b);break;case CS_NOR:v=!(a|b);break;case CS_CLOCK:v=!g->value;break;case CS_CUSTOM:break;}g->value=bit(v);}}
+int cs_step(CsSim*s){if(!s)return 0;int k=s->history_head;s->history_ticks[k]=s->ticks;for(int i=0;i<s->gate_count;i++)s->history_values[k][i]=s->gates[i].value;s->history_head=(k+1)%CS_HISTORY;if(s->history_count<CS_HISTORY)s->history_count++;for(int i=0;i<s->gate_count;i++)s->gates[i].previous=s->gates[i].value;eval(s);s->ticks++;s->total_steps++;return 1;}
+int cs_reverse(CsSim*s){if(!s||!s->history_count)return 0;s->history_head=(s->history_head+CS_HISTORY-1)%CS_HISTORY;int k=s->history_head;for(int i=0;i<s->gate_count;i++)s->gates[i].value=s->history_values[k][i];s->ticks=s->history_ticks[k];s->history_count--;if(s->total_steps)s->total_steps--;return 1;}
+void cs_reset(CsSim*s){if(!s)return;s->ticks=0;s->history_head=s->history_count=0;s->total_steps=0;for(int i=0;i<s->gate_count;i++)s->gates[i].value=s->gates[i].previous=0;}
+unsigned long long cs_ticks(const CsSim*s){return s?s->ticks:0;}int cs_gate_value(const CsSim*s,int g){return s&&g>=0&&g<s->gate_count?s->gates[g].value:0;}int cs_gate_count(const CsSim*s){return s?s->gate_count:0;}int cs_wire_count(const CsSim*s){return s?s->wire_count:0;}const CsGate*cs_gate(const CsSim*s,int g){return s&&g>=0&&g<s->gate_count?&s->gates[g]:0;}
