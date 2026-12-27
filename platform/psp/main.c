@@ -26,9 +26,9 @@ static int help_topic_at_visible(int ordinal);
 static int help_visible_count(void);
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
 static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096];
-static const char *menu_items[5][12]={
+static const char *menu_items[5][14]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
- {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group"},
+ {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance"},
  {"Toggle breakpoint","Toggle watchpoint","Optimization analysis",0,0},
  {"Save project","Load project",0,0,0},
  {0}
@@ -36,7 +36,7 @@ static const char *menu_items[5][12]={
 
 static const char *menu_summary(void){
  if(menu_page==1){static const char *d[]={"Start or pause continuous simulation ticks.","Advance exactly one simulation tick.","Restore the previous recorded state.","Reset signal values and reverse history."};return menu_cursor<4?d[menu_cursor]:"";}
- if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Toggle a selected INPUT gate between zero and one.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates."};return menu_cursor<12?d[menu_cursor]:"";}
+ if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Toggle a selected INPUT gate between zero and one.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates.","Create a reusable combinational chip from selected INPUT/logic/OUTPUT gates; source gates remain editable.","Duplicate the selected chip output proxy using the same shared template."};return menu_cursor<14?d[menu_cursor]:"";}
  if(menu_page==3){if(menu_cursor==0)return "Toggle a pause-on-evaluation marker for the selected gate.";if(menu_cursor==1)return "Toggle a pause-on-value-change marker for the selected gate.";return "Read-only report of Advanced optimizer rewrites and remaining limitations.";}
  if(menu_page==4){return menu_cursor==0?"Save the current circuit to the PSP memory-stick project path.":"Load the saved circuit, replacing the current design.";}
 
@@ -320,7 +320,7 @@ int main(void){
    if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS)){help_detail=-1;help_scroll_line=0;menu=1;menu_page=5;menu_cursor=0;}
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=5;else if(menu_page==5)count=help_visible_count();else while(count<12&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=5;else if(menu_page==5)count=help_visible_count();else while(count<14&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(menu_page==5&&pressed(bts,PSP_CTRL_LTRIGGER)){help_filter=help_filter<0?'Z':(help_filter=='A'?-1:help_filter-1);menu_cursor=0;}
@@ -356,6 +356,18 @@ int main(void){
      else if(menu_cursor==9){if(!area_anchor){area_x=cursor_x;area_y=cursor_y;area_anchor=1;}else{area_select();area_anchor=0;}}
      else if(menu_cursor==10){int ids[CS_MAX_GATES],n=0;for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;int id=cs_create_group(&sim,ids,n,"CHIP");if(id<0)pspDebugScreenPrintf("Cannot group mixed parent selections");}
      else if(menu_cursor==11&&selected>=0){int group=cs_gate_group(&sim,selected);if(group>=0)cs_ungroup(&sim,group);}
+     else if(menu_cursor==12){
+      int ids[CS_MAX_GATES],n=0,outs[CS_MAX_GATES];
+      for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;
+      int made=cs_create_custom_chip_from_selection(&sim,ids,n,cursor_x,cursor_y,"CHIP",outs,CS_MAX_GATES);
+      if(made>0){memset(selected_set,0,sizeof(selected_set));for(int i=0;i<made;i++)selected_set[outs[i]]=1;selected=outs[0];}
+      else pspDebugScreenPrintf("Chip creation rejected: select ordered INPUT/logic/OUTPUT gates.");
+     }else if(menu_cursor==13){
+      int iid=cs_gate_instance(&sim,selected),outs[CS_MAX_GATES];
+      int made=iid>=0?cs_duplicate_custom_chip_instance(&sim,iid,cursor_x,cursor_y,"CHIP",outs,CS_MAX_GATES):0;
+      if(made>0){memset(selected_set,0,sizeof(selected_set));for(int i=0;i<made;i++)selected_set[outs[i]]=1;selected=outs[0];}
+      else pspDebugScreenPrintf("Select a reusable chip output proxy first.");
+     }
     }else if(menu_page==3){
      if(menu_cursor==0&&selected>=0&&selected<sim.gate_count)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
      else if(menu_cursor==1&&selected>=0&&selected<sim.gate_count)cs_set_watchpoint(&sim,selected,!sim.watchpoints[selected],sim.gates[selected].value);
