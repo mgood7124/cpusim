@@ -183,7 +183,7 @@ int main(void){
     if(pressed(bts,PSP_CTRL_RIGHT))nx+=20;
     if(pressed(bts,PSP_CTRL_UP))ny-=20;
     if(pressed(bts,PSP_CTRL_DOWN))ny+=20;
-    if(nx!=sim.gates[selected].x||ny!=sim.gates[selected].y)cs_move_gate(&sim,selected,nx,ny);
+    if(nx!=sim.gates[selected].x||ny!=sim.gates[selected].y){cs_move_gate(&sim,selected,nx,ny);cursor_x=nx;cursor_y=ny;}
    }else{
     if(pressed(bts,PSP_CTRL_LEFT))cursor_x-=20;
     if(pressed(bts,PSP_CTRL_RIGHT))cursor_x+=20;
