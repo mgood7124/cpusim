@@ -239,7 +239,23 @@ void cs_profile_reset(CsSim*s){if(s)memset(&s->profile,0,sizeof(s->profile));}
 int cs_profile_get(const CsSim*s,CsProfile*out){if(!s||!out)return 0;*out=s->profile;return 1;}
 int cs_run_ticks(CsSim*s,unsigned int count){if(!s)return 0;for(unsigned int i=0;i<count;i++)if(!cs_step(s))return 0;return 1;}
 int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;s->fusion_dirty=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
-int cs_connect(CsSim*s,int f,int t,int p){if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1)||s->wire_count>=CS_MAX_WIRES)return 0;if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=p;s->fusion_dirty=1;return 1;}
+int cs_connect(CsSim*s,int f,int t,int p){
+ if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1))return 0;
+ /* A destination pin has exactly one live link. Reconnecting it replaces the
+    old edge; an identical edge is a no-op rather than a duplicate wire. */
+ for(int i=0;i<s->wire_count;){
+  CsWire*w=&s->wires[i];
+  if(w->to==t&&w->input==p){
+   if(w->from==f)return 1;
+   for(int j=i+1;j<s->wire_count;j++)s->wires[j-1]=s->wires[j];
+   s->wire_count--;continue;
+  }
+  i++;
+ }
+ if(s->wire_count>=CS_MAX_WIRES)return 0;
+ if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;
+ CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=(int8_t)p;s->fusion_dirty=1;return 1;
+}
 int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;s->gates[g].value=bit(v);return 1;}
 int cs_move_gate(CsSim*s,int g,int x,int y){if(!s||g<0||g>=s->gate_count||x<-32768||x>32767||y<-32768||y>32767)return 0;s->gates[g].x=x;s->gates[g].y=y;return 1;}
 static int remove_gate_raw(CsSim*s,int id){
@@ -322,6 +338,14 @@ static void eval_instance(CsSim*s,int iid){
 }
 /* Compile safe combinational pairs once per graph change. */
 static void compile_fusion(CsSim*s){
+ /* Normalize serialized/legacy link lists and remove stale or duplicate
+    records before deriving fan-out. The gate pin fields are authoritative. */
+ for(int i=0;i<s->wire_count;){
+  CsWire*w=&s->wires[i];int live=w->to>=0&&w->to<s->gate_count&&w->from>=0&&w->from<s->gate_count&&
+   ((w->input==0&&s->gates[w->to].in_a==w->from)||(w->input==1&&s->gates[w->to].in_b==w->from));
+  int duplicate=0;for(int j=0;j<i&&!duplicate;j++)if(s->wires[j].from==w->from&&s->wires[j].to==w->to&&s->wires[j].input==w->input)duplicate=1;
+  if(!live||duplicate){for(int j=i+1;j<s->wire_count;j++)s->wires[j-1]=s->wires[j];s->wire_count--;continue;}i++;
+ }
  int consumers[CS_MAX_GATES]={0},only[CS_MAX_GATES];
  memset(s->fused_consumer,0xff,sizeof(s->fused_consumer));memset(s->fusion_skip,0,sizeof(s->fusion_skip));
  for(int i=0;i<CS_MAX_GATES;i++)only[i]=-1;
