@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
     private native static long nativeTicks(long p);
     private native static void nativeSetBreakpoint(long p,int gate,int enabled);
     private native static int nativeIsBreakpoint(long p,int gate);
+    private native static void nativeSetWatchpoint(long p,int gate,int enabled,int value);
+    private native static int nativeIsWatchpoint(long p,int gate);
     private native static int nativeStopReason(long p);
     private native static int nativeStopGate(long p);
     private native static int nativeSave(long p,String path);
@@ -154,25 +156,90 @@ public class MainActivity extends Activity {
             return true;
         }
         private void moveCursor(int dx,int dy){cursorX+=dx*20;cursorY+=dy*20;invalidate();}
+        private void moveSelectionOrCursor(int dx,int dy){
+            if(selectedSource>=0&&selectedSource<nativeGateCount(handle)){
+                int nx=nativeGateX(handle,selectedSource)+dx*20,ny=nativeGateY(handle,selectedSource)+dy*20;
+                if(canMoveGate(selectedSource,nx,ny)){nativeMoveGate(handle,selectedSource,nx,ny);cursorX=nx;cursorY=ny;}
+            }else moveCursor(dx,dy);
+            invalidate();
+        }
+        private boolean canMoveGate(int moving,int x,int y){
+            for(int i=0;i<nativeGateCount(handle);i++)if(i!=moving){
+                int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);
+                if(x<gx+34&&x+34>gx&&y<gy+24&&y+24>gy)return false;
+            }
+            return true;
+        }
+        private int gateAtCursor(){
+            for(int i=0;i<nativeGateCount(handle);i++){
+                int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);
+                if(cursorX>=gx-34&&cursorX<gx+34&&cursorY>=gy-20&&cursorY<gy+20)return i;
+            }
+            return -1;
+        }
+        private void selectGateAtCursor(){
+            selectedSource=gateAtCursor();
+            if(selectedSource>=0){cursorX=nativeGateX(handle,selectedSource);cursorY=nativeGateY(handle,selectedSource);}
+            invalidate();
+        }
         private void showGridContextMenu(){
             PopupMenu menu=new PopupMenu(MainActivity.this,this);
-            menu.getMenu().add("Select gate at cursor").setOnMenuItemClickListener(item->{
-                selectedSource=-1;
-                for(int i=0;i<nativeGateCount(handle);i++){
-                    int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);
-                    if(cursorX>=gx-34&&cursorX<gx+34&&cursorY>=gy-20&&cursorY<gy+20){selectedSource=i;break;}
-                }
+            android.view.Menu root=menu.getMenu();
+            android.view.SubMenu edit=root.addSubMenu("Edit circuit");
+            edit.add("Select gate at cursor").setOnMenuItemClickListener(item->{selectGateAtCursor();return true;});
+            edit.add("Clear selection").setOnMenuItemClickListener(item->{selectedSource=-1;invalidate();return true;});
+            android.view.SubMenu add=edit.addSubMenu("Add gate");
+            String[] names={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};
+            for(int type=0;type<names.length;type++){
+                final int gateType=type;
+                add.add(names[type]).setOnMenuItemClickListener(item->{
+                    if(canPlace(cursorX,cursorY)){
+                        int id=nativeAddGate(handle,gateType,cursorX,cursorY);
+                        if(id>=0){selectedSource=id;cursorX+=60;}
+                    }else Toast.makeText(MainActivity.this,"Placement blocked",Toast.LENGTH_SHORT).show();
+                    invalidate();return true;
+                });
+            }
+            edit.add("Connect selected to gate at cursor").setOnMenuItemClickListener(item->{
+                int target=gateAtCursor();
+                if(selectedSource>=0&&target>=0&&target!=selectedSource){
+                    int pin=nativeGateInputA(handle,target)<0?0:(nativeGateInputB(handle,target)<0?1:-1);
+                    if(pin>=0&&nativeConnect(handle,selectedSource,target,pin)!=0)
+                        Toast.makeText(MainActivity.this,"Connected to input "+(pin+1),Toast.LENGTH_SHORT).show();
+                    else Toast.makeText(MainActivity.this,"No free input or connection rejected",Toast.LENGTH_SHORT).show();
+                }else Toast.makeText(MainActivity.this,"Select a source and target gate",Toast.LENGTH_SHORT).show();
                 invalidate();return true;
             });
-            menu.getMenu().add("Clear selection").setOnMenuItemClickListener(item->{selectedSource=-1;invalidate();return true;});
+            edit.add("Toggle selected input").setOnMenuItemClickListener(item->{
+                if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)
+                    nativeToggleInput(handle,selectedSource);
+                invalidate();return true;
+            });
+            android.view.SubMenu debug=root.addSubMenu("Debugger");
+            debug.add("Toggle breakpoint").setOnMenuItemClickListener(item->{
+                if(selectedSource>=0)nativeSetBreakpoint(handle,selectedSource,nativeIsBreakpoint(handle,selectedSource)==0?1:0);
+                invalidate();return true;
+            });
+            debug.add("Toggle watchpoint").setOnMenuItemClickListener(item->{
+                if(selectedSource>=0)nativeSetWatchpoint(handle,selectedSource,nativeIsWatchpoint(handle,selectedSource)==0?1:0,nativeGateValue(handle,selectedSource));
+                invalidate();return true;
+            });
+            android.view.SubMenu project=root.addSubMenu("Project files");
+            project.add("Save project").setOnMenuItemClickListener(item->{saveProject();return true;});
+            project.add("Load project").setOnMenuItemClickListener(item->{loadProject();return true;});
+            android.view.SubMenu simulation=root.addSubMenu("Simulation");
+            simulation.add("Run / pause").setOnMenuItemClickListener(item->{running=!running;invalidate();return true;});
+            simulation.add("Step once").setOnMenuItemClickListener(item->{nativeStep(handle);invalidate();return true;});
+            simulation.add("Reverse one step").setOnMenuItemClickListener(item->{nativeReverse(handle);invalidate();return true;});
+            simulation.add("Reset").setOnMenuItemClickListener(item->{running=false;nativeReset(handle);selectedSource=-1;invalidate();return true;});
             menu.show();
         }
         @Override public boolean onKeyDown(int keyCode,KeyEvent event){
             switch(keyCode){
-                case KeyEvent.KEYCODE_DPAD_LEFT:moveCursor(-1,0);return true;
-                case KeyEvent.KEYCODE_DPAD_RIGHT:moveCursor(1,0);return true;
-                case KeyEvent.KEYCODE_DPAD_UP:moveCursor(0,-1);return true;
-                case KeyEvent.KEYCODE_DPAD_DOWN:moveCursor(0,1);return true;
+                case KeyEvent.KEYCODE_DPAD_LEFT:moveSelectionOrCursor(-1,0);return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT:moveSelectionOrCursor(1,0);return true;
+                case KeyEvent.KEYCODE_DPAD_UP:moveSelectionOrCursor(0,-1);return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN:moveSelectionOrCursor(0,1);return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
                     if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)nativeToggleInput(handle,selectedSource);
@@ -255,7 +322,10 @@ public class MainActivity extends Activity {
             }
             if(e.getAction()==MotionEvent.ACTION_MOVE&&dragGate>=0){
                 if(Math.abs(x-downX)+Math.abs(y-downY)>5)dragMoved=true;
-                if(dragMoved)nativeMoveGate(handle,dragGate,Math.round(((x-panX)/zoom)/20f)*20,Math.round(((y-panY)/zoom)/20f)*20);
+                if(dragMoved){
+                    int nx=Math.round(((x-panX)/zoom)/20f)*20,ny=Math.round(((y-panY)/zoom)/20f)*20;
+                    if(canMoveGate(dragGate,nx,ny))nativeMoveGate(handle,dragGate,nx,ny);
+                }
                 invalidate();return true;
             }
             if(e.getAction()==MotionEvent.ACTION_MOVE&&panning){
@@ -263,9 +333,9 @@ public class MainActivity extends Activity {
             }
             if(e.getAction()==MotionEvent.ACTION_POINTER_UP){pinchDistance=0;return true;}
             if(e.getAction()==MotionEvent.ACTION_UP){
-                if(dragGate>=0&&!dragMoved){
-                    if(e.getEventTime()-e.getDownTime()>500){nativeSetBreakpoint(handle,dragGate,nativeIsBreakpoint(handle,dragGate)==0?1:0);}
-                    
+                if(dragGate>=0&&!dragMoved&&e.getEventTime()-e.getDownTime()>500){
+                    cursorX=nativeGateX(handle,dragGate);cursorY=nativeGateY(handle,dragGate);
+                    showGridContextMenu();
                 }else if(dragGate<0&&y<215&&e.getEventTime()-e.getDownTime()>500){
                     cursorX=Math.round(((x-panX)/zoom)/20f)*20;
                     cursorY=Math.round(((y-panY)/zoom)/20f)*20;
