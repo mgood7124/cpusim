@@ -138,55 +138,62 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
    template and place its first instance. Selected INPUT gates define the
    ordered interface; selected OUTPUT gates define the ordered outputs.
    Original gates and wires remain as the editable source circuit. */
-int cs_create_custom_chip_from_selection(CsSim*s,const int*ids,int count,int x,int y,const char*name,int*output_ids,int output_capacity){
- if(!s||!ids||count<=0||count>CS_MAX_GATES||!output_ids||output_capacity<=0)return 0;
- int map[CS_MAX_GATES],input_sources[CS_MAX_GATES],inputs=0;
+static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,CsSim*def,int*input_sources,int*input_count,int output_capacity){
+ if(!s||!ids||!def||!input_count||count<=0||count>CS_MAX_GATES)return 0;
+ int map[CS_MAX_GATES],nested_ready[CS_MAX_INSTANCES]={0};
+ int nested_outputs[CS_MAX_INSTANCES][CS_MAX_GATES];
  for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;
- for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||map[id]>=0)return 0;map[id]=-2;if(n&&ids[n-1]>=id)return 0;}
+ for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||map[id]!=-1)return 0;map[id]=-2;if(n&&ids[n-1]>=id)return 0;}
  int minx=32767,miny=32767;
  for(int n=0;n<count;n++){const CsGate*g=&s->gates[ids[n]];if(g->x<minx)minx=g->x;if(g->y<miny)miny=g->y;}
- CsSim def;cs_init(&def);
+ cs_init(def);*input_count=0;
  for(int n=0;n<count;n++){
   int src=ids[n];const CsGate*g=&s->gates[src];
-  if(g->type==CS_CLOCK||g->type==CS_CUSTOM||!g->enabled)return 0;
-  int id=cs_add_gate(&def,(CsGateType)g->type,g->x-minx,g->y-miny,g->name);
-  if(id!=n)return 0;map[src]=id;if(g->type==CS_INPUT)input_sources[inputs++]=src;
+  if(!g->enabled||g->type==CS_CLOCK)return 0;
+  if(g->type==CS_CUSTOM){
+   int iid=cs_gate_instance(s,src);if(iid<0||iid>=CS_MAX_INSTANCES)return 0;
+   if(!nested_ready[iid]){
+    CsSim child;int child_inputs[CS_MAX_GATES],child_old_outputs[CS_MAX_GATES],mapped_inputs[CS_MAX_GATES];
+    int child_gates=cs_copy_custom_chip_definition(s,iid,&child,child_inputs,CS_MAX_GATES,child_old_outputs,CS_MAX_GATES);
+    if(child_gates<=0)return 0;
+    for(int p=0;p<s->instances[iid].input_count;p++){
+     int source=child_inputs[p];if(source<0||source>=s->gate_count||map[source]<0)return 0;
+     mapped_inputs[p]=map[source];
+    }
+    int made=cs_add_custom_chip(def,&child,g->x-minx,g->y-miny,"NESTED",mapped_inputs,s->instances[iid].input_count,nested_outputs[iid],CS_MAX_GATES);
+    if(made!=s->instances[iid].output_count)return 0;
+    nested_ready[iid]=1;
+   }
+   int pin=(int)g->pin;if(pin<0||pin>=s->instances[iid].output_count)return 0;
+   map[src]=nested_outputs[iid][pin];continue;
+  }
+  int id=cs_add_gate(def,(CsGateType)g->type,g->x-minx,g->y-miny,g->name);
+  if(id<0)return 0;map[src]=id;
+  if(g->type==CS_INPUT){if(!input_sources||*input_count>=CS_MAX_GATES)return 0;input_sources[(*input_count)++]=src;}
  }
- for(int n=0;n<count;n++){
-  const CsGate*g=&s->gates[ids[n]];CsGate*q=&def.gates[n];
-  if(g->type==CS_INPUT){if(g->in_a!=-1||g->in_b!=-1)return 0;continue;}
-  if(g->in_a<0||g->in_a>=s->gate_count||map[g->in_a]<0)return 0;
-  q->in_a=(int16_t)map[g->in_a];
-  if(g->type==CS_AND||g->type==CS_OR||g->type==CS_XOR||g->type==CS_NAND||g->type==CS_NOR){
-   if(g->in_b<0||g->in_b>=s->gate_count||map[g->in_b]<0)return 0;q->in_b=(int16_t)map[g->in_b];
-  }else if(g->in_b!=-1)return 0;
- }
- int outputs=0;for(int i=0;i<def.gate_count;i++)if(def.gates[i].type==CS_OUTPUT)outputs++;
- if(outputs<=0||outputs>output_capacity)return 0;
- return cs_add_custom_chip(s,&def,x,y,name,input_sources,inputs,output_ids,output_capacity);
-}
-int cs_update_custom_chip_instance_from_selection(CsSim*s,int iid,const int*ids,int count){
- if(!s||!ids||iid<0||iid>=s->instance_count||count<=0||count>CS_MAX_GATES)return 0;
- int map[CS_MAX_GATES];
- for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;
- for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||map[id]>=0)return 0;map[id]=-2;if(n&&ids[n-1]>=id)return 0;}
- int minx=32767,miny=32767;
- for(int n=0;n<count;n++){const CsGate*g=&s->gates[ids[n]];if(g->x<minx)minx=g->x;if(g->y<miny)miny=g->y;}
- CsSim def;cs_init(&def);
  for(int n=0;n<count;n++){
   const CsGate*g=&s->gates[ids[n]];
-  if(g->type==CS_CLOCK||g->type==CS_CUSTOM||!g->enabled)return 0;
-  int id=cs_add_gate(&def,(CsGateType)g->type,g->x-minx,g->y-miny,g->name);if(id!=n)return 0;
-  map[ids[n]]=id;
- }
- for(int n=0;n<count;n++){
-  const CsGate*g=&s->gates[ids[n]];CsGate*q=&def.gates[n];
-  if(g->type==CS_INPUT){if(g->in_a!=-1||g->in_b!=-1)return 0;continue;}
+  if(g->type==CS_CUSTOM||g->type==CS_INPUT)continue;
+  int qid=map[ids[n]];if(qid<0||qid>=def->gate_count)return 0;
+  CsGate*q=&def->gates[qid];
   if(g->in_a<0||g->in_a>=s->gate_count||map[g->in_a]<0)return 0;q->in_a=(int16_t)map[g->in_a];
   if(g->type==CS_AND||g->type==CS_OR||g->type==CS_XOR||g->type==CS_NAND||g->type==CS_NOR){
    if(g->in_b<0||g->in_b>=s->gate_count||map[g->in_b]<0)return 0;q->in_b=(int16_t)map[g->in_b];
   }else if(g->in_b!=-1)return 0;
  }
+ int outputs=0;for(int i=0;i<def->gate_count;i++)if(def->gates[i].type==CS_OUTPUT)outputs++;
+ return outputs>0&&outputs<=output_capacity;
+}
+int cs_create_custom_chip_from_selection(CsSim*s,const int*ids,int count,int x,int y,const char*name,int*output_ids,int output_capacity){
+ if(!s||!output_ids||output_capacity<=0)return 0;
+ CsSim def;int input_sources[CS_MAX_GATES],inputs=0;
+ if(!build_chip_definition_from_selection(s,ids,count,&def,input_sources,&inputs,output_capacity))return 0;
+ return cs_add_custom_chip(s,&def,x,y,name,input_sources,inputs,output_ids,output_capacity);
+}
+int cs_update_custom_chip_instance_from_selection(CsSim*s,int iid,const int*ids,int count){
+ if(!s||iid<0||iid>=s->instance_count)return 0;
+ CsSim def;int ignored_inputs[CS_MAX_GATES],inputs=0;
+ if(!build_chip_definition_from_selection(s,ids,count,&def,ignored_inputs,&inputs,CS_MAX_GATES))return 0;
  return cs_update_custom_chip_instance(s,iid,&def);
 }
 int cs_gate_instance(const CsSim*s,int gate){

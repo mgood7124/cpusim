@@ -347,12 +347,12 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{int id=nativeCreateGroup(handle,ids,input.getText().toString());Toast.makeText(MainActivity.this,id>=0?"Gate group created":"Selection must share one parent container",Toast.LENGTH_SHORT).show();invalidate();}).show();
                 return true;
             });
-            edit.add("Create reusable chip from selection — Build a shared immutable combinational definition and place its first instance at the cursor; the selected source gates remain editable. Select INPUT and OUTPUT interface gates, and keep dependencies in gate order.").setOnMenuItemClickListener(item->{
+            edit.add("Create reusable chip from selection — Build a shared immutable combinational definition and place its first instance at the cursor; the selected source gates remain editable. Select INPUT and OUTPUT interface gates, keep dependencies in gate order, and include all required child-chip input sources.").setOnMenuItemClickListener(item->{
                 int count=0;for(boolean v:selected)if(v)count++;
                 if(count==0){Toast.makeText(MainActivity.this,"Select a complete circuit region first",Toast.LENGTH_SHORT).show();return true;}
                 final int[] ids=new int[count];int k=0;for(int i=0;i<selected.length;i++)if(selected[i])ids[k++]=i;
                 final android.widget.EditText input=new android.widget.EditText(MainActivity.this);input.setSingleLine(true);input.setText("CHIP");
-                new AlertDialog.Builder(MainActivity.this).setTitle("Create reusable chip").setMessage("Selected INPUT gates become ordered input pins; selected OUTPUT gates become ordered output pins. Every logic dependency must be selected and precede its consumer. CLOCK, existing chip instances and feedback are not supported. The original circuit is retained.").setView(input)
+                new AlertDialog.Builder(MainActivity.this).setTitle("Create reusable chip").setMessage("Selected INPUT gates become ordered input pins; selected OUTPUT gates become ordered output pins. Every logic dependency must be selected and precede its consumer. CLOCK and feedback are not supported. Existing reusable chips are flattened into the new definition. The original circuit is retained.").setView(input)
                     .setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{
                         int[] outputs=nativeCreateChipFromSelection(handle,ids,cursorX,cursorY,input.getText().toString());
                         if(outputs==null)Toast.makeText(MainActivity.this,"Could not create chip: check interface gates, dependency order and capacity",Toast.LENGTH_LONG).show();
@@ -367,9 +367,9 @@ public class MainActivity extends Activity {
                     pendingChipEditInstance=iid;
                     Toast.makeText(MainActivity.this,"Now select the replacement INPUT/logic/OUTPUT region, then choose Replace chip definition again",Toast.LENGTH_LONG).show();return true;
                 }
-                int count=0;for(int i=0;i<selected.length;i++)if(selected[i]&&nativeGateType(handle,i)!=9)count++;
+                int count=0;for(int i=0;i<selected.length;i++)if(selected[i])count++;
                 if(count==0){Toast.makeText(MainActivity.this,"Select the replacement region first",Toast.LENGTH_SHORT).show();return true;}
-                final int[] ids=new int[count];int k=0;for(int i=0;i<selected.length;i++)if(selected[i]&&nativeGateType(handle,i)!=9)ids[k++]=i;
+                final int[] ids=new int[count];int k=0;for(int i=0;i<selected.length;i++)if(selected[i])ids[k++]=i;
                 int iid=pendingChipEditInstance;pendingChipEditInstance=-1;
                 boolean ok=nativeUpdateChipFromSelection(handle,iid,ids)!=0;
                 Toast.makeText(MainActivity.this,ok?"This instance now uses the replacement definition":"Replacement rejected: match ordered pin counts, gate order and dependencies",Toast.LENGTH_LONG).show();invalidate();return true;

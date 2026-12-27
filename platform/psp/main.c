@@ -361,7 +361,7 @@ int main(void){
       for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;
       int made=cs_create_custom_chip_from_selection(&sim,ids,n,cursor_x,cursor_y,"CHIP",outs,CS_MAX_GATES);
       if(made>0){memset(selected_set,0,sizeof(selected_set));for(int i=0;i<made;i++)selected_set[outs[i]]=1;selected=outs[0];}
-      else pspDebugScreenPrintf("Chip creation rejected: select ordered INPUT/logic/OUTPUT gates.");
+      else pspDebugScreenPrintf("Chip creation rejected: select ordered INPUT/logic/OUTPUT gates and include every child-chip input source.");
      }else if(menu_cursor==13){
       int iid=cs_gate_instance(&sim,selected),outs[CS_MAX_GATES];
       int made=iid>=0?cs_duplicate_custom_chip_instance(&sim,iid,cursor_x,cursor_y,"CHIP",outs,CS_MAX_GATES):0;
@@ -371,10 +371,10 @@ int main(void){
       if(pending_chip_edit<0){
        pending_chip_edit=cs_gate_instance(&sim,selected);
        if(pending_chip_edit<0)pspDebugScreenPrintf("Select a chip output proxy first.");
-       else pspDebugScreenPrintf("Now area-select replacement INPUT/logic/OUTPUT gates, then choose Replace chip definition again.");
+       else pspDebugScreenPrintf("Now area-select replacement INPUT/logic/OUTPUT gates (nested chips are allowed), then choose Replace chip definition again.");
       }else{
        int ids[CS_MAX_GATES],n=0;
-       for(int i=0;i<sim.gate_count;i++)if(selected_set[i]&&sim.gates[i].type!=CS_CUSTOM)ids[n++]=i;
+       for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;
        int ok=cs_update_custom_chip_instance_from_selection(&sim,pending_chip_edit,ids,n);
        pending_chip_edit=-1;
        if(!ok)pspDebugScreenPrintf("Replacement rejected: match interface pin counts and gate order.");
