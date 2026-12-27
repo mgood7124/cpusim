@@ -2,6 +2,22 @@
 #include <assert.h>
 #include <stdio.h>
 
+static void test_profiling_and_optimization_levels() {
+    CsSim s;cs_init(&s);
+    int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B");
+    int ag=cs_add_gate(&s,CS_AND,60,20,"AND"),inv=cs_add_gate(&s,CS_NOT,120,20,"NOT"),out=cs_add_gate(&s,CS_OUTPUT,180,20,"OUT");
+    assert(cs_connect(&s,a,ag,0)&&cs_connect(&s,b,ag,1)&&cs_connect(&s,ag,inv,0)&&cs_connect(&s,inv,out,0));
+    cs_set_input(&s,a,1);cs_set_input(&s,b,1);cs_set_profiling(&s,1);cs_profile_reset(&s);
+    cs_set_optimization_level(&s,CS_OPTIMIZE_MINIMAL);assert(cs_run_ticks(&s,3));
+    CsProfile p;assert(cs_profile_get(&s,&p));assert(p.ticks==3&&p.gates_evaluated>0&&p.logic_operations>0&&p.fused_operations==3);
+    assert(cs_gate_value(&s,out)==0);
+    cs_reset(&s);cs_set_input(&s,a,1);cs_set_input(&s,b,1);cs_profile_reset(&s);
+    cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);assert(cs_run_ticks(&s,3));
+    assert(cs_profile_get(&s,&p));assert(p.ticks==3&&p.plan_rebuilds==1&&p.fused_operations==3);
+    assert(cs_gate_value(&s,out)==0);cs_set_optimization_level(&s,CS_OPTIMIZE_MINIMAL);
+    assert(cs_optimization_level(&s)==CS_OPTIMIZE_MINIMAL);cs_set_profiling(&s,0);
+}
+
 static void test_logic_and_reverse() {
     CsSim s; cs_init(&s);
     int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
@@ -196,6 +212,7 @@ static void test_save_load() {
 }
 
 int main() {
+    test_profiling_and_optimization_levels();
     test_logic_and_reverse();
     test_full_reverse_history();
     test_nested_visual_groups();
