@@ -155,7 +155,7 @@ static void paste_selection(void){
 }
 int main(void){
  sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
- pspDebugScreenInitEx(fb,W,H,PSP_DISPLAY_PIXEL_FORMAT_565);
+ pspDebugScreenInitEx(fb,PSP_DISPLAY_PIXEL_FORMAT_565,1);
  cs_init(&sim);
  int a=cs_add_gate(&sim,CS_INPUT,35,90,"A"),b=cs_add_gate(&sim,CS_INPUT,35,150,"B"),g=cs_add_gate(&sim,CS_AND,190,120,"AND"),o=cs_add_gate(&sim,CS_OUTPUT,365,120,"OUT");
  cs_connect(&sim,a,g,0);cs_connect(&sim,b,g,1);cs_connect(&sim,g,o,0);
