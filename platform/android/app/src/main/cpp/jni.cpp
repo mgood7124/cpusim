@@ -1,6 +1,7 @@
 #include <jni.h>
 #include "sim.h"
 #include <new>
+#include <string.h>
 static CsSim* sim(jlong p) { return reinterpret_cast<CsSim*>(p); }
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNIEnv*,jclass) {
     CsSim* s = new(std::nothrow) CsSim(); if (!s) return 0;
@@ -48,3 +49,5 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeRemoveGate(
 
 extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeGateName(JNIEnv*env,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?env->NewStringUTF(g->name):env->NewStringUTF("");}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateValue(JNIEnv*,jclass,jlong p,jint i,jint value){CsSim*s=p?sim(p):0;if(s&&i>=0&&i<s->gate_count)s->gates[i].value=value?1:0;}
+
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateName(JNIEnv*env,jclass,jlong p,jint i,jstring value){CsSim*s=p?sim(p):0;if(!s||i<0||i>=s->gate_count||!value)return;const char*n=env->GetStringUTFChars(value,0);if(!n)return;strncpy(s->gates[i].name,n,CS_NAME-1);s->gates[i].name[CS_NAME-1]=0;env->ReleaseStringUTFChars(value,n);}
