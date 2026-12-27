@@ -33,3 +33,6 @@ extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetBreakpoi
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeIsBreakpoint(JNIEnv*,jclass,jlong p,jint i){const CsSim*s=p?sim(p):0;return s&&i>=0&&i<s->gate_count?s->breakpoints[i]:0;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeStopReason(JNIEnv*,jclass,jlong p){return p?cs_stop_reason(sim(p)):0;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeStopGate(JNIEnv*,jclass,jlong p){return p?cs_stop_gate(sim(p)):-1;}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeSave(JNIEnv*env,jclass,jlong p,jstring path){if(!p||!path)return 0;const char*name=env->GetStringUTFChars(path,0);if(!name)return 0;int ok=cs_save(sim(p),name);env->ReleaseStringUTFChars(path,name);return ok;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeLoad(JNIEnv*env,jclass,jlong p,jstring path){if(!p||!path)return 0;const char*name=env->GetStringUTFChars(path,0);if(!name)return 0;int ok=cs_load(sim(p),name);env->ReleaseStringUTFChars(path,name);return ok;}
