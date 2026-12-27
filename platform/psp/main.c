@@ -24,10 +24,10 @@ static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1;
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
 static const char *menu_items[5][12]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
- {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Create nested chip","Ungroup selected chip"},
+ {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected chip"},
  {"Toggle breakpoint","Toggle watchpoint",0,0,0},
  {"Save project","Load project",0,0,0},
- {"Run / pause","Single step","Reverse step","Breakpoints","Watchpoints","Optimization levels","Chip containers","Save / load","Grid placement",0}
+ {"Run / pause","Single step","Reverse step","Breakpoints","Watchpoints","Optimization levels","Chip containers","Save / load","Grid placement","Gate types","Selection and clipboard","Reusable chip instances"}
 };
 
 static const char *menu_summary(void){
@@ -201,7 +201,7 @@ int main(void){
    if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS))help_detail=-1;
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=5;else while(count<12&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=5;else if(menu_page==5)count=CS_HELP_COUNT;else while(count<12&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(pressed(bts,PSP_CTRL_CIRCLE)){if(menu_page==0)menu=0;else{menu_page=0;menu_cursor=0;}}

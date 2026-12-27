@@ -247,13 +247,14 @@ static void test_save_load() {
 }
 
 static void test_help_registry_is_complete() {
-    assert(CS_HELP_COUNT >= 8);
+    assert(CS_HELP_COUNT >= 11);
     for (int i=0;i<CS_HELP_COUNT;i++) {
         const CsHelpEntry &entry=cs_help_entries[i];
         assert(entry.id && entry.id[0]);
         assert(entry.title && entry.title[0]);
         assert(entry.summary && entry.summary[0]);
         assert(entry.details && entry.details[0]);
+        assert(strstr(entry.details,"WHAT IT DOES") || strstr(entry.details,"OVERVIEW"));
         assert(entry.android_status && entry.android_status[0]);
         assert(entry.psp_status && entry.psp_status[0]);
         for (int j=i+1;j<CS_HELP_COUNT;j++)
@@ -276,5 +277,6 @@ int main() {
     test_instance_rejects_stateful_or_feedback_logic();
     test_debug_stops();
     test_save_load();
+    test_help_registry_is_complete();
     return 0;
 }
