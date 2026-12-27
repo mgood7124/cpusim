@@ -20,7 +20,7 @@ static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
 static int snap20(int v){return v>=0?((v+10)/20)*20:-(((-v+10)/20)*20);}
 static unsigned int previous_buttons=0;
-static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1, help_scroll_line=0;
+static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1, help_scroll_line=0, help_filter=-1;
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
 static const char *menu_items[5][12]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
@@ -41,8 +41,23 @@ static const char *menu_summary(void){
  if(menu_page==2){if(menu_cursor==10)return cs_help_entries[6].summary;if(menu_cursor==1)return cs_help_entries[8].summary;return "Edit the selected gates and connections. The authoring circuit remains the source of truth.";}
  if(menu_page==3){return menu_cursor==0?cs_help_entries[3].summary:cs_help_entries[4].summary;}
  if(menu_page==4)return cs_help_entries[7].summary;
- if(menu_page==5&&menu_cursor>=0&&menu_cursor<CS_HELP_COUNT)return cs_help_entries[menu_cursor].summary;
+ if(menu_page==5){int topic=help_topic_at_visible(menu_cursor);return topic>=0?cs_help_entries[topic].summary:"No matching topics. Change filter or press START for all.";}
  return "";
+}
+static int help_topic_at_visible(int ordinal){
+ int seen=0;
+ for(int i=0;i<CS_HELP_COUNT;i++){
+  int first=(unsigned char)cs_help_entries[i].title[0];
+  if(help_filter>=0&&first!=help_filter)continue;
+  if(seen++==ordinal)return i;
+ }
+ return -1;
+}
+static int help_visible_count(void){
+ int count=0;
+ for(int i=0;i<CS_HELP_COUNT;i++)
+  if(help_filter<0||(unsigned char)cs_help_entries[i].title[0]==help_filter)count++;
+ return count;
 }
 static const char *project_path="ms0:/PSP/GAME/CPUSIM/circuit.cps";
 static char edit_name[CS_NAME];
@@ -136,12 +151,17 @@ static void render(void){
   if(menu_page==0){
    for(int i=0;i<5;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,5+i*2);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
   }else if(menu_page==5){
+   int visible=help_visible_count();
    int first=menu_cursor>8?menu_cursor-8:0;
-   for(int row=0;row<10&&first+row<CS_HELP_COUNT;row++){
-    int topic=first+row;
-    pspDebugScreenSetTextColor(topic==menu_cursor?0xffe0:0xffffffff);
+   pspDebugScreenSetXY(4,3);
+   if(help_filter<0)pspDebugScreenPrintf("Filter: ALL | L/R: change letter, START: all");
+   else pspDebugScreenPrintf("Filter: %c | L/R: change letter, START: all",help_filter);
+   for(int row=0;row<10&&first+row<visible;row++){
+    int topic=help_topic_at_visible(first+row);
+    if(topic<0)continue;
+    pspDebugScreenSetTextColor(first+row==menu_cursor?0xffe0:0xffffffff);
     pspDebugScreenSetXY(4,6+row*2);
-    pspDebugScreenPrintf("%c %s",topic==menu_cursor?'>':' ',cs_help_entries[topic].title);
+    pspDebugScreenPrintf("%c %s",first+row==menu_cursor?'>':' ',cs_help_entries[topic].title);
    }
   }else{
    for(int i=0;i<12&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
@@ -229,9 +249,12 @@ int main(void){
    if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS)){help_detail=-1;help_scroll_line=0;menu=1;menu_page=5;menu_cursor=0;}
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=5;else if(menu_page==5)count=CS_HELP_COUNT;else while(count<12&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=5;else if(menu_page==5)count=help_visible_count();else while(count<12&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
+   if(menu_page==5&&pressed(bts,PSP_CTRL_LTRIGGER)){help_filter=help_filter<0?'Z':(help_filter=='A'?-1:help_filter-1);menu_cursor=0;}
+   if(menu_page==5&&pressed(bts,PSP_CTRL_RTRIGGER)){help_filter=help_filter<0?'A':(help_filter=='Z'?-1:help_filter+1);menu_cursor=0;}
+   if(menu_page==5&&pressed(bts,PSP_CTRL_START)){help_filter=-1;menu_cursor=0;}
    if(pressed(bts,PSP_CTRL_CIRCLE)){if(menu_page==0)menu=0;else{menu_page=0;menu_cursor=0;}}
    if(pressed(bts,PSP_CTRL_TRIANGLE)&&menu_page>0){
     int topic=-1;
@@ -269,7 +292,7 @@ int main(void){
      if(menu_cursor==0)cs_save(&sim,project_path);
      else if(menu_cursor==1&&cs_load(&sim,project_path)){selected=0;running=0;view_x=view_y=0;view_zoom=1.0f;}
     }else if(menu_page==5){
-     if(menu_cursor>=0&&menu_cursor<CS_HELP_COUNT){help_detail=menu_cursor;help_scroll_line=0;menu=0;menu_page=0;menu_cursor=0;}
+     {int topic=help_topic_at_visible(menu_cursor);if(topic>=0){help_detail=topic;help_scroll_line=0;menu=0;menu_page=0;menu_cursor=0;}}
     }
    }
   }else{

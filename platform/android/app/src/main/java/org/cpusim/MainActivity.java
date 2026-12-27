@@ -271,19 +271,23 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(MainActivity.this).setTitle(nativeHelpTitle(index))
             .setView(scroll).setPositiveButton("Close",null).show();
     }
-    private void showHelpCatalog() {
-        int count=nativeHelpCount();
-        android.widget.LinearLayout content=new android.widget.LinearLayout(MainActivity.this);
-        content.setOrientation(android.widget.LinearLayout.VERTICAL);content.setPadding(16,8,16,8);
-        android.widget.ScrollView scroll=new android.widget.ScrollView(MainActivity.this);
+    private void appendHelpRows(android.widget.LinearLayout content,int count,String query) {
+        content.removeAllViews();
+        String needle=query==null?"":query.trim().toLowerCase(java.util.Locale.ROOT);
+        int matches=0;
         for(int i=0;i<count;i++){
+            String titleText=nativeHelpTitle(i), summaryText=nativeHelpSummary(i);
+            String haystack=(titleText+" "+summaryText+" "+nativeHelpDetails(i)+" "+
+                nativeHelpAndroid(i)+" "+nativeHelpPsp(i)).toLowerCase(java.util.Locale.ROOT);
+            if(!needle.isEmpty()&&!haystack.contains(needle))continue;
+            matches++;
             final int topic=i;
             android.widget.LinearLayout row=new android.widget.LinearLayout(MainActivity.this);
             row.setOrientation(android.widget.LinearLayout.VERTICAL);row.setPadding(4,12,4,12);
             android.widget.TextView title=new android.widget.TextView(MainActivity.this);
-            title.setText(nativeHelpTitle(i));title.setTextSize(16);title.setTypeface(null,android.graphics.Typeface.BOLD);
+            title.setText(titleText);title.setTextSize(16);title.setTypeface(null,android.graphics.Typeface.BOLD);
             android.widget.TextView summary=new android.widget.TextView(MainActivity.this);
-            summary.setText(nativeHelpSummary(i));summary.setTextSize(13);
+            summary.setText(summaryText);summary.setTextSize(13);
             android.widget.Button more=new android.widget.Button(MainActivity.this);
             more.setText("More info");more.setOnClickListener(v->showHelpEntry(topic));
             row.addView(title);row.addView(summary);row.addView(more);content.addView(row);
@@ -291,9 +295,32 @@ public class MainActivity extends Activity {
             divider.setBackgroundColor(Color.rgb(90,100,115));
             content.addView(divider,new android.widget.LinearLayout.LayoutParams(-1,1));
         }
+        if(matches==0){
+            android.widget.TextView empty=new android.widget.TextView(MainActivity.this);
+            empty.setText("No help topics match this search. Try a gate name, action, or keyword.");
+            empty.setTextSize(14);empty.setPadding(8,20,8,20);content.addView(empty);
+        }
+    }
+    private void showHelpCatalog() {
+        int count=nativeHelpCount();
+        android.widget.LinearLayout root=new android.widget.LinearLayout(MainActivity.this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);root.setPadding(16,8,16,8);
+        android.widget.EditText search=new android.widget.EditText(MainActivity.this);
+        search.setSingleLine(true);search.setHint("Search help topics, actions, gates, or details");
+        root.addView(search,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        android.widget.ScrollView scroll=new android.widget.ScrollView(MainActivity.this);
+        android.widget.LinearLayout content=new android.widget.LinearLayout(MainActivity.this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
         scroll.addView(content);
+        root.addView(scroll,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+        appendHelpRows(content,count,"");
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){appendHelpRows(content,nativeHelpCount(),s.toString());}
+            public void afterTextChanged(android.text.Editable e){}
+        });
         new AlertDialog.Builder(MainActivity.this).setTitle("CPUSim help and feature information")
-            .setView(scroll).setPositiveButton("Close",null).show();
+            .setView(root).setPositiveButton("Close",null).show();
     }
     private void showGridContextMenu(){
             PopupMenu menu=new PopupMenu(MainActivity.this,this);
