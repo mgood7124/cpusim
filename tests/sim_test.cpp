@@ -18,6 +18,14 @@ static void test_logic_and_reverse() {
     assert(cs_gate_value(&s,o)==1 && cs_ticks(&s)==1);
 }
 
+static void test_full_reverse_history() {
+    CsSim s; cs_init(&s);
+    int input=cs_add_gate(&s,CS_INPUT,0,0,"HISTORY");
+    for(int i=0;i<CS_HISTORY;i++){cs_set_input(&s,input,i&1);assert(cs_step(&s));}
+    for(int i=CS_HISTORY-1;i>=0;i--){assert(cs_reverse(&s));assert(cs_gate_value(&s,input)==(unsigned char)(i&1));}
+    assert(!cs_reverse(&s));
+}
+
 static void test_custom_chip_instance() {
     CsSim definition, machine; cs_init(&definition); cs_init(&machine);
     int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
@@ -78,6 +86,7 @@ static void test_save_load() {
 
 int main() {
     test_logic_and_reverse();
+    test_full_reverse_history();
     test_custom_chip_instance();
     test_debug_stops();
     test_save_load();
