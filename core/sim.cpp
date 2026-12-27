@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdint.h>
 static int bit(int v){return v?1:0;}
+static void history_set(unsigned char*row,int gate,unsigned char value){unsigned char mask=(unsigned char)(1u<<(gate&7));if(value)row[gate>>3]|=mask;else row[gate>>3]&=(unsigned char)~mask;}
+static unsigned char history_get(const unsigned char*row,int gate){return (unsigned char)((row[gate>>3]>>(gate&7))&1u);}
 
 /* Instantiate a reusable circuit definition. Input pins are bound to source
    gates in the destination; all other gates and wires are copied with an
@@ -83,8 +85,8 @@ int cs_set_breakpoint(CsSim*s,int g,int enabled){if(!s||g<0||g>=s->gate_count)re
 int cs_set_watchpoint(CsSim*s,int g,int enabled,int value){if(!s||g<0||g>=s->gate_count||(value!=0&&value!=1))return 0;s->watchpoints[g]=bit(enabled);s->watch_values[g]=(unsigned char)value;return 1;}
 int cs_stop_reason(const CsSim*s){return s?s->stop_reason:0;}
 int cs_stop_gate(const CsSim*s){return s?s->stop_gate:-1;}
-int cs_step(CsSim*s){if(!s)return 0;s->stop_reason=0;s->stop_gate=-1;unsigned char before[CS_MAX_GATES];for(int i=0;i<s->gate_count;i++)before[i]=s->gates[i].value;int k=s->history_head;s->history_ticks[k]=s->ticks;for(int i=0;i<s->gate_count;i++)s->history_values[k][i]=s->gates[i].value;s->history_head=(k+1)%CS_HISTORY;if(s->history_count<CS_HISTORY)s->history_count++;for(int i=0;i<s->gate_count;i++)s->gates[i].previous=s->gates[i].value;eval(s);s->ticks++;s->total_steps++;for(int i=0;i<s->gate_count;i++){if(s->breakpoints[i]&&before[i]!=s->gates[i].value){s->stop_reason=1;s->stop_gate=i;break;}if(s->watchpoints[i]&&s->gates[i].value==s->watch_values[i]&&before[i]!=s->gates[i].value){s->stop_reason=2;s->stop_gate=i;break;}}return 1;}
-int cs_reverse(CsSim*s){if(!s||!s->history_count)return 0;s->stop_reason=0;s->stop_gate=-1;s->history_head=(s->history_head+CS_HISTORY-1)%CS_HISTORY;int k=s->history_head;for(int i=0;i<s->gate_count;i++)s->gates[i].value=s->history_values[k][i];s->ticks=s->history_ticks[k];s->history_count--;if(s->total_steps)s->total_steps--;return 1;}
+int cs_step(CsSim*s){if(!s)return 0;s->stop_reason=0;s->stop_gate=-1;unsigned char before[CS_MAX_GATES];for(int i=0;i<s->gate_count;i++)before[i]=s->gates[i].value;int k=s->history_head;s->history_ticks[k]=s->ticks;memset(s->history_values[k],0,sizeof(s->history_values[k]));for(int i=0;i<s->gate_count;i++)history_set(s->history_values[k],i,s->gates[i].value);s->history_head=(k+1)%CS_HISTORY;if(s->history_count<CS_HISTORY)s->history_count++;for(int i=0;i<s->gate_count;i++)s->gates[i].previous=s->gates[i].value;eval(s);s->ticks++;s->total_steps++;for(int i=0;i<s->gate_count;i++){if(s->breakpoints[i]&&before[i]!=s->gates[i].value){s->stop_reason=1;s->stop_gate=i;break;}if(s->watchpoints[i]&&s->gates[i].value==s->watch_values[i]&&before[i]!=s->gates[i].value){s->stop_reason=2;s->stop_gate=i;break;}}return 1;}
+int cs_reverse(CsSim*s){if(!s||!s->history_count)return 0;s->stop_reason=0;s->stop_gate=-1;s->history_head=(s->history_head+CS_HISTORY-1)%CS_HISTORY;int k=s->history_head;for(int i=0;i<s->gate_count;i++)s->gates[i].value=history_get(s->history_values[k],i);s->ticks=s->history_ticks[k];s->history_count--;if(s->total_steps)s->total_steps--;return 1;}
 
 static int wr(FILE*f,const void*p,size_t n){return fwrite(p,1,n,f)==n;}
 static int rd(FILE*f,void*p,size_t n){return fread(p,1,n,f)==n;}
