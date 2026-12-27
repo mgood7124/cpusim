@@ -50,4 +50,11 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeRemoveGate(
 extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeGateName(JNIEnv*env,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?env->NewStringUTF(g->name):env->NewStringUTF("");}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateValue(JNIEnv*,jclass,jlong p,jint i,jint value){CsSim*s=p?sim(p):0;if(s&&i>=0&&i<s->gate_count)s->gates[i].value=value?1:0;}
 
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeCreateGroup(JNIEnv*e,jclass,jlong p,jintArray ids,jstring name){if(!p||!ids||!name)return -1;jsize n=e->GetArrayLength(ids);if(n<=0||n>CS_MAX_GATES)return -1;jint values[CS_MAX_GATES];e->GetIntArrayRegion(ids,0,n,values);const char*s=e->GetStringUTFChars(name,0);if(!s)return -1;int id=cs_create_group(sim(p),values,n,s);e->ReleaseStringUTFChars(name,s);return id;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeUngroup(JNIEnv*,jclass,jlong p,jint id){return p?cs_ungroup(sim(p),id):0;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateGroup(JNIEnv*,jclass,jlong p,jint i){return p?cs_gate_group(sim(p),i):-1;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGroupCount(JNIEnv*,jclass,jlong p){return p?cs_group_count(sim(p)):0;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGroupActive(JNIEnv*,jclass,jlong p,jint i){return p?cs_group_active(sim(p),i):0;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGroupBounds(JNIEnv*,jclass,jlong p,jint i,jintArray out){if(!p||!out||e->GetArrayLength(out)<4)return 0;int v[4];if(!cs_group_bounds(sim(p),i,&v[0],&v[1],&v[2],&v[3]))return 0;jint a[4]={v[0],v[1],v[2],v[3]};e->SetIntArrayRegion(out,0,4,a);return 1;}
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeGroupName(JNIEnv*e,jclass,jlong p,jint i){return e->NewStringUTF(p?cs_group_name(sim(p),i):"");}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateName(JNIEnv*env,jclass,jlong p,jint i,jstring value){CsSim*s=p?sim(p):0;if(!s||i<0||i>=s->gate_count||!value)return;const char*n=env->GetStringUTFChars(value,0);if(!n)return;strncpy(s->gates[i].name,n,CS_NAME-1);s->gates[i].name[CS_NAME-1]=0;env->ReleaseStringUTFChars(value,n);}
