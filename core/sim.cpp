@@ -63,7 +63,7 @@ static int graph_equivalent(const CsSim*a,const CsSim*b){
  for(int i=0;i<a->gate_count;i++)if(a->gates[i].type==CS_INPUT){while(bi<b->gate_count&&b->gates[bi].type!=CS_INPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;bi++;}
  bi=0;
  for(int i=0;i<a->gate_count;i++)if(a->gates[i].type==CS_OUTPUT){while(bi<b->gate_count&&b->gates[bi].type!=CS_OUTPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;ao++;bi++;}
- (void)ai;(void)bo;
+
  for(int i=0;i<a->gate_count;i++)if(map[i]>=0){
   int j=map[i];if(graph_indegree(a,i)!=graph_indegree(b,j)||graph_outdegree(a,i)!=graph_outdegree(b,j))return 0;
   for(int q=0;q<a->gate_count;q++)if(map[q]>=0&&(graph_edge(a,i,q)!=graph_edge(b,j,map[q])||graph_edge(a,q,i)!=graph_edge(b,map[q],j)))return 0;
