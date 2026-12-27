@@ -148,8 +148,9 @@ public class MainActivity extends Activity {
             long now=System.nanoTime(),ticks=nativeTicks(handle);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
-            text(c,"WORKSPACE: pan + pinch zoom + 20px snap; no visual chip hierarchy",14,78,8,Color.rgb(255,190,90));
-            text(c,"PSP: controller demo only | SHA-256 is not publisher authentication",14,90,8,Color.LTGRAY);
+            text(c,"DEVICE GAP: Android touch editor; PSP uses controller-only sample UI",14,78,8,Color.rgb(255,190,90));
+            text(c,"PSP lacks add/wire edit, debugger UI and file picker; see README",14,90,8,Color.LTGRAY);
+            text(c,"Core is shared; missing controls are frontend/platform work",14,102,8,Color.LTGRAY);
             int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
             else text(c,"Drag gates | drag empty space to pan | pinch to zoom",14,62,9,Color.LTGRAY);
