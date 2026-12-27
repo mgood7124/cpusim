@@ -25,10 +25,11 @@ static char help_query[CS_NAME];
 static int help_topic_at_visible(int ordinal);
 static int help_visible_count(void);
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
+static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096];
 static const char *menu_items[5][12]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
  {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group"},
- {"Toggle breakpoint","Toggle watchpoint",0,0,0},
+ {"Toggle breakpoint","Toggle watchpoint","Optimization analysis",0,0},
  {"Save project","Load project",0,0,0},
  {0}
 };
@@ -36,7 +37,7 @@ static const char *menu_items[5][12]={
 static const char *menu_summary(void){
  if(menu_page==1){static const char *d[]={"Start or pause continuous simulation ticks.","Advance exactly one simulation tick.","Restore the previous recorded state.","Reset signal values and reverse history."};return menu_cursor<4?d[menu_cursor]:"";}
  if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Toggle a selected INPUT gate between zero and one.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates."};return menu_cursor<12?d[menu_cursor]:"";}
- if(menu_page==3){return menu_cursor==0?"Toggle a pause-on-evaluation marker for the selected gate.":"Toggle a pause-on-value-change marker for the selected gate.";}
+ if(menu_page==3){if(menu_cursor==0)return "Toggle a pause-on-evaluation marker for the selected gate.";if(menu_cursor==1)return "Toggle a pause-on-value-change marker for the selected gate.";return "Read-only report of Advanced optimizer rewrites and remaining limitations.";}
  if(menu_page==4){return menu_cursor==0?"Save the current circuit to the PSP memory-stick project path.":"Load the saved circuit, replacing the current design.";}
 
  if(menu_page==0)return "Choose a category. Help opens explanations and device availability.";
@@ -139,6 +140,10 @@ static void render(void){
   block(300,205,88,30,key_selected==43?0xffe0:0x7bef);
   pspDebugScreenSetTextColor(0xffffffff);
   draw_text(2,26,"SPACE");draw_text(14,26,"BKSP");draw_text(26,26,"OK");draw_text(38,26,"CANCEL");
+  }else if(optimizer_detail){
+  block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);pspDebugScreenSetTextColor(0xffffffff);draw_text(2,1,"CPUSim OPTIMIZER ANALYSIS");
+  {const char *q=optimizer_text;char row[61];int line=0,shown=0;while(help_next_wrapped_line(&q,row,sizeof(row))&&shown<21){if(line++<optimizer_scroll)continue;pspDebugScreenSetXY(2,3+shown);pspDebugScreenPrintf("%s",row);shown++;}}
+  pspDebugScreenSetXY(2,27);pspDebugScreenPrintf("Row %d | UP/DOWN scroll | CIRCLE/CROSS back",optimizer_scroll+1);
  }else if(help_detail>=0){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
@@ -304,6 +309,10 @@ int main(void){
     else if(selected>=0&&selected<sim.gate_count){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
    }
    if(pressed(bts,PSP_CTRL_TRIANGLE)){keyboard=0;if(help_search_keyboard){help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}}
+  }else if(optimizer_detail){
+   if(pressed(bts,PSP_CTRL_UP)&&optimizer_scroll>0)optimizer_scroll--;
+   if(pressed(bts,PSP_CTRL_DOWN)&&optimizer_scroll<help_wrapped_line_count(optimizer_text)-20)optimizer_scroll++;
+   if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS)){optimizer_detail=0;menu=1;menu_page=3;menu_cursor=2;}
   }else if(help_detail>=0){
    {int max_scroll=help_wrapped_line_count(cs_help_entries[help_detail].details)-18;if(max_scroll<0)max_scroll=0;
     if(pressed(bts,PSP_CTRL_UP)&&help_scroll_line>0)help_scroll_line--;
@@ -350,6 +359,7 @@ int main(void){
     }else if(menu_page==3){
      if(menu_cursor==0&&selected>=0&&selected<sim.gate_count)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
      else if(menu_cursor==1&&selected>=0&&selected<sim.gate_count)cs_set_watchpoint(&sim,selected,!sim.watchpoints[selected],sim.gates[selected].value);
+     else if(menu_cursor==2){cs_optimizer_report(&sim,optimizer_text,sizeof(optimizer_text));optimizer_scroll=0;optimizer_detail=1;menu=0;}
     }else if(menu_page==4){
      sceIoMkdir("ms0:/PSP/GAME/CPUSIM",0777);
      if(menu_cursor==0)cs_save(&sim,project_path);
