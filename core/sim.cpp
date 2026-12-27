@@ -344,7 +344,7 @@ static void compile_fusion(CsSim*s){
   CsWire*w=&s->wires[i];int live=w->to>=0&&w->to<s->gate_count&&w->from>=0&&w->from<s->gate_count&&
    ((w->input==0&&s->gates[w->to].in_a==w->from)||(w->input==1&&s->gates[w->to].in_b==w->from));
   int duplicate=0;for(int j=0;j<i&&!duplicate;j++)if(s->wires[j].from==w->from&&s->wires[j].to==w->to&&s->wires[j].input==w->input)duplicate=1;
-  if(!live||duplicate){for(int j=i+1;j<s->wire_count;j++)s->wires[j-1]=s->wires[j];s->wire_count--;continue;}i++;
+  if(!live||duplicate){if(s->profile_enabled)s->profile.links_deduplicated++;for(int j=i+1;j<s->wire_count;j++)s->wires[j-1]=s->wires[j];s->wire_count--;continue;}i++;
  }
  int consumers[CS_MAX_GATES]={0},only[CS_MAX_GATES];
  memset(s->fused_consumer,0xff,sizeof(s->fused_consumer));memset(s->fusion_skip,0,sizeof(s->fusion_skip));
@@ -412,7 +412,14 @@ static void compile_execution_plan(CsSim*s){
    if(qa==a&&(g->type==CS_NOT||qb==b)){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)j;break;}
   }
  }
- if(s->profile_enabled)s->profile.plan_rebuilds++;
+ if(s->profile_enabled){
+  s->profile.plan_rebuilds++;
+  for(int i=0;i<s->gate_count;i++)if(s->optimized_kind[i]){
+   s->profile.optimized_nodes++;
+   if(s->optimized_kind[i]==1)s->profile.coalesced_nodes++;
+   if(s->optimized_kind[i]==2||s->optimized_kind[i]==4)s->profile.constant_folds++;
+  }
+ }
 }
 static void eval_gate(CsSim*s,int i){
  CsGate*g=&s->gates[i];if(s->profile_enabled)s->profile.gates_evaluated++;
