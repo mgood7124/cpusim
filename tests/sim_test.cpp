@@ -1,5 +1,6 @@
 #include "sim.h"
 #include <assert.h>
+#include <stdio.h>
 
 static void test_logic_and_reverse() {
     CsSim s; cs_init(&s);
@@ -54,9 +55,31 @@ static void test_debug_stops() {
     assert(cs_stop_reason(&s)==0);
 }
 
+
+static void test_save_load() {
+    const char *path="cpusim-test-project.bin";
+    CsSim original, restored; cs_init(&original); cs_init(&restored);
+    int in=cs_add_gate(&original,CS_INPUT,12,34,"INPUT_A");
+    int gate=cs_add_gate(&original,CS_NOT,120,80,"INVERTER");
+    int out=cs_add_gate(&original,CS_OUTPUT,220,80,"OUTPUT");
+    assert(cs_connect(&original,in,gate,0)); assert(cs_connect(&original,gate,out,0));
+    cs_set_input(&original,in,1); assert(cs_step(&original));
+    assert(cs_set_breakpoint(&original,gate,1));
+    assert(cs_set_watchpoint(&original,out,1,0));
+    assert(cs_save(&original,path));
+    assert(cs_load(&restored,path));
+    assert(cs_gate_count(&restored)==3 && cs_wire_count(&restored)==2);
+    assert(cs_ticks(&restored)==1 && cs_gate_value(&restored,out)==0);
+    assert(cs_gate(&restored,gate)->x==120 && cs_gate(&restored,gate)->y==80);
+    assert(restored.breakpoints[gate]==1 && restored.watchpoints[out]==1 && restored.watch_values[out]==0);
+    assert(cs_step(&restored)); assert(cs_reverse(&restored));
+    remove(path);
+}
+
 int main() {
     test_logic_and_reverse();
     test_custom_chip_instance();
     test_debug_stops();
+    test_save_load();
     return 0;
 }
