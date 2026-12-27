@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private native static void nativeReverse(long p);
     private native static void nativeReset(long p);
     private native static void nativeToggleInput(long p, int index);
+    private native static void nativeSetGateInput(long p,int gate,int value);
     private native static int nativeGateCount(long p);
     private native static int nativeGateType(long p,int i);
     private native static int nativeGateX(long p,int i);
@@ -212,7 +213,7 @@ public class MainActivity extends Activity {
             });
             edit.add("Toggle selected input").setOnMenuItemClickListener(item->{
                 if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)
-                    nativeToggleInput(handle,selectedSource);
+                    nativeSetGateInput(handle,selectedSource,nativeGateValue(handle,selectedSource)==0?1:0);
                 invalidate();return true;
             });
             android.view.SubMenu debug=root.addSubMenu("Debugger");
@@ -242,7 +243,7 @@ public class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_DPAD_DOWN:moveSelectionOrCursor(0,1);return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
-                    if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)nativeToggleInput(handle,selectedSource);
+                    if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)nativeSetGateInput(handle,selectedSource,nativeGateValue(handle,selectedSource)==0?1:0);
                     invalidate();return true;
             }
             return super.onKeyDown(keyCode,event);
@@ -284,12 +285,14 @@ public class MainActivity extends Activity {
                 c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
                 if(nativeIsBreakpoint(handle,i)!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
             }
-            placementValid=canPlace(cursorX,cursorY);
-            p.setColor(placementValid?Color.argb(105,40,220,100):Color.argb(125,255,35,35));
-            c.drawRoundRect(cursorX-34,cursorY-20,cursorX+34,cursorY+20,7,7,p);
-            p.setColor(Color.WHITE);p.setStrokeWidth(1.5f);
-            c.drawLine(cursorX-42,cursorY,cursorX+42,cursorY,p);
-            c.drawLine(cursorX,cursorY-28,cursorX,cursorY+28,p);
+            placementValid=selectedSource<0&&canPlace(cursorX,cursorY);
+            if(selectedSource<0){
+                p.setColor(placementValid?Color.argb(105,40,220,100):Color.argb(125,255,35,35));
+                c.drawRoundRect(cursorX-34,cursorY-20,cursorX+34,cursorY+20,7,7,p);
+                p.setColor(Color.WHITE);p.setStrokeWidth(1.5f);
+                c.drawLine(cursorX-42,cursorY,cursorX+42,cursorY,p);
+                c.drawLine(cursorX,cursorY-28,cursorX,cursorY+28,p);
+            }
             c.restore();
             text(c,"ZOOM "+Math.round(zoom*100)+"%   Grid 20px",340,24,9,Color.LTGRAY);
             String[] buttons={"A","B","ADD","STEP","REV","RUN","RST","SAVE","LOAD"};
