@@ -45,3 +45,6 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeWireFrom(JN
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeWireTo(JNIEnv*,jclass,jlong p,jint i){CsSim*s=p?sim(p):0;return s&&i>=0&&i<s->wire_count?s->wires[i].to:-1;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeWirePin(JNIEnv*,jclass,jlong p,jint i){CsSim*s=p?sim(p):0;return s&&i>=0&&i<s->wire_count?s->wires[i].input:-1;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeRemoveGate(JNIEnv*,jclass,jlong p,jint i){return p?cs_remove_gate(sim(p),i):0;}
+
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeGateName(JNIEnv*env,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?env->NewStringUTF(g->name):env->NewStringUTF("");}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateValue(JNIEnv*,jclass,jlong p,jint i,jint value){CsSim*s=p?sim(p):0;if(s&&i>=0&&i<s->gate_count)s->gates[i].value=value?1:0;}
