@@ -1,4 +1,5 @@
 #include "sim.h"
+#include "help.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -242,6 +243,21 @@ static void test_save_load() {
     assert(restored.breakpoints[gate]==1 && restored.watchpoints[out]==1 && restored.watch_values[out]==0);
     assert(cs_step(&restored)); assert(cs_reverse(&restored));
     remove(path);
+}
+
+static void test_help_registry_is_complete() {
+    assert(CS_HELP_COUNT >= 8);
+    for (int i=0;i<CS_HELP_COUNT;i++) {
+        const CsHelpEntry &entry=cs_help_entries[i];
+        assert(entry.id && entry.id[0]);
+        assert(entry.title && entry.title[0]);
+        assert(entry.summary && entry.summary[0]);
+        assert(entry.details && entry.details[0]);
+        assert(entry.android_status && entry.android_status[0]);
+        assert(entry.psp_status && entry.psp_status[0]);
+        for (int j=i+1;j<CS_HELP_COUNT;j++)
+            assert(strcmp(entry.id,cs_help_entries[j].id)!=0);
+    }
 }
 
 int main() {
