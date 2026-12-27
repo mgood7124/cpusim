@@ -23,7 +23,7 @@ static void test_profiling_and_optimization_levels() {
 static void test_advanced_redpiler_passes(){
  CsSim s;cs_init(&s);int in=cs_add_gate(&s,CS_INPUT,0,0,"IN");
  int and1=cs_add_gate(&s,CS_AND,40,0,"AND_A"),and2=cs_add_gate(&s,CS_AND,40,40,"AND_B");
- int id=cs_add_gate(&s,CS_OR,80,0,"IDENTITY"),xor=cs_add_gate(&s,CS_XOR,80,40,"ZERO");
+ int id=cs_add_gate(&s,CS_OR,80,0,"IDENTITY"),xor_gate=cs_add_gate(&s,CS_XOR,80,40,"ZERO");
  int not1=cs_add_gate(&s,CS_NOT,120,0,"NOT_A"),not2=cs_add_gate(&s,CS_NOT,160,0,"NOT_B");
  int out0=cs_add_gate(&s,CS_OUTPUT,200,0,"OUT0"),out1=cs_add_gate(&s,CS_OUTPUT,200,40,"OUT1");
  assert(cs_connect(&s,in,and1,0)&&cs_connect(&s,in,and1,1)&&cs_connect(&s,in,and2,0)&&cs_connect(&s,in,and2,1));
@@ -38,7 +38,7 @@ static void test_advanced_redpiler_passes(){
  assert(cs_connect(&s,xor,constpass,0)&&cs_connect(&s,b,constpass,1));
  cs_set_input(&s,a,1);cs_set_input(&s,b,1);
  cs_set_input(&s,in,1);cs_set_profiling(&s,1);cs_profile_reset(&s);cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);assert(cs_step(&s));
- assert(cs_gate_value(&s,and1)==1&&cs_gate_value(&s,and2)==1&&cs_gate_value(&s,id)==1&&cs_gate_value(&s,xor)==0);
+ assert(cs_gate_value(&s,and1)==1&&cs_gate_value(&s,and2)==1&&cs_gate_value(&s,id)==1&&cs_gate_value(&s,xor_gate)==0);
  assert(cs_gate_value(&s,not1)==0&&cs_gate_value(&s,not2)==1&&cs_gate_value(&s,out0)==1&&cs_gate_value(&s,out1)==0);
  assert(s.optimized_kind[and2]==1&&s.optimized_kind[xor]==2&&s.optimized_kind[not2]==1&&s.optimized_kind[cse2]==1&&s.optimized_kind[nand]==3&&s.optimized_kind[nor]==3&&s.optimized_kind[constpass]==1);
  assert(cs_gate_value(&s,cse1)==1&&cs_gate_value(&s,cse2)==1&&cs_gate_value(&s,nand)==0&&cs_gate_value(&s,nor)==0&&cs_gate_value(&s,constpass)==1);
