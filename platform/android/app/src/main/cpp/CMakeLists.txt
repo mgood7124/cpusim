@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(cpusim_android LANGUAGES C CXX)
+add_library(cpusim SHARED jni.cpp ../../../../core/sim.cpp)
+target_include_directories(cpusim PRIVATE ../../../../core)
+target_compile_features(cpusim PRIVATE cxx_std_11)
+find_library(log-lib log)
+target_link_libraries(cpusim ${log-lib})
