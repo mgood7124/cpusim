@@ -27,6 +27,7 @@ import java.security.MessageDigest;
 public class MainActivity extends Activity {
     static { System.loadLibrary("cpusim"); }
     private long handle;
+    private int pendingChipEditInstance=-1;
     private SimView view;
     private boolean running = false;
     private boolean installPromptPending = false;
@@ -359,15 +360,19 @@ public class MainActivity extends Activity {
                         invalidate();
                     }).show();return true;
             });
-            edit.add("Replace selected chip definition from selection — Copy-on-edit: update this instance only; other instances keep the old shared definition.").setOnMenuItemClickListener(item->{
-                int iid=selectedSource>=0?nativeGateInstance(handle,selectedSource):-1;int count=0;for(boolean v:selected)if(v)count++;
-                if(iid<0){Toast.makeText(MainActivity.this,"Select an existing chip output proxy first",Toast.LENGTH_SHORT).show();return true;}
-                if(count==0){Toast.makeText(MainActivity.this,"Select the replacement INPUT/logic/OUTPUT region",Toast.LENGTH_SHORT).show();return true;}
-                final int[] ids=new int[count];int k=0;for(int i=0;i<selected.length;i++)if(selected[i])ids[k++]=i;
-                new AlertDialog.Builder(MainActivity.this).setTitle("Replace this chip definition").setMessage("The selected region must have exactly the same ordered input and output pin counts as the existing instance. Only this instance changes; other instances keep their previous shared definition.").setNegativeButton("Cancel",null).setPositiveButton("Replace",(d,w)->{
-                    boolean ok=nativeUpdateChipFromSelection(handle,iid,ids)!=0;
-                    Toast.makeText(MainActivity.this,ok?"This chip instance now uses the new definition":"Replacement rejected: check pin counts, gate order, dependencies and capacity",Toast.LENGTH_LONG).show();invalidate();
-                }).show();return true;
+            edit.add("Replace selected chip definition from selection — Copy-on-edit changes this instance only.").setOnMenuItemClickListener(item->{
+                if(pendingChipEditInstance<0){
+                    int iid=selectedSource>=0?nativeGateInstance(handle,selectedSource):-1;
+                    if(iid<0){Toast.makeText(MainActivity.this,"First select an existing chip output proxy",Toast.LENGTH_SHORT).show();return true;}
+                    pendingChipEditInstance=iid;
+                    Toast.makeText(MainActivity.this,"Now select the replacement INPUT/logic/OUTPUT region, then choose Replace chip definition again",Toast.LENGTH_LONG).show();return true;
+                }
+                int count=0;for(int i=0;i<selected.length;i++)if(selected[i]&&nativeGateType(handle,i)!=9)count++;
+                if(count==0){Toast.makeText(MainActivity.this,"Select the replacement region first",Toast.LENGTH_SHORT).show();return true;}
+                final int[] ids=new int[count];int k=0;for(int i=0;i<selected.length;i++)if(selected[i]&&nativeGateType(handle,i)!=9)ids[k++]=i;
+                int iid=pendingChipEditInstance;pendingChipEditInstance=-1;
+                boolean ok=nativeUpdateChipFromSelection(handle,iid,ids)!=0;
+                Toast.makeText(MainActivity.this,ok?"This instance now uses the replacement definition":"Replacement rejected: match ordered pin counts, gate order and dependencies",Toast.LENGTH_LONG).show();invalidate();return true;
             });
             edit.add("Duplicate selected chip instance — Reuse the same immutable definition and input bindings at the cursor.").setOnMenuItemClickListener(item->{
                 int iid=selectedSource>=0?nativeGateInstance(handle,selectedSource):-1;

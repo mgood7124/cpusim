@@ -25,7 +25,7 @@ static char help_query[CS_NAME];
 static int help_topic_at_visible(int ordinal);
 static int help_visible_count(void);
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
-static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096];
+static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096];static int pending_chip_edit=-1;
 static const char *menu_items[5][15]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
  {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance","Replace chip definition"},
@@ -368,10 +368,17 @@ int main(void){
       if(made>0){memset(selected_set,0,sizeof(selected_set));for(int i=0;i<made;i++)selected_set[outs[i]]=1;selected=outs[0];}
       else pspDebugScreenPrintf("Select a reusable chip output proxy first.");
      }else if(menu_cursor==14){
-      int iid=cs_gate_instance(&sim,selected),ids[CS_MAX_GATES],n=0;
-      for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;
-      if(iid<0||!cs_update_custom_chip_instance_from_selection(&sim,iid,ids,n))
-       pspDebugScreenPrintf("Replacement rejected: match interface pin counts and gate order.");
+      if(pending_chip_edit<0){
+       pending_chip_edit=cs_gate_instance(&sim,selected);
+       if(pending_chip_edit<0)pspDebugScreenPrintf("Select a chip output proxy first.");
+       else pspDebugScreenPrintf("Now area-select replacement INPUT/logic/OUTPUT gates, then choose Replace chip definition again.");
+      }else{
+       int ids[CS_MAX_GATES],n=0;
+       for(int i=0;i<sim.gate_count;i++)if(selected_set[i]&&sim.gates[i].type!=CS_CUSTOM)ids[n++]=i;
+       int ok=cs_update_custom_chip_instance_from_selection(&sim,pending_chip_edit,ids,n);
+       pending_chip_edit=-1;
+       if(!ok)pspDebugScreenPrintf("Replacement rejected: match interface pin counts and gate order.");
+      }
      }
     }else if(menu_page==3){
      if(menu_cursor==0&&selected>=0&&selected<sim.gate_count)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
