@@ -36,8 +36,8 @@ static void test_custom_chip_instance() {
     assert(cs_gate_value(&machine,outputs[0])==1);
 }
 
-int main() {
+static void test_debug_stops() {\n    CsSim s; cs_init(&s);\n    int input=cs_add_gate(&s,CS_INPUT,0,0,"INPUT");\n    int output=cs_add_gate(&s,CS_OUTPUT,80,0,"OUTPUT");\n    assert(cs_connect(&s,input,output,0));\n    assert(cs_set_breakpoint(&s,output,1));\n    assert(cs_set_watchpoint(&s,input,1,1));\n    cs_set_input(&s,input,1);\n    assert(cs_step(&s));\n    assert(cs_stop_reason(&s)==1 && cs_stop_gate(&s)==output);\n    assert(cs_set_breakpoint(&s,output,0));\n    assert(cs_step(&s));\n    assert(cs_stop_reason(&s)==2 && cs_stop_gate(&s)==input);\n    assert(cs_reverse(&s));\n    assert(cs_stop_reason(&s)==0);\n}\n\nint main() {
     test_logic_and_reverse();
-    test_custom_chip_instance();
+    test_custom_chip_instance();\n    test_debug_stops();
     return 0;
 }
