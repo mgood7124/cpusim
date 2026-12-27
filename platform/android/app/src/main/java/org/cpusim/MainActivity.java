@@ -52,6 +52,13 @@ public class MainActivity extends Activity {
     private native static int nativeRemoveGate(long p,int i);
     private native static String nativeGateName(long p,int i);
     private native static void nativeSetGateName(long p,int i,String name);
+    private native static int nativeCreateGroup(long p,int[] ids,String name);
+    private native static int nativeUngroup(long p,int group);
+    private native static int nativeGateGroup(long p,int gate);
+    private native static int nativeGroupCount(long p);
+    private native static int nativeGroupActive(long p,int group);
+    private native static int nativeGroupBounds(long p,int group,int[] bounds);
+    private native static String nativeGroupName(long p,int group);
     private native static void nativeSetGateValue(long p,int i,int value);
     private native static void nativeMoveGate(long p,int i,int x,int y);
     private native static int nativeAddGate(long p,int type,int x,int y);
@@ -240,6 +247,20 @@ public class MainActivity extends Activity {
             edit.add("Copy selection").setOnMenuItemClickListener(item->{copySelection();return true;});
             edit.add("Cut selection").setOnMenuItemClickListener(item->{copySelection();removeSelection();return true;});
             edit.add("Paste").setOnMenuItemClickListener(item->{pasteClipboard();return true;});
+            edit.add("Create nested chip from selection").setOnMenuItemClickListener(item->{
+                int count=0;for(int i=0;i<selected.length;i++)if(selected[i])count++;
+                if(count==0){Toast.makeText(MainActivity.this,"Select gates first",Toast.LENGTH_SHORT).show();return true;}
+                final int[] ids=new int[count];int k=0;for(int i=0;i<selected.length;i++)if(selected[i])ids[k++]=i;
+                final android.widget.EditText input=new android.widget.EditText(MainActivity.this);input.setSingleLine(true);input.setText("CHIP");
+                new AlertDialog.Builder(MainActivity.this).setTitle("Create nested chip").setMessage("Group selected gates inside their current container.").setView(input)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{int id=nativeCreateGroup(handle,ids,input.getText().toString());Toast.makeText(MainActivity.this,id>=0?"Chip container created":"Selection must share one parent container",Toast.LENGTH_SHORT).show();invalidate();}).show();
+                return true;
+            });
+            edit.add("Ungroup selected chip").setOnMenuItemClickListener(item->{
+                int group=selectedSource>=0?nativeGateGroup(handle,selectedSource):-1;
+                boolean ok=group>=0&&nativeUngroup(handle,group)!=0;
+                Toast.makeText(MainActivity.this,ok?"Chip ungrouped":"Select a gate inside a chip first",Toast.LENGTH_SHORT).show();invalidate();return true;
+            });
             android.view.SubMenu add=edit.addSubMenu("Add gate");
             String[] names={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};
             for(int type=0;type<names.length;type++){
@@ -310,7 +331,7 @@ public class MainActivity extends Activity {
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
             text(c,"Android: touch editor | PSP: controller-driven hierarchical menu",14,78,8,Color.rgb(255,190,90));
             text(c,"Both share simulation, save format and debugger markers",14,90,8,Color.LTGRAY);
-            text(c,"Remaining gaps: gate rename on Android; visual chip editor on both",14,102,8,Color.LTGRAY);
+            text(c,"Nested chip containers: select gates, then Edit > Create nested chip",14,102,8,Color.LTGRAY);
             int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
             else text(c,"D-pad: 20px grid | drag gates/pan | pinch zoom",14,62,9,Color.LTGRAY);
@@ -332,6 +353,12 @@ public class MainActivity extends Activity {
                 for(int yy=sy;yy<bottom;yy+=20)c.drawLine(left,yy,right,yy,p);
                 p.setStrokeWidth(3);p.setColor(Color.rgb(90,220,255));c.drawRect(left,top,right,bottom,p);
                 p.setStyle(Paint.Style.FILL);
+            }
+            int[] gb=new int[4];
+            for(int gi=0;gi<nativeGroupCount(handle);gi++)if(nativeGroupActive(handle,gi)!=0&&nativeGroupBounds(handle,gi,gb)!=0){
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(Color.rgb(145,105,220));
+                c.drawRoundRect(gb[0],gb[1],gb[2],gb[3],12,12,p);p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(nativeGroupName(handle,gi),gb[0]+5,gb[1]+11,p);
             }
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
