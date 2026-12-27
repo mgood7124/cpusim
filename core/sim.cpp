@@ -102,7 +102,7 @@ int cs_group_bounds(const CsSim*s,int id,int*l,int*t,int*r,int*b){
  return found;
 }
 
-void cs_init(CsSim*s){if(!s)return;memset(s,0,sizeof(*s));for(int i=0;i<CS_MAX_GATES;i++){s->gates[i].in_a=-1;s->gates[i].in_b=-1;s->gates[i].enabled=1;}}
+void cs_init(CsSim*s){if(!s)return;memset(s,0,sizeof(*s));for(int i=0;i<CS_MAX_GATES;i++){s->gates[i].in_a=-1;s->gates[i].in_b=-1;s->gates[i].group=-1;s->gates[i].enabled=1;}for(int i=0;i<CS_MAX_GROUPS;i++)s->groups[i].parent=-1;}
 int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->enabled=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
 int cs_connect(CsSim*s,int f,int t,int p){if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1)||s->wire_count>=CS_MAX_WIRES)return 0;if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=p;return 1;}
 int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;s->gates[g].value=bit(v);return 1;}
@@ -142,7 +142,7 @@ static int wr32(FILE*f,int32_t v){return wr(f,&v,sizeof(v));}
 static int rd32(FILE*f,int32_t*v){return rd(f,v,sizeof(*v));}
 /* Versioned, field-by-field format: no compiler padding or raw-struct dumps. */
 int cs_save(const CsSim*s,const char*path){
- if(!s||!path||!path[0]||s->gate_count<0||s->gate_count>CS_MAX_GATES||s->wire_count<0||s->wire_count>CS_MAX_WIRES)return 0;
+ if(!s||!path||!path[0]||s->gate_count<0||s->gate_count>CS_MAX_GATES||s->wire_count<0||s->wire_count>CS_MAX_WIRES||s->group_count<0||s->group_count>CS_MAX_GROUPS)return 0;
  FILE*f=fopen(path,"wb");if(!f)return 0;
  const char magic[8]={'C','P','U','S','I','M','1',0};int ok=wr(f,magic,8)&&wr32(f,2)&&wr32(f,s->group_count)&&wr32(f,s->gate_count)&&wr32(f,s->wire_count)&&wr(f,&s->ticks,sizeof(s->ticks))&&wr(f,&s->total_steps,sizeof(s->total_steps));
  for(int i=0;ok&&i<s->gate_count;i++){const CsGate*g=&s->gates[i];ok=wr32(f,g->type)&&wr32(f,g->x)&&wr32(f,g->y)&&wr32(f,g->in_a)&&wr32(f,g->in_b)&&wr32(f,g->group)&&wr(f,&g->value,1)&&wr(f,&g->previous,1)&&wr(f,&g->enabled,1)&&wr(f,g->name,CS_NAME)&&wr(f,&s->breakpoints[i],1)&&wr(f,&s->watchpoints[i],1)&&wr(f,&s->watch_values[i],1);}
@@ -155,7 +155,7 @@ int cs_load(CsSim*s,const char*path){
  CsSim tmp;cs_init(&tmp);char magic[8],expected[8]={'C','P','U','S','I','M','1',0};int32_t version,gc,wc,groups=0;int ok=rd(f,magic,8)&&memcmp(magic,expected,8)==0&&rd32(f,&version)&&(version==1||version==2);if(ok&&version==2)ok=rd32(f,&groups)&&groups>=0&&groups<=CS_MAX_GROUPS;if(ok)ok=rd32(f,&gc)&&rd32(f,&wc)&&gc>=0&&gc<=CS_MAX_GATES&&wc>=0&&wc<=CS_MAX_WIRES;tmp.group_count=ok?groups:0;
  if(ok)ok=rd(f,&tmp.ticks,sizeof(tmp.ticks))&&rd(f,&tmp.total_steps,sizeof(tmp.total_steps));
  tmp.gate_count=ok?gc:0;tmp.wire_count=ok?wc:0;
- for(int i=0;ok&&i<gc;i++){CsGate*g=&tmp.gates[i];int32_t type,x,y,a,b;ok=rd32(f,&type)&&rd32(f,&x)&&rd32(f,&y)&&rd32(f,&a)&&rd32(f,&b)&&rd(f,&g->value,1)&&rd(f,&g->previous,1)&&rd(f,&g->enabled,1)&&rd(f,g->name,CS_NAME)&&rd(f,&tmp.breakpoints[i],1)&&rd(f,&tmp.watchpoints[i],1)&&rd(f,&tmp.watch_values[i],1);if(ok){g->type=type;g->x=x;g->y=y;g->in_a=a;g->in_b=b;if(type<CS_INPUT||type>CS_CUSTOM||(g->group!=-1&&(g->group<0||g->group>=groups))||(a!=-1&&(a<0||a>=gc))||(b!=-1&&(b<0||b>=gc))||g->value>1||g->previous>1||g->enabled>1||tmp.breakpoints[i]>1||tmp.watchpoints[i]>1||tmp.watch_values[i]>1||g->name[CS_NAME-1]!=0)ok=0;}}
+ for(int i=0;ok&&i<gc;i++){CsGate*g=&tmp.gates[i];int32_t type,x,y,a,b;ok=rd32(f,&type)&&rd32(f,&x)&&rd32(f,&y)&&rd32(f,&a)&&rd32(f,&b)&&(version==1?(g->group=-1,1):rd32(f,&g->group))&&rd(f,&g->value,1)&&rd(f,&g->previous,1)&&rd(f,&g->enabled,1)&&rd(f,g->name,CS_NAME)&&rd(f,&tmp.breakpoints[i],1)&&rd(f,&tmp.watchpoints[i],1)&&rd(f,&tmp.watch_values[i],1);if(ok){g->type=type;g->x=x;g->y=y;g->in_a=a;g->in_b=b;if(type<CS_INPUT||type>CS_CUSTOM||(g->group!=-1&&(g->group<0||g->group>=groups))||(a!=-1&&(a<0||a>=gc))||(b!=-1&&(b<0||b>=gc))||g->value>1||g->previous>1||g->enabled>1||tmp.breakpoints[i]>1||tmp.watchpoints[i]>1||tmp.watch_values[i]>1||g->name[CS_NAME-1]!=0)ok=0;}}
  for(int i=0;ok&&i<groups;i++){ok=rd(f,&tmp.groups[i].active,1)&&rd32(f,&tmp.groups[i].parent)&&rd(f,tmp.groups[i].name,CS_NAME);if(ok&&(tmp.groups[i].active>1||(tmp.groups[i].parent!=-1&&(tmp.groups[i].parent<0||tmp.groups[i].parent>=groups||tmp.groups[i].parent==i))||tmp.groups[i].name[CS_NAME-1]!=0))ok=0;}
  for(int i=0;ok&&i<groups;i++)if(tmp.groups[i].active){int p=tmp.groups[i].parent,guard=0;while(p>=0&&guard++<CS_MAX_GROUPS){if(p==i||!tmp.groups[p].active){ok=0;break;}p=tmp.groups[p].parent;}if(guard>=CS_MAX_GROUPS)ok=0;}
  for(int i=0;ok&&i<wc;i++){int32_t a,b,p;ok=rd32(f,&a)&&rd32(f,&b)&&rd32(f,&p);if(ok){tmp.wires[i].from=a;tmp.wires[i].to=b;tmp.wires[i].input=p;if(a<0||a>=gc||b<0||b>=gc||(p!=0&&p!=1))ok=0;}}
