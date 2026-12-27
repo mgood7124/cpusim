@@ -156,7 +156,7 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: [android, psp, core-tests]
-    if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.android.outputs.signed == 'true'
+    if: always() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.psp.result == 'success' && needs.core-tests.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -169,50 +169,53 @@ jobs:
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" || { echo "Ref moved; refusing to publish stale packages"; exit 1; }
       - uses: actions/download-artifact@v4
         with:
-          path: dist
-      - name: Prepare release manifest
+          name: cpusim-psp
+          path: dist/cpusim-psp
+      - uses: actions/download-artifact@v4
+        if: needs.android.outputs.signed == 'true'
+        with:
+          name: cpusim-android
+          path: dist/cpusim-android
+      - name: Prepare release assets and manifest
         env:
           SHA: ${{ github.sha }}
           REF_NAME: ${{ github.ref_name }}
-          SERVER_URL: ${{ github.server_url }}
           REPOSITORY: ${{ github.repository }}
         run: |
+          set -euo pipefail
           mkdir -p release
-          cp dist/cpusim-android/cpusim-android.zip release/
-          unzip -p release/cpusim-android.zip android/cpusim-android.apk > release/cpusim-android.apk
           (cd dist/cpusim-psp && zip -qr ../../release/cpusim-psp.zip .)
-          VERSION="${REF_NAME}"
-          ANDROID_SHA256="$(sha256sum release/cpusim-android.apk | cut -d' ' -f1)"
-          ANDROID_BUNDLE_SHA256="$(sha256sum release/cpusim-android.zip | cut -d' ' -f1)"
           PSP_SHA256="$(sha256sum release/cpusim-psp.zip | cut -d' ' -f1)"
-          cat > release/update-manifest.json <<EOF
-          {
-            "schema": 1,
-            "version": "$VERSION",
-            "commit": "$SHA",
-            "published_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "minimum_android_api": 24,
-            "assets": {
-              "android": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android.apk",
-              "android_bundle": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android.zip",
-              "psp": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-psp.zip"
-            },
-            "sha256": {
-              "android": "$ANDROID_SHA256",
-              "android_bundle": "$ANDROID_BUNDLE_SHA256",
-              "psp": "$PSP_SHA256"
-            },
-            "release": "https://github.com/$REPOSITORY/releases/tag/build-$SHA"
-          }
-          EOF
+          jq -n \
+            --arg version "$REF_NAME" \
+            --arg commit "$SHA" \
+            --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg psp_url "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-psp.zip" \
+            --arg psp_sha "$PSP_SHA256" \
+            --arg release "https://github.com/$REPOSITORY/releases/tag/build-$SHA" \
+            '{schema:1,version:$version,commit:$commit,published_at:$published_at,assets:{psp:$psp_url},sha256:{psp:$psp_sha},release:$release}' \
+            > release/update-manifest.json
+
+          if [ -f dist/cpusim-android/cpusim-android.zip ]; then
+            cp dist/cpusim-android/cpusim-android.zip release/
+            unzip -p release/cpusim-android.zip android/cpusim-android.apk > release/cpusim-android.apk
+            ANDROID_SHA256="$(sha256sum release/cpusim-android.apk | cut -d' ' -f1)"
+            ANDROID_BUNDLE_SHA256="$(sha256sum release/cpusim-android.zip | cut -d' ' -f1)"
+            jq \
+              --arg android_url "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android.apk" \
+              --arg android_bundle_url "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android.zip" \
+              --arg android_sha "$ANDROID_SHA256" \
+              --arg android_bundle_sha "$ANDROID_BUNDLE_SHA256" \
+              '.assets.android=$android_url | .assets.android_bundle=$android_bundle_url | .sha256.android=$android_sha | .sha256.android_bundle=$android_bundle_sha | .minimum_android_api=24' \
+              release/update-manifest.json > release/update-manifest.tmp
+            mv release/update-manifest.tmp release/update-manifest.json
+          else
+            echo "::warning::Publishing the PSP package without Android assets because a signed Android package was not produced."
+          fi
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.sha }}
           name: CPUSim ${{ github.ref_name }} (${{ github.sha }})
           target_commitish: ${{ github.sha }}
           make_latest: true
-          files: |
-            release/cpusim-android.zip
-            release/cpusim-android.apk
-            release/cpusim-psp.zip
-            release/update-manifest.json
+          files: release/*
