@@ -47,40 +47,52 @@ static void test_full_reverse_history() {
     assert(!cs_reverse(&s));
 }
 
-static void test_custom_chip_instance() {
-    CsSim definition, machine; cs_init(&definition); cs_init(&machine);
+static void test_shared_custom_chip_instances() {
+    CsSim definition,machine,loaded;cs_init(&definition);cs_init(&machine);cs_init(&loaded);
     int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
     int inv=cs_add_gate(&definition,CS_NOT,60,0,"NOT");
     int out=cs_add_gate(&definition,CS_OUTPUT,120,0,"OUT");
-    assert(cs_connect(&definition,pin,inv,0));
-    assert(cs_connect(&definition,inv,out,0));
-    int source=cs_add_gate(&machine,CS_INPUT,0,0,"SOURCE");
-    int outputs[1]={-1};
-    assert(cs_add_custom_chip(&machine,&definition,100,50,"INVERTER",&source,1,outputs,1)==1);
-    assert(outputs[0]>=0);
-    cs_set_input(&machine,source,0); cs_step(&machine);
-    assert(cs_gate_value(&machine,outputs[0])==1);
-    cs_set_input(&machine,source,1); cs_step(&machine);
-    assert(cs_gate_value(&machine,outputs[0])==0);
-    assert(cs_reverse(&machine));
-    assert(cs_gate_value(&machine,outputs[0])==1);
+    assert(cs_connect(&definition,pin,inv,0));assert(cs_connect(&definition,inv,out,0));
+    int a=cs_add_gate(&machine,CS_INPUT,0,0,"A"),b=cs_add_gate(&machine,CS_INPUT,0,40,"B");
+    int oa[1]={-1},ob[1]={-1};
+    assert(cs_add_custom_chip(&machine,&definition,100,0,"INV_A",&a,1,oa,1)==1);
+    assert(cs_add_custom_chip(&machine,&definition,100,60,"INV_B",&b,1,ob,1)==1);
+    assert(machine.template_count==1&&machine.instance_count==2);
+    assert(machine.template_gate_count==3&&machine.gate_count==4);
+    assert(cs_gate(&machine,oa[0])->type==CS_CUSTOM&&cs_gate(&machine,ob[0])->type==CS_CUSTOM);
+    cs_set_input(&machine,a,0);cs_set_input(&machine,b,1);assert(cs_step(&machine));
+    assert(cs_gate_value(&machine,oa[0])==1&&cs_gate_value(&machine,ob[0])==0);
+    assert(cs_save(&machine,"cpusim-instances-test.bin"));assert(cs_load(&loaded,"cpusim-instances-test.bin"));
+    assert(loaded.template_count==1&&loaded.instance_count==2&&loaded.gate_count==4);
+    cs_set_input(&loaded,a,1);assert(cs_step(&loaded));assert(cs_gate_value(&loaded,oa[0])==0);
+    assert(cs_reverse(&loaded));assert(cs_gate_value(&loaded,oa[0])==1);
+    assert(cs_remove_gate(&loaded,oa[0]));assert(loaded.gate_count==2&&loaded.instances[0].active==0&&loaded.instances[1].active==1);
+    remove("cpusim-instances-test.bin");
 }
-
-static void test_logic_merge_optimizer() {
-    CsSim s; cs_init(&s);
-    int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
-    int b=cs_add_gate(&s,CS_INPUT,0,40,"B");
-    int ag=cs_add_gate(&s,CS_AND,60,20,"AND");
-    int inv=cs_add_gate(&s,CS_NOT,120,20,"INVERT");
-    int out=cs_add_gate(&s,CS_OUTPUT,180,20,"OUT");
-    assert(cs_connect(&s,a,ag,0)); assert(cs_connect(&s,b,ag,1));
-    assert(cs_connect(&s,ag,inv,0)); assert(cs_connect(&s,inv,out,0));
-    assert(cs_optimize(&s)==1);
-    assert(cs_gate_count(&s)==4 && cs_gate(&s,2)->type==CS_NAND);
+static void test_instance_rejects_stateful_or_feedback_logic() {
+    CsSim definition,machine;cs_init(&definition);cs_init(&machine);
+    int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
+    int inv=cs_add_gate(&definition,CS_NOT,60,0,"NOT");
+    int out=cs_add_gate(&definition,CS_OUTPUT,120,0,"OUT");
+    assert(cs_connect(&definition,pin,inv,0));assert(cs_connect(&definition,inv,out,0));
+    assert(cs_connect(&definition,inv,inv,0));
+    int source=cs_add_gate(&machine,CS_INPUT,0,0,"SOURCE"),outputs[1];
+    assert(cs_add_custom_chip(&machine,&definition,0,0,"BAD",&source,1,outputs,1)==0);
+    cs_init(&definition);
+    cs_add_gate(&definition,CS_INPUT,0,0,"IN");cs_add_gate(&definition,CS_CLOCK,60,0,"CLOCK");cs_add_gate(&definition,CS_OUTPUT,120,0,"OUT");
+    assert(cs_connect(&definition,1,2,0));
+    assert(cs_add_custom_chip(&machine,&definition,0,0,"CLOCK",&source,1,outputs,1)==0);
+}
+static void test_engine_logic_fusion() {
+    CsSim s;cs_init(&s);
+    int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B");
+    int ag=cs_add_gate(&s,CS_AND,60,20,"AND"),inv=cs_add_gate(&s,CS_NOT,120,20,"NOT"),out=cs_add_gate(&s,CS_OUTPUT,180,20,"OUT");
+    assert(cs_connect(&s,a,ag,0)&&cs_connect(&s,b,ag,1)&&cs_connect(&s,ag,inv,0)&&cs_connect(&s,inv,out,0));
     cs_set_input(&s,a,1);cs_set_input(&s,b,1);assert(cs_step(&s));
-    assert(cs_gate_value(&s,3)==0);
+    assert(cs_gate_value(&s,ag)==1&&cs_gate_value(&s,inv)==0&&cs_gate_value(&s,out)==0);
     cs_set_input(&s,b,0);assert(cs_step(&s));
-    assert(cs_gate_value(&s,3)==1);
+    assert(cs_gate_value(&s,ag)==0&&cs_gate_value(&s,inv)==1&&cs_gate_value(&s,out)==1);
+    assert(cs_reverse(&s));assert(cs_gate_value(&s,ag)==1&&cs_gate_value(&s,inv)==0);
 }
 static void test_compact_coordinate_bounds() {
     CsSim s;cs_init(&s);
@@ -132,9 +144,10 @@ int main() {
     test_logic_and_reverse();
     test_full_reverse_history();
     test_nested_visual_groups();
-    test_logic_merge_optimizer();
+    test_engine_logic_fusion();
     test_compact_coordinate_bounds();
-    test_custom_chip_instance();
+    test_shared_custom_chip_instances();
+    test_instance_rejects_stateful_or_feedback_logic();
     test_debug_stops();
     test_save_load();
     return 0;

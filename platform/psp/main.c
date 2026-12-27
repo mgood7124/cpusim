@@ -24,7 +24,7 @@ static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project
 static const char *menu_items[4][12]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
  {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Create nested chip","Ungroup selected chip"},
- {"Toggle breakpoint","Toggle watchpoint","Merge safe logic",0,0},
+ {"Toggle breakpoint","Toggle watchpoint",0,0,0},
  {"Save project","Load project",0,0,0}
 };
 static const char *project_path="ms0:/PSP/GAME/CPUSIM/circuit.cps";
@@ -204,9 +204,7 @@ int main(void){
      else if(menu_cursor==11&&selected>=0){int group=cs_gate_group(&sim,selected);if(group>=0)cs_ungroup(&sim,group);}
     }else if(menu_page==3){
      if(menu_cursor==0&&selected>=0&&selected<sim.gate_count)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
-     else if(menu_cursor==1&&selected>=0&&selected<sim.gate_count)cs_set_watchpoint(&sim,selected,!sim.watchpoints[selected],sim.gates[selected].value);
-     else if(menu_cursor==2){running=0;int merged=cs_optimize(&sim);clear_selection();pspDebugScreenPrintf("Merged %d gate pairs",merged);}
-    }else if(menu_page==4){
+     else if(menu_cursor==1&&selected>=0&&selected<sim.gate_count)cs_set_watchpoint(&sim,selected,!sim.watchpoints[selected],sim.gates[selected].value);\n}else if(menu_page==4){
      sceIoMkdir("ms0:/PSP/GAME/CPUSIM",0777);
      if(menu_cursor==0)cs_save(&sim,project_path);
      else if(menu_cursor==1&&cs_load(&sim,project_path)){selected=0;running=0;view_x=view_y=0;view_zoom=1.0f;}
