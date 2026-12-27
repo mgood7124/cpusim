@@ -1,0 +1,136 @@
+name: Build and publish packages
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+# One active build for this repository/ref family. A newer commit cancels older work.
+concurrency:
+  group: cpusim-latest-build
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: Android N API 24 APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Reject stale commit
+        if: github.ref_type == 'branch'
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" || { echo "Superseded"; exit 1; }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK and CMake
+        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build Android APK
+        working-directory: platform/android
+        run: gradle --no-daemon -PgitCommit=$GITHUB_SHA assembleDebug
+      - name: Package Android APK
+        run: |
+          mkdir -p dist/android
+          cp platform/android/app/build/outputs/apk/debug/app-debug.apk dist/android/cpusim-android-debug.apk
+          (cd dist && zip -qr ../cpusim-android.zip android)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpusim-android
+          path: cpusim-android.zip
+
+  psp:
+    name: PSP CFW EBOOT
+    runs-on: ubuntu-latest
+    container:
+      image: pspdev/pspdev:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Build PSP package
+        run: |
+          make -C platform/psp
+          mkdir -p dist/psp
+          cp platform/psp/EBOOT.PBP dist/psp/
+          printf 'CPUSim PSP package\nCommit: %s\n' "$GITHUB_SHA" > dist/psp/README.txt
+          cd dist && zip -qr ../cpusim-psp.zip psp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpusim-psp
+          path: cpusim-psp.zip
+
+  publish:
+    name: Publish GitHub release
+    needs: [android, psp]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Final latest-commit gate
+        if: github.ref_type == 'branch'
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" || { echo "Ref moved; refusing to publish stale packages"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Prepare release manifest
+        env:
+          SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir -p release
+          cp dist/cpusim-android/cpusim-android.zip release/
+          unzip -p release/cpusim-android.zip android/cpusim-android-debug.apk > release/cpusim-android.apk
+          cp dist/cpusim-psp/cpusim-psp.zip release/
+          VERSION="${REF_NAME}"
+          ANDROID_SHA256="$(sha256sum release/cpusim-android.apk | cut -d' ' -f1)"
+          ANDROID_BUNDLE_SHA256="$(sha256sum release/cpusim-android.zip | cut -d' ' -f1)"
+          PSP_SHA256="$(sha256sum release/cpusim-psp.zip | cut -d' ' -f1)"
+          cat > release/update-manifest.json <<EOF
+          {
+            "schema": 1,
+            "version": "$VERSION",
+            "commit": "$SHA",
+            "published_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "minimum_android_api": 24,
+            "assets": {
+              "android": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android.apk",
+              "android_bundle": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-android.zip",
+              "psp": "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-psp.zip"
+            },
+            "sha256": {
+              "android": "$ANDROID_SHA256",
+              "android_bundle": "$ANDROID_BUNDLE_SHA256",
+              "psp": "$PSP_SHA256"
+            },
+            "release": "https://github.com/$REPOSITORY/releases/tag/build-$SHA"
+          }
+          EOF
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.sha }}
+          name: CPUSim ${{ github.ref_name }} (${{ github.sha }})
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: |
+            release/cpusim-android.zip
+            release/cpusim-android.apk
+            release/cpusim-psp.zip
+            release/update-manifest.json

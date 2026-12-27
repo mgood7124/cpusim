@@ -1,0 +1,184 @@
+package org.cpusim;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Color;
+import android.view.MotionEvent;
+import android.view.View;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+
+
+public class MainActivity extends Activity {
+    static { System.loadLibrary("cpusim"); }
+    private long handle;
+    private SimView view;
+    private boolean running = false;
+    private boolean installPromptPending = false;
+    private long lastFrame;
+    private native static long nativeCreate();
+    private native static void nativeDestroy(long p);
+    private native static void nativeStep(long p);
+    private native static void nativeReverse(long p);
+    private native static void nativeReset(long p);
+    private native static void nativeToggleInput(long p, int index);
+    private native static int nativeGateCount(long p);
+    private native static int nativeGateType(long p,int i);
+    private native static int nativeGateX(long p,int i);
+    private native static int nativeGateY(long p,int i);
+    private native static int nativeGateValue(long p,int i);
+    private native static int nativeGateInputA(long p,int i);
+    private native static int nativeGateInputB(long p,int i);
+    private native static void nativeMoveGate(long p,int i,int x,int y);
+    private native static int nativeAddGate(long p,int type,int x,int y);
+    private native static int nativeConnect(long p,int from,int to,int pin);
+    private native static long nativeTicks(long p);
+
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b); handle=nativeCreate(); view=new SimView(); setContentView(view); checkForUpdate();
+    }
+
+    private void checkForUpdate() {
+        new Thread(() -> {
+            try {
+                JSONObject release=getJson("https://api.github.com/repos/mgood7124/cpusim/releases/latest");
+                JSONArray assets=release.getJSONArray("assets"); String manifestUrl=null;
+                for(int i=0;i<assets.length();i++){JSONObject a=assets.getJSONObject(i);if("update-manifest.json".equals(a.getString("name")))manifestUrl=a.getString("browser_download_url");}
+                if(manifestUrl==null)return;
+                JSONObject manifest=getJson(manifestUrl); String commit=manifest.optString("commit","");
+                if(commit.length()==0 || commit.equals(BuildConfig.GIT_COMMIT))return;
+                String apk=manifest.getJSONObject("assets").optString("android","");
+                String sha=manifest.getJSONObject("sha256").optString("android","");
+                String page=manifest.optString("release","https://github.com/mgood7124/cpusim/releases/latest");
+                if(apk.length()==0 || sha.length()!=64)return;
+                runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this).setTitle("CPUSim update available")
+                    .setMessage("A newer build is available ("+commit.substring(0,7)+"). Download and verify the APK?")
+                    .setNegativeButton("Later",null).setPositiveButton("Update",(d,w)->downloadAndInstall(apk,sha,page)).show());
+            } catch(Exception ignored) { }
+        }).start();
+    }
+    private JSONObject getJson(String address) throws Exception {
+        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+        c.setConnectTimeout(8000);c.setReadTimeout(10000);c.setRequestProperty("Accept","application/vnd.github+json");
+        try { ByteArrayOutputStream b=new ByteArrayOutputStream();InputStream in=c.getInputStream();byte[] buf=new byte[4096];int n;while((n=in.read(buf))>0)b.write(buf,0,n);in.close();return new JSONObject(b.toString("UTF-8")); }
+        finally { c.disconnect(); }
+    }
+    private void downloadAndInstall(String address,String expectedSha,String releasePage) {
+        new Thread(() -> {
+            try {
+                HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();c.setConnectTimeout(10000);c.setReadTimeout(30000);
+                File apk=new File(getCacheDir(),"cpusim-update.apk");
+                try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(apk)){byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);}finally{c.disconnect();}
+                MessageDigest md=MessageDigest.getInstance("SHA-256");
+                try(InputStream in=new FileInputStream(apk)){byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)md.update(buf,0,n);}
+                StringBuilder actual=new StringBuilder();for(byte v:md.digest())actual.append(String.format("%02x",v&255));
+                if(!actual.toString().equalsIgnoreCase(expectedSha))throw new SecurityException("APK checksum mismatch");
+                runOnUiThread(() -> installApk(apk));
+            } catch(Exception ex) { runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this).setTitle("Update failed")
+                .setMessage(ex.getMessage()==null?"Could not download update":ex.getMessage())
+                .setPositiveButton("Open releases",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(releasePage))))
+                .setNegativeButton("Close",null).show()); }
+        }).start();
+    }
+    private void installApk(File apk) {
+        if(Build.VERSION.SDK_INT>=26 && !getPackageManager().canRequestPackageInstalls()) {
+            installPromptPending=true;
+            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));return;
+        }
+        Uri uri=FileProvider.getUriForFile(this,"org.cpusim.fileprovider",apk);
+        Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(uri,"application/vnd.android.package-archive");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);
+    }
+
+    @Override protected void onResume(){
+        super.onResume();
+        File pending=new File(getCacheDir(),"cpusim-update.apk");
+        if(installPromptPending && pending.exists() && (Build.VERSION.SDK_INT<26 || getPackageManager().canRequestPackageInstalls())){
+            installPromptPending=false;installApk(pending);
+        }
+    }
+    @Override protected void onDestroy(){ if(handle!=0)nativeDestroy(handle); handle=0; super.onDestroy(); }
+    @Override protected void onPause(){ running=false; super.onPause(); }
+    private final class SimView extends View {
+        private final Paint p=new Paint(3);
+        private int dragGate=-1,selectedSource=-1;
+        private float downX,downY;
+        private boolean dragMoved=false;
+        private long lastFrame,spsWindow=System.nanoTime(),spsTicks,measuredSps;
+        SimView(){super(MainActivity.this);setFocusable(true);}
+        void text(Canvas c,String s,float x,float y,int size,int color){p.setColor(color);p.setTextSize(size);c.drawText(s,x,y,p);}
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);c.drawColor(Color.rgb(17,23,34));
+            float sx=getWidth()/480f,sy=getHeight()/272f;c.save();c.scale(sx,sy);
+            p.setColor(Color.rgb(31,42,58));
+            for(int gx=0;gx<480;gx+=20)for(int gy=0;gy<272;gy+=20)c.drawCircle(gx,gy,1,p);
+            text(c,"CPUSim | 2D logic lab",14,24,16,Color.WHITE);
+            long now=System.nanoTime(),ticks=nativeTicks(handle);
+            if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
+            text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
+            p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
+            for(int i=0;i<nativeGateCount(handle);i++){
+                int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
+                if(a>=0)c.drawLine(nativeGateX(handle,a)+34,nativeGateY(handle,a),x-34,y-(b>=0?7:0),p);
+                if(b>=0)c.drawLine(nativeGateX(handle,b)+34,nativeGateY(handle,b),x-34,y+7,p);
+            }
+            for(int i=0;i<nativeGateCount(handle);i++){
+                int type=nativeGateType(handle,i),x=nativeGateX(handle,i),y=nativeGateY(handle,i),v=nativeGateValue(handle,i);
+                p.setColor(i==selectedSource?Color.rgb(220,150,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92)));
+                c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
+                String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
+                p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
+                c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
+            }
+            String[] buttons={"A","B","ADD","STEP","REV","RUN","RESET"};
+            for(int i=0;i<buttons.length;i++){int bx=6+i*68;p.setColor(Color.rgb(42,58,78));c.drawRoundRect(bx,226,bx+62,260,6,6,p);text(c,buttons[i],bx+12,248,11,Color.WHITE);}
+            c.restore();
+            if(running){if(now-lastFrame>100000000L){nativeStep(handle);lastFrame=now;}postInvalidateDelayed(16);}
+        }
+        @Override public boolean onTouchEvent(MotionEvent e){
+            float x=e.getX()*480f/getWidth(),y=e.getY()*272f/getHeight();
+            if(e.getAction()==MotionEvent.ACTION_DOWN){
+                dragGate=-1;dragMoved=false;downX=x;downY=y;
+                if(y<215)for(int i=0;i<nativeGateCount(handle);i++){float dx=x-nativeGateX(handle,i),dy=y-nativeGateY(handle,i);if(dx*dx+dy*dy<42*42){dragGate=i;break;}}
+                return true;
+            }
+            if(e.getAction()==MotionEvent.ACTION_MOVE&&dragGate>=0){
+                if(Math.abs(x-downX)+Math.abs(y-downY)>5)dragMoved=true;
+                if(dragMoved)nativeMoveGate(handle,dragGate,(int)x,(int)y);
+                invalidate();return true;
+            }
+            if(e.getAction()==MotionEvent.ACTION_UP){
+                if(dragGate>=0&&!dragMoved){
+                    if(selectedSource<0)selectedSource=dragGate;
+                    else if(selectedSource!=dragGate){int pin=nativeGateInputA(handle,dragGate)<0?0:1;nativeConnect(handle,selectedSource,dragGate,pin);selectedSource=-1;}
+                    else selectedSource=-1;
+                }else if(dragGate<0&&y>220){
+                    int button=(int)((x-6)/68);
+                    switch(button){
+                        case 0:nativeToggleInput(handle,0);break;
+                        case 1:nativeToggleInput(handle,1);break;
+                        case 2:nativeAddGate(handle,2,240,145);break;
+                        case 3:nativeStep(handle);break;
+                        case 4:nativeReverse(handle);break;
+                        case 5:running=!running;break;
+                        case 6:running=false;nativeReset(handle);selectedSource=-1;break;
+                    }
+                }
+                dragGate=-1;invalidate();return true;
+            }
+            return true;
+        }
+    }
+}
