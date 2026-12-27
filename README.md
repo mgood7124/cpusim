@@ -102,3 +102,8 @@ The portable test suite validates that every shared help entry has a unique ID, 
 
 
 PSP help detail pages wrap long paragraphs to the display width instead of clipping them, and scrolling is clamped to the available text. The shared help integrity test accepts either a WHAT IT DOES or OVERVIEW introductory section while still requiring a LIMITATIONS section.
+
+
+### Gate reference pages
+
+The shared help catalog contains a dedicated reference page for every gate type (INPUT, OUTPUT, AND, OR, XOR, NOT, NAND, NOR, CLOCK and CUSTOM). Each page explains its Boolean or stateful behaviour, input requirements, practical use, simulation effects and current platform/API limitations. The portable test suite checks that all ten pages remain present and retain their required sections.
