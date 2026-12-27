@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.view.MotionEvent;
 import android.view.View;
 import android.app.AlertDialog;
+import android.widget.Toast;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -49,6 +50,8 @@ public class MainActivity extends Activity {
     private native static int nativeIsBreakpoint(long p,int gate);
     private native static int nativeStopReason(long p);
     private native static int nativeStopGate(long p);
+    private native static int nativeSave(long p,String path);
+    private native static int nativeLoad(long p,String path);
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b); handle=nativeCreate(); view=new SimView(); setContentView(view); if(BuildConfig.UPDATE_INSTALL_ENABLED) checkForUpdate();
@@ -113,6 +116,19 @@ public class MainActivity extends Activity {
             installPromptPending=false;installApk(pending);
         }
     }
+    private File projectFile(){return new File(getFilesDir(),"current-project.csim");}
+    private void saveProject(){
+        boolean ok=nativeSave(handle,projectFile().getAbsolutePath())!=0;
+        Toast.makeText(this,ok?"Circuit saved":"Could not save circuit",Toast.LENGTH_SHORT).show();
+    }
+    private void loadProject(){
+        running=false;
+        boolean ok=nativeLoad(handle,projectFile().getAbsolutePath())!=0;
+        if(ok && view!=null)view.clearSelection();
+        Toast.makeText(this,ok?"Circuit loaded":"No saved project or invalid file",Toast.LENGTH_SHORT).show();
+        if(view!=null)view.invalidate();
+    }
+
     @Override protected void onDestroy(){ if(handle!=0)nativeDestroy(handle); handle=0; super.onDestroy(); }
     @Override protected void onPause(){ running=false; super.onPause(); }
     private final class SimView extends View {
@@ -122,6 +138,7 @@ public class MainActivity extends Activity {
         private boolean dragMoved=false;
         private long lastFrame,spsWindow=System.nanoTime(),spsTicks,measuredSps;
         SimView(){super(MainActivity.this);setFocusable(true);}
+        void clearSelection(){selectedSource=-1;}
         void text(Canvas c,String s,float x,float y,int size,int color){p.setColor(color);p.setTextSize(size);c.drawText(s,x,y,p);}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);c.drawColor(Color.rgb(17,23,34));
@@ -150,8 +167,8 @@ public class MainActivity extends Activity {
                 c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
                 if(nativeIsBreakpoint(handle,i)!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
             }
-            String[] buttons={"A","B","ADD","STEP","REV","RUN","RESET"};
-            for(int i=0;i<buttons.length;i++){int bx=6+i*68;p.setColor(Color.rgb(42,58,78));c.drawRoundRect(bx,226,bx+62,260,6,6,p);text(c,buttons[i],bx+12,248,11,Color.WHITE);}
+            String[] buttons={"A","B","ADD","STEP","REV","RUN","RST","SAVE","LOAD"};
+            for(int i=0;i<buttons.length;i++){int bx=4+i*53;p.setColor(Color.rgb(42,58,78));c.drawRoundRect(bx,226,bx+49,260,6,6,p);text(c,buttons[i],bx+5,248,10,Color.WHITE);}
             c.restore();
             if(running){if(now-lastFrame>100000000L){nativeStep(handle);lastFrame=now;if(nativeStopReason(handle)!=0)running=false;}postInvalidateDelayed(16);}
         }
@@ -174,7 +191,7 @@ public class MainActivity extends Activity {
                     else if(selectedSource!=dragGate){int pin=nativeGateInputA(handle,dragGate)<0?0:1;nativeConnect(handle,selectedSource,dragGate,pin);selectedSource=-1;}
                     else selectedSource=-1;
                 }else if(dragGate<0&&y>220){
-                    int button=(int)((x-6)/68);
+                    int button=(int)((x-4)/53);
                     switch(button){
                         case 0:nativeToggleInput(handle,0);break;
                         case 1:nativeToggleInput(handle,1);break;
@@ -183,6 +200,8 @@ public class MainActivity extends Activity {
                         case 4:nativeReverse(handle);break;
                         case 5:running=!running;break;
                         case 6:running=false;nativeReset(handle);selectedSource=-1;break;
+                        case 7:saveProject();break;
+                        case 8:loadProject();break;
                     }
                 }
                 dragGate=-1;invalidate();return true;
