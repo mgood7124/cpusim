@@ -30,14 +30,16 @@ static void test_advanced_redpiler_passes(){
  int a=cs_add_gate(&s,CS_INPUT,0,80,"A"),b=cs_add_gate(&s,CS_INPUT,0,120,"B");
  int cse1=cs_add_gate(&s,CS_AND,80,80,"CSE1"),cse2=cs_add_gate(&s,CS_AND,80,120,"CSE2");
  int nand=cs_add_gate(&s,CS_NAND,120,80,"NAND_SELF"),nor=cs_add_gate(&s,CS_NOR,120,120,"NOR_SELF");
+ int constpass=cs_add_gate(&s,CS_OR,160,80,"CONST_PASS");
  assert(cs_connect(&s,a,cse1,0)&&cs_connect(&s,b,cse1,1)&&cs_connect(&s,a,cse2,0)&&cs_connect(&s,b,cse2,1));
  assert(cs_connect(&s,in,nand,0)&&cs_connect(&s,in,nand,1)&&cs_connect(&s,in,nor,0)&&cs_connect(&s,in,nor,1));
+ assert(cs_connect(&s,xor,constpass,0)&&cs_connect(&s,b,constpass,1));
  cs_set_input(&s,a,1);cs_set_input(&s,b,1);
  cs_set_input(&s,in,1);cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);assert(cs_step(&s));
  assert(cs_gate_value(&s,and1)==1&&cs_gate_value(&s,and2)==1&&cs_gate_value(&s,id)==1&&cs_gate_value(&s,xor)==0);
  assert(cs_gate_value(&s,not1)==0&&cs_gate_value(&s,not2)==1&&cs_gate_value(&s,out0)==1&&cs_gate_value(&s,out1)==0);
- assert(s.optimized_kind[and2]==1&&s.optimized_kind[xor]==2&&s.optimized_kind[not2]==1&&s.optimized_kind[cse2]==1&&s.optimized_kind[nand]==3&&s.optimized_kind[nor]==3);
- assert(cs_gate_value(&s,cse1)==1&&cs_gate_value(&s,cse2)==1&&cs_gate_value(&s,nand)==0&&cs_gate_value(&s,nor)==0);
+ assert(s.optimized_kind[and2]==1&&s.optimized_kind[xor]==2&&s.optimized_kind[not2]==1&&s.optimized_kind[cse2]==1&&s.optimized_kind[nand]==3&&s.optimized_kind[nor]==3&&s.optimized_kind[constpass]==1);
+ assert(cs_gate_value(&s,cse1)==1&&cs_gate_value(&s,cse2)==1&&cs_gate_value(&s,nand)==0&&cs_gate_value(&s,nor)==0&&cs_gate_value(&s,constpass)==1);
 }
 
 static void test_logic_and_reverse() {
