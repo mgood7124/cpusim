@@ -45,6 +45,10 @@ public class MainActivity extends Activity {
     private native static int nativeAddGate(long p,int type,int x,int y);
     private native static int nativeConnect(long p,int from,int to,int pin);
     private native static long nativeTicks(long p);
+    private native static void nativeSetBreakpoint(long p,int gate,int enabled);
+    private native static int nativeIsBreakpoint(long p,int gate);
+    private native static int nativeStopReason(long p);
+    private native static int nativeStopGate(long p);
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b); handle=nativeCreate(); view=new SimView(); setContentView(view); if(BuildConfig.UPDATE_INSTALL_ENABLED) checkForUpdate();
@@ -128,6 +132,9 @@ public class MainActivity extends Activity {
             long now=System.nanoTime(),ticks=nativeTicks(handle);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
+            int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
+            if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
+            else text(c,"Long-press a gate to toggle its breakpoint",14,62,9,Color.LTGRAY);
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
                 int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
@@ -141,11 +148,12 @@ public class MainActivity extends Activity {
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
                 c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
+                if(nativeIsBreakpoint(handle,i)!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
             }
             String[] buttons={"A","B","ADD","STEP","REV","RUN","RESET"};
             for(int i=0;i<buttons.length;i++){int bx=6+i*68;p.setColor(Color.rgb(42,58,78));c.drawRoundRect(bx,226,bx+62,260,6,6,p);text(c,buttons[i],bx+12,248,11,Color.WHITE);}
             c.restore();
-            if(running){if(now-lastFrame>100000000L){nativeStep(handle);lastFrame=now;}postInvalidateDelayed(16);}
+            if(running){if(now-lastFrame>100000000L){nativeStep(handle);lastFrame=now;if(nativeStopReason(handle)!=0)running=false;}postInvalidateDelayed(16);}
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             float x=e.getX()*480f/getWidth(),y=e.getY()*272f/getHeight();
@@ -161,7 +169,8 @@ public class MainActivity extends Activity {
             }
             if(e.getAction()==MotionEvent.ACTION_UP){
                 if(dragGate>=0&&!dragMoved){
-                    if(selectedSource<0)selectedSource=dragGate;
+                    if(e.getEventTime()-e.getDownTime()>500){nativeSetBreakpoint(handle,dragGate,nativeIsBreakpoint(handle,dragGate)==0?1:0);}
+                    else if(selectedSource<0)selectedSource=dragGate;
                     else if(selectedSource!=dragGate){int pin=nativeGateInputA(handle,dragGate)<0?0:1;nativeConnect(handle,selectedSource,dragGate,pin);selectedSource=-1;}
                     else selectedSource=-1;
                 }else if(dragGate<0&&y>220){
