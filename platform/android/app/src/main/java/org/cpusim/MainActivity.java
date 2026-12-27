@@ -45,6 +45,11 @@ public class MainActivity extends Activity {
     private native static int nativeGateValue(long p,int i);
     private native static int nativeGateInputA(long p,int i);
     private native static int nativeGateInputB(long p,int i);
+    private native static int nativeWireCount(long p);
+    private native static int nativeWireFrom(long p,int i);
+    private native static int nativeWireTo(long p,int i);
+    private native static int nativeWirePin(long p,int i);
+    private native static int nativeRemoveGate(long p,int i);
     private native static void nativeMoveGate(long p,int i,int x,int y);
     private native static int nativeAddGate(long p,int type,int x,int y);
     private native static int nativeConnect(long p,int from,int to,int pin);
@@ -139,6 +144,11 @@ public class MainActivity extends Activity {
     private final class SimView extends View {
         private final Paint p=new Paint(3);
         private int dragGate=-1,selectedSource=-1;
+        private boolean[] selected=new boolean[128];
+        private boolean areaSelecting=false,areaDragging=false;
+        private float areaX,areaY,areaNowX,areaNowY;
+        private int[] clipType=new int[128],clipX=new int[128],clipY=new int[128],clipValue=new int[128],clipFrom=new int[256],clipTo=new int[256],clipPin=new int[256];
+        private int clipGates=0,clipWires=0;
         private int cursorX=200,cursorY=140;
         private boolean placementValid=true;
         private float downX,downY;
@@ -146,7 +156,7 @@ public class MainActivity extends Activity {
         private float panX=0,panY=0,zoom=1f,lastTouchX,lastTouchY,pinchDistance,pinchZoom;
         private long lastFrame,spsWindow=System.nanoTime(),spsTicks,measuredSps;
         SimView(){super(MainActivity.this);setFocusable(true);}
-        void clearSelection(){selectedSource=-1;}
+        void clearSelection(){selectedSource=-1;java.util.Arrays.fill(selected,false);}
 
         private boolean canPlace(int x,int y){
             if(nativeGateCount(handle)>=128)return false;
@@ -159,8 +169,16 @@ public class MainActivity extends Activity {
         private void moveCursor(int dx,int dy){cursorX+=dx*20;cursorY+=dy*20;invalidate();}
         private void moveSelectionOrCursor(int dx,int dy){
             if(selectedSource>=0&&selectedSource<nativeGateCount(handle)){
-                int nx=nativeGateX(handle,selectedSource)+dx*20,ny=nativeGateY(handle,selectedSource)+dy*20;
-                if(canMoveGate(selectedSource,nx,ny)){nativeMoveGate(handle,selectedSource,nx,ny);cursorX=nx;cursorY=ny;}
+                int ox=nativeGateX(handle,selectedSource),oy=nativeGateY(handle,selectedSource);boolean ok=true;
+                for(int i=0;i<nativeGateCount(handle);i++)if(selected[i]){
+                    int nx=nativeGateX(handle,i)+dx*20,ny=nativeGateY(handle,i)+dy*20;
+                    for(int j=0;j<nativeGateCount(handle);j++)if(!selected[j]){
+                        int gx=nativeGateX(handle,j),gy=nativeGateY(handle,j);
+                        if(nx<gx+34&&nx+34>gx&&ny<gy+24&&ny+24>gy)ok=false;
+                    }
+                }
+                if(ok)for(int i=0;i<nativeGateCount(handle);i++)if(selected[i])nativeMoveGate(handle,i,nativeGateX(handle,i)+dx*20,nativeGateY(handle,i)+dy*20);
+                cursorX=ox+dx*20;cursorY=oy+dy*20;
             }else moveCursor(dx,dy);
             invalidate();
         }
@@ -179,16 +197,43 @@ public class MainActivity extends Activity {
             return -1;
         }
         private void selectGateAtCursor(){
-            selectedSource=gateAtCursor();
-            if(selectedSource>=0){cursorX=nativeGateX(handle,selectedSource);cursorY=nativeGateY(handle,selectedSource);}
+            clearSelection();selectedSource=gateAtCursor();
+            if(selectedSource>=0){selected[selectedSource]=true;cursorX=nativeGateX(handle,selectedSource);cursorY=nativeGateY(handle,selectedSource);}
             invalidate();
+        }
+        private void copySelection(){
+            clipGates=clipWires=0;int[] map=new int[128];java.util.Arrays.fill(map,-1);int minX=Integer.MAX_VALUE,minY=Integer.MAX_VALUE;
+            for(int i=0;i<nativeGateCount(handle);i++)if(selected[i]){map[i]=clipGates++;minX=Math.min(minX,nativeGateX(handle,i));minY=Math.min(minY,nativeGateY(handle,i));}
+            if(clipGates==0&&selectedSource>=0){selected[selectedSource]=true;copySelection();return;}
+            for(int i=0;i<nativeGateCount(handle);i++)if(map[i]>=0){int k=map[i];clipType[k]=nativeGateType(handle,i);clipX[k]=nativeGateX(handle,i)-minX;clipY[k]=nativeGateY(handle,i)-minY;clipValue[k]=nativeGateValue(handle,i);}
+            for(int i=0;i<nativeWireCount(handle);i++){int a=nativeWireFrom(handle,i),b=nativeWireTo(handle,i);if(a>=0&&b>=0&&map[a]>=0&&map[b]>=0){clipFrom[clipWires]=map[a];clipTo[clipWires]=map[b];clipPin[clipWires++]=nativeWirePin(handle,i);}}
+            Toast.makeText(MainActivity.this,clipGates+" gate(s) copied",Toast.LENGTH_SHORT).show();
+        }
+        private void removeSelection(){for(int i=nativeGateCount(handle)-1;i>=0;i--)if(selected[i])nativeRemoveGate(handle,i);clearSelection();invalidate();}
+        private void pasteClipboard(){
+            if(clipGates==0){Toast.makeText(MainActivity.this,"Clipboard is empty",Toast.LENGTH_SHORT).show();return;}
+            int[] map=new int[128];int ox=cursorX,oy=cursorY;
+            for(int i=0;i<clipGates;i++)if(!canPlace(ox+clipX[i],oy+clipY[i])){Toast.makeText(MainActivity.this,"Paste blocked: overlap or capacity",Toast.LENGTH_SHORT).show();return;}
+            clearSelection();
+            for(int i=0;i<clipGates;i++){map[i]=nativeAddGate(handle,clipType[i],ox+clipX[i],oy+clipY[i]);if(map[i]<0)return;if(clipType[i]==0)nativeSetGateInput(handle,map[i],clipValue[i]);selected[map[i]]=true;selectedSource=map[i];}
+            for(int i=0;i<clipWires;i++)nativeConnect(handle,map[clipFrom[i]],map[clipTo[i]],clipPin[i]);
+            cursorX+=60;cursorY+=60;invalidate();
+        }
+        private void selectArea(float ax,float ay,float bx,float by){
+            float l=Math.min(ax,bx),r=Math.max(ax,bx),t=Math.min(ay,by),b=Math.max(ay,by);clearSelection();
+            for(int i=0;i<nativeGateCount(handle);i++){int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);if(gx-34>=l&&gx+34<=r&&gy-20>=t&&gy+20<=b){selected[i]=true;selectedSource=i;}}
+            areaSelecting=false;areaDragging=false;invalidate();
         }
         private void showGridContextMenu(){
             PopupMenu menu=new PopupMenu(MainActivity.this,this);
             android.view.Menu root=menu.getMenu();
             android.view.SubMenu edit=root.addSubMenu("Edit circuit");
             edit.add("Select gate at cursor").setOnMenuItemClickListener(item->{selectGateAtCursor();return true;});
-            edit.add("Clear selection").setOnMenuItemClickListener(item->{selectedSource=-1;invalidate();return true;});
+            edit.add("Clear selection").setOnMenuItemClickListener(item->{clearSelection();invalidate();return true;});
+            edit.add("Select area (drag next)").setOnMenuItemClickListener(item->{areaSelecting=true;Toast.makeText(MainActivity.this,"Drag across the workspace to select gates",Toast.LENGTH_SHORT).show();return true;});
+            edit.add("Copy selection").setOnMenuItemClickListener(item->{copySelection();return true;});
+            edit.add("Cut selection").setOnMenuItemClickListener(item->{copySelection();removeSelection();return true;});
+            edit.add("Paste").setOnMenuItemClickListener(item->{pasteClipboard();return true;});
             android.view.SubMenu add=edit.addSubMenu("Add gate");
             String[] names={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};
             for(int type=0;type<names.length;type++){
@@ -278,7 +323,7 @@ public class MainActivity extends Activity {
             }
             for(int i=0;i<nativeGateCount(handle);i++){
                 int type=nativeGateType(handle,i),x=nativeGateX(handle,i),y=nativeGateY(handle,i),v=nativeGateValue(handle,i);
-                p.setColor(i==selectedSource?Color.rgb(220,150,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92)));
+                p.setColor(selected[i]?Color.rgb(220,150,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92)));
                 c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
@@ -286,6 +331,7 @@ public class MainActivity extends Activity {
                 if(nativeIsBreakpoint(handle,i)!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
                 if(nativeIsWatchpoint(handle,i)!=0){p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
             }
+            if(areaDragging){p.setColor(Color.argb(65,60,170,255));c.drawRect(Math.min(areaX,areaNowX),Math.min(areaY,areaNowY),Math.max(areaX,areaNowX),Math.max(areaY,areaNowY),p);p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);c.drawRect(Math.min(areaX,areaNowX),Math.min(areaY,areaNowY),Math.max(areaX,areaNowX),Math.max(areaY,areaNowY),p);p.setStyle(Paint.Style.FILL);}
             placementValid=selectedSource<0&&canPlace(cursorX,cursorY);
             if(selectedSource<0){
                 p.setColor(placementValid?Color.argb(105,40,220,100):Color.argb(125,255,35,35));
@@ -307,7 +353,7 @@ public class MainActivity extends Activity {
                 dragGate=-1;dragMoved=false;panning=false;downX=x;downY=y;lastTouchX=x;lastTouchY=y;
                 float wx=(x-panX)/zoom,wy=(y-panY)/zoom;
                 if(y<215)for(int i=0;i<nativeGateCount(handle);i++){float dx=wx-nativeGateX(handle,i),dy=wy-nativeGateY(handle,i);if(dx*dx+dy*dy<42*42){dragGate=i;break;}}
-                panning=dragGate<0&&y<215;
+                if(areaSelecting&&dragGate<0&&y<215){areaDragging=true;areaX=(x-panX)/zoom;areaY=(y-panY)/zoom;areaNowX=areaX;areaNowY=areaY;panning=false;}else panning=dragGate<0&&y<215;
                 return true;
             }
             if(e.getAction()==MotionEvent.ACTION_POINTER_DOWN){
@@ -332,11 +378,13 @@ public class MainActivity extends Activity {
                 }
                 invalidate();return true;
             }
+            if(e.getAction()==MotionEvent.ACTION_MOVE&&areaDragging){areaNowX=(x-panX)/zoom;areaNowY=(y-panY)/zoom;invalidate();return true;}
             if(e.getAction()==MotionEvent.ACTION_MOVE&&panning){
                 panX+=x-lastTouchX;panY+=y-lastTouchY;lastTouchX=x;lastTouchY=y;invalidate();return true;
             }
             if(e.getAction()==MotionEvent.ACTION_POINTER_UP){pinchDistance=0;return true;}
             if(e.getAction()==MotionEvent.ACTION_UP){
+                if(areaDragging){selectArea(areaX,areaY,(x-panX)/zoom,(y-panY)/zoom);dragGate=-1;panning=false;return true;}
                 if(dragGate>=0&&!dragMoved&&e.getEventTime()-e.getDownTime()>500){
                     cursorX=nativeGateX(handle,dragGate);cursorY=nativeGateY(handle,dragGate);
                     showGridContextMenu();
