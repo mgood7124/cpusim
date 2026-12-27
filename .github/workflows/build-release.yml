@@ -101,7 +101,7 @@ jobs:
           mkdir -p dist/psp
           cp platform/psp/EBOOT.PBP dist/psp/
           printf 'CPUSim PSP package\nCommit: %s\n' "$GITHUB_SHA" > dist/psp/README.txt
-          cd dist && zip -qr ../cpusim-psp.zip psp
+          python3 -c "import zipfile; z=zipfile.ZipFile(\"cpusim-psp.zip\",\"w\",zipfile.ZIP_DEFLATED); [z.write(\"dist/\"+p, p) for p in (\"psp/EBOOT.PBP\",\"psp/README.txt\")]; z.close()"
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-psp
