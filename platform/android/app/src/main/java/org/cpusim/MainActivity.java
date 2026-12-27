@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.view.MotionEvent;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.PopupMenu;
 import android.app.AlertDialog;
 import android.widget.Toast;
 import android.content.Intent;
@@ -152,13 +153,19 @@ public class MainActivity extends Activity {
             }
             return true;
         }
-        private void moveCursor(int dx,int dy){
-            cursorX+=dx*20;cursorY+=dy*20;selectedSource=-1;
-            for(int i=0;i<nativeGateCount(handle);i++){
-                int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);
-                if(cursorX>=gx-34&&cursorX<gx+34&&cursorY>=gy-20&&cursorY<gy+20){selectedSource=i;break;}
-            }
-            invalidate();
+        private void moveCursor(int dx,int dy){cursorX+=dx*20;cursorY+=dy*20;invalidate();}
+        private void showGridContextMenu(){
+            PopupMenu menu=new PopupMenu(MainActivity.this,this);
+            menu.getMenu().add("Select gate at cursor").setOnMenuItemClickListener(item->{
+                selectedSource=-1;
+                for(int i=0;i<nativeGateCount(handle);i++){
+                    int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);
+                    if(cursorX>=gx-34&&cursorX<gx+34&&cursorY>=gy-20&&cursorY<gy+20){selectedSource=i;break;}
+                }
+                invalidate();return true;
+            });
+            menu.getMenu().add("Clear selection").setOnMenuItemClickListener(item->{selectedSource=-1;invalidate();return true;});
+            menu.show();
         }
         @Override public boolean onKeyDown(int keyCode,KeyEvent event){
             switch(keyCode){
@@ -261,6 +268,10 @@ public class MainActivity extends Activity {
                     else if(selectedSource<0)selectedSource=dragGate;
                     else if(selectedSource!=dragGate){int pin=nativeGateInputA(handle,dragGate)<0?0:1;nativeConnect(handle,selectedSource,dragGate,pin);selectedSource=-1;}
                     else selectedSource=-1;
+                }else if(dragGate<0&&y<215&&e.getEventTime()-e.getDownTime()>500){
+                    cursorX=Math.round(((x-panX)/zoom)/20f)*20;
+                    cursorY=Math.round(((y-panY)/zoom)/20f)*20;
+                    showGridContextMenu();
                 }else if(dragGate<0&&y>220){
                     int button=(int)((x-4)/53);
                     switch(button){
