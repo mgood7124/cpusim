@@ -11,12 +11,12 @@ static unsigned char history_get(const unsigned char*row,int gate){return (unsig
    recomputed each tick, so reverse history only needs the visible proxies. */
 static uint32_t template_hash(const CsSim*d){
  uint32_t h=2166136261u;
- for(int i=0;i<d->gate_count;i++){const CsGate*g=&d->gates[i];uint32_t v=(uint8_t)g->type;h=(h^v)*16777619u;v=(uint16_t)g->in_a;h=(h^v)*16777619u;v=(uint16_t)g->in_b;h=(h^v)*16777619u;h=(h^g->enabled)*16777619u;}
+ for(int i=0;i<d->gate_count;i++){const CsGate*g=&d->gates[i];uint32_t v=(uint8_t)g->type;h=(h^v)*16777619u;v=(uint16_t)g->in_a;h=(h^v)*16777619u;v=(uint16_t)g->in_b;h=(h^v)*16777619u;;}
  return h;
 }
 static int template_equal(const CsSim*s,const CsSim*d,const CsTemplate*t){
  if(t->gate_count!=d->gate_count)return 0;
- for(int i=0;i<d->gate_count;i++){const CsTemplateGate*a=&s->template_gates[t->gate_offset+i];const CsGate*b=&d->gates[i];if(a->type!=b->type||a->in_a!=b->in_a||a->in_b!=b->in_b||a->enabled!=b->enabled)return 0;}
+ for(int i=0;i<d->gate_count;i++){const CsTemplateGate*a=&s->template_gates[t->gate_offset+i];const CsGate*b=&d->gates[i];if(a->type!=b->type||a->in_a!=b->in_a||a->in_b!=b->in_b)return 0;}
  return 1;
 }
 static int validate_template(const CsSim*d,int*inputs,int*outputs){
@@ -49,10 +49,10 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
  if(new_template){
   tid=dst->template_count++;
   CsTemplate*t=&dst->templates[tid];t->gate_offset=dst->template_gate_count;t->gate_count=def->gate_count;t->hash=hash;
-  for(int i=0;i<def->gate_count;i++){CsTemplateGate*g=&dst->template_gates[dst->template_gate_count++];g->type=def->gates[i].type;g->in_a=def->gates[i].in_a;g->in_b=def->gates[i].in_b;g->enabled=def->gates[i].enabled;}
+  for(int i=0;i<def->gate_count;i++){CsTemplateGate*g=&dst->template_gates[dst->template_gate_count++];g->type=def->gates[i].type;g->in_a=(int8_t)def->gates[i].in_a;g->in_b=(int8_t)def->gates[i].in_b;}
  }
- CsInstance*inst=&dst->instances[iid];memset(inst,0,sizeof(*inst));inst->template_id=(int8_t)tid;inst->active=1;inst->binding_offset=(int16_t)bind;inst->input_count=(int16_t)input_count;inst->output_count=(int16_t)required_outputs;
- for(int i=0;i<input_count;i++){dst->bindings[dst->binding_count++].gate=(int16_t)input_sources[i];}
+ CsInstance*inst=&dst->instances[iid];memset(inst,0,sizeof(*inst));inst->template_id=(int8_t)tid;inst->active=1;inst->binding_offset=(uint8_t)bind;inst->input_count=(uint8_t)input_count;inst->output_count=(uint8_t)required_outputs;
+ for(int i=0;i<input_count;i++){dst->bindings[dst->binding_count++].gate=(int8_t)input_sources[i];}
  int out=0;
  for(int i=0;i<def->gate_count;i++)if(def->gates[i].type==CS_OUTPUT){
   char label[CS_NAME];if(name&&name[0]){strncpy(label,name,CS_NAME-1);label[CS_NAME-1]=0;}else strncpy(label,"CHIP",CS_NAME-1);
@@ -60,7 +60,7 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
   int id=cs_add_gate(dst,CS_CUSTOM,gx,gy,label);
   if(id<0)return 0;
   dst->gates[id].instance=(int8_t)iid;dst->gates[id].pin=(int8_t)out;
-  dst->bindings[dst->binding_count++].gate=(int16_t)id;output_ids[out++]=id;
+  dst->bindings[dst->binding_count++].gate=(int8_t)id;output_ids[out++]=id;
  }
  (void)bind;
  return out;
@@ -146,7 +146,7 @@ static int remove_gate_raw(CsSim*s,int id){
 static void compact_bindings(CsSim*s){
  int out=0;
  for(int i=0;i<s->instance_count;i++)if(s->instances[i].active){
-  CsInstance*in=&s->instances[i];int old=in->binding_offset,n=in->input_count+in->output_count;in->binding_offset=(int16_t)out;
+  CsInstance*in=&s->instances[i];int old=in->binding_offset,n=in->input_count+in->output_count;in->binding_offset=(uint8_t)out;
   for(int j=0;j<n;j++)s->bindings[out++]=s->bindings[old+j];
  }
  s->binding_count=out;
@@ -204,7 +204,7 @@ static void compile_fusion(CsSim*s){
   CsGate*g=&s->gates[i];if((g->type!=CS_AND&&g->type!=CS_NAND&&g->type!=CS_OR&&g->type!=CS_NOR)||!g->enabled||consumers[i]!=1)continue;
   int n=only[i];if(n<=i||n>=s->gate_count)continue;CsGate*next=&s->gates[n];
   if(next->type==CS_NOT&&next->enabled&&next->in_a==i&&next->in_b==-1&&g->in_a>=0&&g->in_a<i&&(g->in_b<0||g->in_b<i)){
-   s->fused_consumer[i]=(int8_t)n;s->fusion_skip[n]=1;
+   s->fused_consumer[i]=(int8_t)n;s->fusion_skip[n>>3]|=(uint8_t)(1u<<(n&7));
   }
  }
  s->fusion_dirty=0;
@@ -212,7 +212,7 @@ static void compile_fusion(CsSim*s){
 static void eval(CsSim*s){
  if(s->fusion_dirty)compile_fusion(s);
  for(int i=0;i<s->gate_count;i++){
-  CsGate*g=&s->gates[i];if(!g->enabled||s->fusion_skip[i])continue;
+  CsGate*g=&s->gates[i];if(!g->enabled||(s->fusion_skip[i>>3]&(uint8_t)(1u<<(i&7))))continue;
   if(g->type==CS_CUSTOM&&g->instance>=0){if(g->pin==0)eval_instance(s,g->instance);continue;}
   int a=src(s,g->in_a),b=src(s,g->in_b);g->value=bit(eval_value(g->type,a,b,g->value));
   if(s->fused_consumer[i]>=0){int n=s->fused_consumer[i];s->gates[n].value=(uint8_t)!g->value;}
@@ -237,7 +237,7 @@ int cs_save(const CsSim*s,const char*path){
  for(int i=0;ok&&i<s->gate_count;i++){const CsGate*g=&s->gates[i];ok=wr32(f,g->type)&&wr32(f,g->x)&&wr32(f,g->y)&&wr32(f,g->in_a)&&wr32(f,g->in_b)&&wr32(f,g->group)&&wr32(f,g->instance)&&wr32(f,g->pin)&&wr(f,&g->value,1)&&wr(f,&g->previous,1)&&wr(f,&g->enabled,1)&&wr(f,g->name,CS_NAME)&&wr(f,&s->breakpoints[i],1)&&wr(f,&s->watchpoints[i],1)&&wr(f,&s->watch_values[i],1);}
  for(int i=0;ok&&i<s->group_count;i++)ok=wr(f,&s->groups[i].active,1)&&wr32(f,s->groups[i].parent)&&wr(f,s->groups[i].name,CS_NAME);
  for(int i=0;ok&&i<s->template_count;i++){const CsTemplate*t=&s->templates[i];ok=wr32(f,t->gate_offset)&&wr32(f,t->gate_count)&&wr(f,&t->hash,sizeof(t->hash));}
- for(int i=0;ok&&i<s->template_gate_count;i++){const CsTemplateGate*g=&s->template_gates[i];ok=wr32(f,g->type)&&wr32(f,g->in_a)&&wr32(f,g->in_b)&&wr(f,&g->enabled,1);}
+ for(int i=0;ok&&i<s->template_gate_count;i++){const CsTemplateGate*g=&s->template_gates[i];ok=wr32(f,g->type)&&wr32(f,g->in_a)&&wr32(f,g->in_b);}
  for(int i=0;ok&&i<s->instance_count;i++){const CsInstance*in=&s->instances[i];ok=wr32(f,in->template_id)&&wr(f,&in->active,1)&&wr32(f,in->binding_offset)&&wr32(f,in->input_count)&&wr32(f,in->output_count);}
  for(int i=0;ok&&i<s->binding_count;i++)ok=wr32(f,s->bindings[i].gate);
  for(int i=0;ok&&i<s->wire_count;i++)ok=wr32(f,s->wires[i].from)&&wr32(f,s->wires[i].to)&&wr32(f,s->wires[i].input);
@@ -263,10 +263,10 @@ int cs_load(CsSim*s,const char*path){
  }
  for(int i=0;ok&&i<groups;i++){int32_t parent;ok=rd(f,&tmp.groups[i].active,1)&&rd32(f,&parent)&&rd(f,tmp.groups[i].name,CS_NAME);if(ok&&(tmp.groups[i].active>1||(parent!=-1&&(parent<0||parent>=groups||parent==i))||tmp.groups[i].name[CS_NAME-1]!=0))ok=0;if(ok)tmp.groups[i].parent=(int8_t)parent;}
  for(int i=0;ok&&i<groups;i++)if(tmp.groups[i].active){int p=tmp.groups[i].parent,guard=0;while(p>=0&&guard++<CS_MAX_GROUPS){if(p==i||!tmp.groups[p].active){ok=0;break;}p=tmp.groups[p].parent;}if(guard>=CS_MAX_GROUPS)ok=0;}
- for(int i=0;ok&&i<tc;i++){int32_t off,count;ok=rd32(f,&off)&&rd32(f,&count)&&rd(f,&tmp.templates[i].hash,sizeof(uint32_t));if(ok&&(off<0||count<=0||off+count>tgc))ok=0;if(ok){tmp.templates[i].gate_offset=(int16_t)off;tmp.templates[i].gate_count=(int16_t)count;}}
- for(int i=0;ok&&i<tgc;i++){int32_t type,a,b;ok=rd32(f,&type)&&rd32(f,&a)&&rd32(f,&b)&&rd(f,&tmp.template_gates[i].enabled,1);if(ok&&(type<CS_INPUT||type>CS_NOR||a<-1||a>=i||b<-1||b>=i||tmp.template_gates[i].enabled!=1))ok=0;if(ok){tmp.template_gates[i].type=(int8_t)type;tmp.template_gates[i].in_a=(int16_t)a;tmp.template_gates[i].in_b=(int16_t)b;}}
- for(int i=0;ok&&i<ic;i++){int32_t tid,off,ni,no;ok=rd32(f,&tid)&&rd(f,&tmp.instances[i].active,1)&&rd32(f,&off)&&rd32(f,&ni)&&rd32(f,&no);if(ok&&(tid<0||tid>=tc||tmp.instances[i].active>1||off<0||ni<0||no<=0||off+ni+no>bc))ok=0;if(ok){tmp.instances[i].template_id=(int8_t)tid;tmp.instances[i].binding_offset=(int16_t)off;tmp.instances[i].input_count=(int16_t)ni;tmp.instances[i].output_count=(int16_t)no;}}
- for(int i=0;ok&&i<bc;i++){int32_t id;ok=rd32(f,&id);if(ok&&(id<-1||id>=gc))ok=0;if(ok)tmp.bindings[i].gate=(int16_t)id;}
+ for(int i=0;ok&&i<tc;i++){int32_t off,count;ok=rd32(f,&off)&&rd32(f,&count)&&rd(f,&tmp.templates[i].hash,sizeof(uint32_t));if(ok&&(off<0||count<=0||off+count>tgc))ok=0;if(ok){tmp.templates[i].gate_offset=(uint8_t)off;tmp.templates[i].gate_count=(uint8_t)count;}}
+ for(int i=0;ok&&i<tgc;i++){int32_t type,a,b;ok=rd32(f,&type)&&rd32(f,&a)&&rd32(f,&b);if(ok&&(type<CS_INPUT||type>CS_NOR||a<-1||a>=i||b<-1||b>=i))ok=0;if(ok){tmp.template_gates[i].type=(int8_t)type;tmp.template_gates[i].in_a=(int8_t)a;tmp.template_gates[i].in_b=(int8_t)b;}}
+ for(int i=0;ok&&i<ic;i++){int32_t tid,off,ni,no;ok=rd32(f,&tid)&&rd(f,&tmp.instances[i].active,1)&&rd32(f,&off)&&rd32(f,&ni)&&rd32(f,&no);if(ok&&(tid<0||tid>=tc||tmp.instances[i].active>1||off<0||ni<0||no<=0||off+ni+no>bc))ok=0;if(ok){tmp.instances[i].template_id=(int8_t)tid;tmp.instances[i].binding_offset=(uint8_t)off;tmp.instances[i].input_count=(uint8_t)ni;tmp.instances[i].output_count=(uint8_t)no;}}
+ for(int i=0;ok&&i<bc;i++){int32_t id;ok=rd32(f,&id);if(ok&&(id<-1||id>=gc))ok=0;if(ok)tmp.bindings[i].gate=(int8_t)id;}
  for(int i=0;ok&&i<ic;i++)if(tmp.instances[i].active){CsInstance*in=&tmp.instances[i];int outputs=0;CsTemplate*t=&tmp.templates[in->template_id];for(int q=0;q<t->gate_count;q++)if(tmp.template_gates[t->gate_offset+q].type==CS_OUTPUT)outputs++;if(outputs!=in->output_count)ok=0;for(int q=0;ok&&q<in->input_count;q++){int id=tmp.bindings[in->binding_offset+q].gate;if(id<0||id>=gc)ok=0;}for(int q=0;ok&&q<in->output_count;q++){int id=tmp.bindings[in->binding_offset+in->input_count+q].gate;if(id<0||id>=gc||tmp.gates[id].instance!=i||tmp.gates[id].pin!=q||tmp.gates[id].type!=CS_CUSTOM)ok=0;}}
  for(int i=0;ok&&i<gc;i++)if(tmp.gates[i].instance>=0){int id=tmp.gates[i].instance;if(id>=ic||!tmp.instances[id].active||tmp.gates[i].type!=CS_CUSTOM)ok=0;}
  for(int i=0;ok&&i<wc;i++){int32_t a,b,p;ok=rd32(f,&a)&&rd32(f,&b)&&rd32(f,&p);if(ok&&(a<0||a>=gc||b<0||b>=gc||(p!=0&&p!=1)))ok=0;if(ok){tmp.wires[i].from=(int16_t)a;tmp.wires[i].to=(int16_t)b;tmp.wires[i].input=(int8_t)p;}}
