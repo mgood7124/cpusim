@@ -9,7 +9,7 @@ The simulation rules and circuit data model live in `core/`. Android JNI and the
 The core provides:
 - Input, output, AND, OR, XOR, NOT, NAND, NOR and clock gates.
 - Gate positioning/removal, two-input wire connections and deterministic tick evaluation.
-- Bounded reverse-step history (256 states), breakpoints and value watchpoints.
+- Bounded reverse-step history (256 states), bit-packed to one bit per gate (4 KiB at maximum capacity), breakpoints and value watchpoints.
 - Versioned project save/load with validation before replacing the live circuit.
 - Reusable custom-circuit instantiation via `cs_add_custom_chip`; definitions are flattened into ordinary gates and wires.
 - Fixed capacities: 128 gates, 256 wires; gate labels up to 23 visible characters.
@@ -72,4 +72,4 @@ CI creates a random password and publishes it with an AES-256 encrypted keystore
 - PSP is currently a compact controller-driven sample-circuit editor, not a full visual circuit designer.
 - Custom-chip instances are flattened into ordinary gates and wires. There is no visual grouping, chip boundary/pin layout, resize/reflow or dedicated chip editor.
 - PSP viewport navigation is not persisted with the project.
-- The core uses fixed-capacity storage (128 gates/256 wires); labels are limited to 23 visible characters.
+- The core uses fixed-capacity storage (128 gates/256 wires); labels are limited to 23 visible characters. Reverse history stores 128 gate values in 16 bytes per tick (4 KiB for 256 ticks), rather than a byte per gate (32 KiB). This keeps full reverse-step depth without dynamically allocated history.
