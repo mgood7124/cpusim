@@ -172,6 +172,7 @@ public class MainActivity extends Activity {
         }
         private void moveCursor(int dx,int dy){cursorX+=dx*20;cursorY+=dy*20;invalidate();}
         private void moveSelectionOrCursor(int dx,int dy){
+            if(selectedSource>=0&&selectedSource<nativeGateCount(handle))selected[selectedSource]=true;
             if(selectedSource>=0&&selectedSource<nativeGateCount(handle)){
                 int ox=nativeGateX(handle,selectedSource),oy=nativeGateY(handle,selectedSource);boolean ok=true;
                 for(int i=0;i<nativeGateCount(handle);i++)if(selected[i]){
@@ -246,7 +247,7 @@ public class MainActivity extends Activity {
                 add.add(names[type]).setOnMenuItemClickListener(item->{
                     if(canPlace(cursorX,cursorY)){
                         int id=nativeAddGate(handle,gateType,cursorX,cursorY);
-                        if(id>=0){selectedSource=id;cursorX+=60;}
+                        if(id>=0){clearSelection();selectedSource=id;selected[id]=true;cursorX+=60;}
                     }else Toast.makeText(MainActivity.this,"Placement blocked",Toast.LENGTH_SHORT).show();
                     invalidate();return true;
                 });
@@ -282,7 +283,7 @@ public class MainActivity extends Activity {
             simulation.add("Run / pause").setOnMenuItemClickListener(item->{running=!running;invalidate();return true;});
             simulation.add("Step once").setOnMenuItemClickListener(item->{nativeStep(handle);invalidate();return true;});
             simulation.add("Reverse one step").setOnMenuItemClickListener(item->{nativeReverse(handle);invalidate();return true;});
-            simulation.add("Reset").setOnMenuItemClickListener(item->{running=false;nativeReset(handle);selectedSource=-1;invalidate();return true;});
+            simulation.add("Reset").setOnMenuItemClickListener(item->{running=false;nativeReset(handle);clearSelection();invalidate();return true;});
             menu.show();
         }
         @Override public boolean onKeyDown(int keyCode,KeyEvent event){
@@ -402,7 +403,7 @@ public class MainActivity extends Activity {
                     switch(button){
                         case 0:nativeToggleInput(handle,0);break;
                         case 1:nativeToggleInput(handle,1);break;
-                        case 2:if(placementValid){int id=nativeAddGate(handle,2,cursorX,cursorY);if(id>=0){selectedSource=id;cursorX+=60;}}break;
+                        case 2:if(placementValid){int id=nativeAddGate(handle,2,cursorX,cursorY);if(id>=0){clearSelection();selectedSource=id;selected[id]=true;cursorX+=60;}}break;
                         case 3:nativeStep(handle);break;
                         case 4:nativeReverse(handle);break;
                         case 5:running=!running;break;
