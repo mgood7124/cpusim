@@ -1,5 +1,7 @@
 #include "sim.h"
 #include <string.h>
+#include <stdio.h>
+#include <stdint.h>
 static int bit(int v){return v?1:0;}
 
 /* Instantiate a reusable circuit definition. Input pins are bound to source
@@ -63,5 +65,29 @@ int cs_stop_reason(const CsSim*s){return s?s->stop_reason:0;}
 int cs_stop_gate(const CsSim*s){return s?s->stop_gate:-1;}
 int cs_step(CsSim*s){if(!s)return 0;s->stop_reason=0;s->stop_gate=-1;unsigned char before[CS_MAX_GATES];for(int i=0;i<s->gate_count;i++)before[i]=s->gates[i].value;int k=s->history_head;s->history_ticks[k]=s->ticks;for(int i=0;i<s->gate_count;i++)s->history_values[k][i]=s->gates[i].value;s->history_head=(k+1)%CS_HISTORY;if(s->history_count<CS_HISTORY)s->history_count++;for(int i=0;i<s->gate_count;i++)s->gates[i].previous=s->gates[i].value;eval(s);s->ticks++;s->total_steps++;for(int i=0;i<s->gate_count;i++){if(s->breakpoints[i]&&before[i]!=s->gates[i].value){s->stop_reason=1;s->stop_gate=i;break;}if(s->watchpoints[i]&&s->gates[i].value==s->watch_values[i]&&before[i]!=s->gates[i].value){s->stop_reason=2;s->stop_gate=i;break;}}return 1;}
 int cs_reverse(CsSim*s){if(!s||!s->history_count)return 0;s->stop_reason=0;s->stop_gate=-1;s->history_head=(s->history_head+CS_HISTORY-1)%CS_HISTORY;int k=s->history_head;for(int i=0;i<s->gate_count;i++)s->gates[i].value=s->history_values[k][i];s->ticks=s->history_ticks[k];s->history_count--;if(s->total_steps)s->total_steps--;return 1;}
+
+static int wr(FILE*f,const void*p,size_t n){return fwrite(p,1,n,f)==n;}
+static int rd(FILE*f,void*p,size_t n){return fread(p,1,n,f)==n;}
+static int wr32(FILE*f,int32_t v){return wr(f,&v,sizeof(v));}
+static int rd32(FILE*f,int32_t*v){return rd(f,v,sizeof(*v));}
+/* Versioned, field-by-field format: no compiler padding or raw-struct dumps. */
+int cs_save(const CsSim*s,const char*path){
+ if(!s||!path||!path[0]||s->gate_count<0||s->gate_count>CS_MAX_GATES||s->wire_count<0||s->wire_count>CS_MAX_WIRES)return 0;
+ FILE*f=fopen(path,"wb");if(!f)return 0;
+ const char magic[8]={'C','P','U','S','I','M','1',0};int ok=wr(f,magic,8)&&wr32(f,1)&&wr32(f,s->gate_count)&&wr32(f,s->wire_count)&&wr(f,&s->ticks,sizeof(s->ticks))&&wr(f,&s->total_steps,sizeof(s->total_steps));
+ for(int i=0;ok&&i<s->gate_count;i++){const CsGate*g=&s->gates[i];ok=wr32(f,g->type)&&wr32(f,g->x)&&wr32(f,g->y)&&wr32(f,g->in_a)&&wr32(f,g->in_b)&&wr(f,&g->value,1)&&wr(f,&g->previous,1)&&wr(f,&g->enabled,1)&&wr(f,g->name,CS_NAME)&&wr(f,&s->breakpoints[i],1)&&wr(f,&s->watchpoints[i],1)&&wr(f,&s->watch_values[i],1);}
+ for(int i=0;ok&&i<s->wire_count;i++)ok=wr32(f,s->wires[i].from)&&wr32(f,s->wires[i].to)&&wr32(f,s->wires[i].input);
+ if(fclose(f)!=0)ok=0;return ok;
+}
+int cs_load(CsSim*s,const char*path){
+ if(!s||!path||!path[0])return 0;FILE*f=fopen(path,"rb");if(!f)return 0;
+ CsSim tmp;cs_init(&tmp);char magic[8],expected[8]={'C','P','U','S','I','M','1',0};int32_t version,gc,wc;int ok=rd(f,magic,8)&&memcmp(magic,expected,8)==0&&rd32(f,&version)&&version==1&&rd32(f,&gc)&&rd32(f,&wc)&&gc>=0&&gc<=CS_MAX_GATES&&wc>=0&&wc<=CS_MAX_WIRES;
+ if(ok)ok=rd(f,&tmp.ticks,sizeof(tmp.ticks))&&rd(f,&tmp.total_steps,sizeof(tmp.total_steps));
+ tmp.gate_count=ok?gc:0;tmp.wire_count=ok?wc:0;
+ for(int i=0;ok&&i<gc;i++){CsGate*g=&tmp.gates[i];int32_t type,x,y,a,b;ok=rd32(f,&type)&&rd32(f,&x)&&rd32(f,&y)&&rd32(f,&a)&&rd32(f,&b)&&rd(f,&g->value,1)&&rd(f,&g->previous,1)&&rd(f,&g->enabled,1)&&rd(f,g->name,CS_NAME)&&rd(f,&tmp.breakpoints[i],1)&&rd(f,&tmp.watchpoints[i],1)&&rd(f,&tmp.watch_values[i],1);if(ok){g->type=type;g->x=x;g->y=y;g->in_a=a;g->in_b=b;if(type<CS_INPUT||type>CS_CUSTOM||(a!=-1&&(a<0||a>=gc))||(b!=-1&&(b<0||b>=gc))||g->value>1||g->previous>1||g->enabled>1||tmp.breakpoints[i]>1||tmp.watchpoints[i]>1||tmp.watch_values[i]>1||g->name[CS_NAME-1]!=0)ok=0;}}
+ for(int i=0;ok&&i<wc;i++){int32_t a,b,p;ok=rd32(f,&a)&&rd32(f,&b)&&rd32(f,&p);if(ok){tmp.wires[i].from=a;tmp.wires[i].to=b;tmp.wires[i].input=p;if(a<0||a>=gc||b<0||b>=gc||(p!=0&&p!=1))ok=0;}}
+ if(fclose(f)!=0)ok=0;if(!ok)return 0;tmp.history_head=tmp.history_count=0;tmp.stop_reason=0;tmp.stop_gate=-1;*s=tmp;return 1;
+}
+
 void cs_reset(CsSim*s){if(!s)return;s->ticks=0;s->history_head=s->history_count=0;s->total_steps=0;s->stop_reason=0;s->stop_gate=-1;for(int i=0;i<s->gate_count;i++)s->gates[i].value=s->gates[i].previous=0;}
 unsigned long long cs_ticks(const CsSim*s){return s?s->ticks:0;}int cs_gate_value(const CsSim*s,int g){return s&&g>=0&&g<s->gate_count?s->gates[g].value:0;}int cs_gate_count(const CsSim*s){return s?s->gate_count:0;}int cs_wire_count(const CsSim*s){return s?s->wire_count:0;}const CsGate*cs_gate(const CsSim*s,int g){return s&&g>=0&&g<s->gate_count?&s->gates[g]:0;}
