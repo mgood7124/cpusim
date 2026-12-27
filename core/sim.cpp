@@ -83,7 +83,7 @@ int cs_copy_custom_chip_definition(const CsSim*s,int iid,CsSim*out,int*input_sou
   int id=cs_add_gate(&tmp,(CsGateType)g->type,0,i*20,g->type==CS_INPUT?"INPUT":g->type==CS_OUTPUT?"OUTPUT":"GATE");
   if(id!=i)return 0;
   tmp.gates[i].in_a=g->in_a;tmp.gates[i].in_b=g->in_b;
-  if(g->type==CS_OUTPUT)output_ids[outputs++]=s->bindings[in->binding_offset+in->input_count+outputs-1].gate;
+  if(g->type==CS_OUTPUT){output_ids[outputs]=s->bindings[in->binding_offset+in->input_count+outputs].gate;outputs++;}
  }
  int pin=0;
  for(int i=0;i<in->input_count;i++)input_sources[i]=s->bindings[in->binding_offset+i].gate;
