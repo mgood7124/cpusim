@@ -45,3 +45,7 @@ The updater is enabled only for release-signed builds. CI creates a random signi
 ## Remaining frontend work
 
 The Android UI still needs gate renaming, arbitrary pin selection and a custom-chip editor. These should use the shared core APIs rather than reimplement simulation behavior.
+
+## Contextual help
+
+Open **Help and feature information** from the workspace context menu to browse the shared documentation catalog. Each topic includes an overview, when/how to use it, internal behaviour, simulation effects, limitations and Android/PSP availability. The catalog is stored in the portable repository at `core/help.h`; update it when adding or changing user-facing features so both frontends remain consistent.
