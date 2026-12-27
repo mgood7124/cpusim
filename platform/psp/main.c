@@ -49,7 +49,7 @@ static void render(void){
     pixel(vx(wx),vy(wy),0x2945);
   for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
   for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=i==selected?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
-  pspDebugScreenSetTextColor(0xffffffff);draw_text(0,0,"CPUSim | SELECT: hierarchical control menu");
+  pspDebugScreenSetTextColor(0xffffffff);draw_text(0,0,"CPUSim | SELECT+START: hierarchical menu");
   draw_text(0,2,"LEFT/RIGHT: select gate | Analog: pan | L/R: zoom");
   if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s",sim.gates[selected].name);}
   draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+D-pad: move gate");
