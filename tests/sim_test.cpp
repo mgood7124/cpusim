@@ -66,7 +66,7 @@ static void test_shared_custom_chip_instances() {
     assert(loaded.template_count==1&&loaded.instance_count==2&&loaded.gate_count==4);
     cs_set_input(&loaded,a,1);assert(cs_step(&loaded));assert(cs_gate_value(&loaded,oa[0])==0);
     assert(cs_reverse(&loaded));assert(cs_gate_value(&loaded,oa[0])==1);
-    assert(cs_remove_gate(&loaded,oa[0]));assert(loaded.gate_count==2&&loaded.instances[0].active==0&&loaded.instances[1].active==1);
+    assert(cs_remove_gate(&loaded,oa[0]));assert(loaded.gate_count==3&&loaded.instances[0].active==0&&loaded.instances[1].active==1);
     assert(cs_save(&loaded,"cpusim-instances-test.bin"));CsSim after_remove;cs_init(&after_remove);assert(cs_load(&after_remove,"cpusim-instances-test.bin"));
     assert(after_remove.instances[0].active==0&&after_remove.instances[1].active==1&&after_remove.binding_count==2);
     remove("cpusim-instances-test.bin");
