@@ -231,7 +231,13 @@ int cs_group_bounds(const CsSim*s,int id,int*l,int*t,int*r,int*b){
  return found;
 }
 
-void cs_init(CsSim*s){if(!s)return;memset(s,0,sizeof(*s));for(int i=0;i<CS_MAX_GATES;i++){s->gates[i].in_a=-1;s->gates[i].in_b=-1;s->gates[i].group=-1;s->gates[i].instance=-1;s->gates[i].pin=-1;s->gates[i].enabled=1;}for(int i=0;i<CS_MAX_GROUPS;i++)s->groups[i].parent=-1;}
+void cs_init(CsSim*s){if(!s)return;memset(s,0,sizeof(*s));s->optimization_level=CS_OPTIMIZE_MINIMAL;for(int i=0;i<CS_MAX_GATES;i++){s->gates[i].in_a=-1;s->gates[i].in_b=-1;s->gates[i].group=-1;s->gates[i].instance=-1;s->gates[i].pin=-1;s->gates[i].enabled=1;}for(int i=0;i<CS_MAX_GROUPS;i++)s->groups[i].parent=-1;}
+void cs_set_optimization_level(CsSim*s,int level){if(!s)return;if(level<0||level>CS_OPTIMIZE_ADVANCED)level=CS_OPTIMIZE_MINIMAL;if(s->optimization_level!=level){s->optimization_level=level;s->fusion_dirty=1;s->execution_plan_count=0;}}
+int cs_optimization_level(const CsSim*s){return s?s->optimization_level:0;}
+void cs_set_profiling(CsSim*s,int enabled){if(s)s->profile_enabled=enabled?1:0;}
+void cs_profile_reset(CsSim*s){if(s)memset(&s->profile,0,sizeof(s->profile));}
+int cs_profile_get(const CsSim*s,CsProfile*out){if(!s||!out)return 0;*out=s->profile;return 1;}
+int cs_run_ticks(CsSim*s,unsigned int count){if(!s)return 0;for(unsigned int i=0;i<count;i++)if(!cs_step(s))return 0;return 1;}
 int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;s->fusion_dirty=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
 int cs_connect(CsSim*s,int f,int t,int p){if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1)||s->wire_count>=CS_MAX_WIRES)return 0;if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=p;s->fusion_dirty=1;return 1;}
 int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;s->gates[g].value=bit(v);return 1;}
@@ -297,6 +303,7 @@ static int eval_value(int type,int a,int b,int old){
  switch(type){case CS_OUTPUT:return a;case CS_AND:return a&b;case CS_OR:return a|b;case CS_XOR:return a^b;case CS_NOT:return !a;case CS_NAND:return !(a&b);case CS_NOR:return !(a|b);case CS_CLOCK:return !old;default:return old;}
 }
 static void eval_instance(CsSim*s,int iid){
+ if(s->profile_enabled)s->profile.instance_executions++;
  if(iid<0||iid>=s->instance_count)return;
  CsInstance*in=&s->instances[iid];if(!in->active||in->template_id<0||in->template_id>=s->template_count)return;
  CsTemplate*t=&s->templates[in->template_id];uint8_t values[CS_MAX_TEMPLATE_GATES];memset(values,0,sizeof(values));int input_pin=0;
@@ -327,20 +334,29 @@ static void compile_fusion(CsSim*s){
  }
  s->fusion_dirty=0;
 }
+static void compile_execution_plan(CsSim*s){
+ s->execution_plan_count=0;
+ for(int i=0;i<s->gate_count;i++)if(s->gates[i].enabled&&!(s->fusion_skip[i>>3]&(uint8_t)(1u<<(i&7))))s->execution_plan[s->execution_plan_count++]=(uint8_t)i;
+ if(s->profile_enabled)s->profile.plan_rebuilds++;
+}
+static void eval_gate(CsSim*s,int i){
+ CsGate*g=&s->gates[i];
+ if(s->profile_enabled)s->profile.gates_evaluated++;
+ if(g->type==CS_CUSTOM&&g->instance>=0){if(g->pin==0)eval_instance(s,g->instance);return;}
+ int a=src(s,g->in_a),b=src(s,g->in_b);g->value=bit(eval_value(g->type,a,b,g->value));
+ if(g->type!=CS_INPUT&&g->type!=CS_OUTPUT&&g->type!=CS_CLOCK&&g->type!=CS_CUSTOM&&s->profile_enabled)s->profile.logic_operations++;
+ if(s->fused_consumer[i]>=0){int n=s->fused_consumer[i];s->gates[n].value=(uint8_t)!g->value;if(s->profile_enabled)s->profile.fused_operations++;}
+}
 static void eval(CsSim*s){
- if(s->fusion_dirty)compile_fusion(s);
- for(int i=0;i<s->gate_count;i++){
-  CsGate*g=&s->gates[i];if(!g->enabled||(s->fusion_skip[i>>3]&(uint8_t)(1u<<(i&7))))continue;
-  if(g->type==CS_CUSTOM&&g->instance>=0){if(g->pin==0)eval_instance(s,g->instance);continue;}
-  int a=src(s,g->in_a),b=src(s,g->in_b);g->value=bit(eval_value(g->type,a,b,g->value));
-  if(s->fused_consumer[i]>=0){int n=s->fused_consumer[i];s->gates[n].value=(uint8_t)!g->value;}
- }
+ if(s->fusion_dirty){compile_fusion(s);if(s->optimization_level==CS_OPTIMIZE_ADVANCED)compile_execution_plan(s);}
+ if(s->optimization_level==CS_OPTIMIZE_ADVANCED){for(int n=0;n<s->execution_plan_count;n++)eval_gate(s,s->execution_plan[n]);}
+ else {for(int i=0;i<s->gate_count;i++)if(s->gates[i].enabled&&!(s->fusion_skip[i>>3]&(uint8_t)(1u<<(i&7))))eval_gate(s,i);}
 }
 int cs_set_breakpoint(CsSim*s,int g,int enabled){if(!s||g<0||g>=s->gate_count)return 0;s->breakpoints[g]=bit(enabled);return 1;}
 int cs_set_watchpoint(CsSim*s,int g,int enabled,int value){if(!s||g<0||g>=s->gate_count||(value!=0&&value!=1))return 0;s->watchpoints[g]=bit(enabled);s->watch_values[g]=(unsigned char)value;return 1;}
 int cs_stop_reason(const CsSim*s){return s?s->stop_reason:0;}
 int cs_stop_gate(const CsSim*s){return s?s->stop_gate:-1;}
-int cs_step(CsSim*s){if(!s)return 0;s->stop_reason=0;s->stop_gate=-1;unsigned char before[CS_MAX_GATES];for(int i=0;i<s->gate_count;i++)before[i]=s->gates[i].value;int k=s->history_head;s->history_ticks[k]=s->ticks;memset(s->history_values[k],0,sizeof(s->history_values[k]));for(int i=0;i<s->gate_count;i++)history_set(s->history_values[k],i,s->gates[i].value);s->history_head=(k+1)%CS_HISTORY;if(s->history_count<CS_HISTORY)s->history_count++;for(int i=0;i<s->gate_count;i++)s->gates[i].previous=s->gates[i].value;eval(s);s->ticks++;s->total_steps++;for(int i=0;i<s->gate_count;i++){if(s->breakpoints[i]&&before[i]!=s->gates[i].value){s->stop_reason=1;s->stop_gate=i;break;}if(s->watchpoints[i]&&s->gates[i].value==s->watch_values[i]&&before[i]!=s->gates[i].value){s->stop_reason=2;s->stop_gate=i;break;}}return 1;}
+int cs_step(CsSim*s){if(!s)return 0;s->stop_reason=0;s->stop_gate=-1;unsigned char before[CS_MAX_GATES];for(int i=0;i<s->gate_count;i++)before[i]=s->gates[i].value;int k=s->history_head;s->history_ticks[k]=s->ticks;memset(s->history_values[k],0,sizeof(s->history_values[k]));for(int i=0;i<s->gate_count;i++)history_set(s->history_values[k],i,s->gates[i].value);s->history_head=(k+1)%CS_HISTORY;if(s->history_count<CS_HISTORY)s->history_count++;for(int i=0;i<s->gate_count;i++)s->gates[i].previous=s->gates[i].value;eval(s);s->ticks++;s->total_steps++;if(s->profile_enabled)s->profile.ticks++;for(int i=0;i<s->gate_count;i++){if(s->breakpoints[i]&&before[i]!=s->gates[i].value){s->stop_reason=1;s->stop_gate=i;break;}if(s->watchpoints[i]&&s->gates[i].value==s->watch_values[i]&&before[i]!=s->gates[i].value){s->stop_reason=2;s->stop_gate=i;break;}}return 1;}
 int cs_reverse(CsSim*s){if(!s||!s->history_count)return 0;s->stop_reason=0;s->stop_gate=-1;s->history_head=(s->history_head+CS_HISTORY-1)%CS_HISTORY;int k=s->history_head;for(int i=0;i<s->gate_count;i++)s->gates[i].value=history_get(s->history_values[k],i);s->ticks=s->history_ticks[k];s->history_count--;if(s->total_steps)s->total_steps--;return 1;}
 
 static int wr(FILE*f,const void*p,size_t n){return fwrite(p,1,n,f)==n;}
