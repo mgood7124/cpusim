@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     private long lastFrame;
     private native static long nativeCreate();
     private native static void nativeDestroy(long p);
+    private native static int nativeOptimize(long p);
     private native static void nativeStep(long p);
     private native static void nativeReverse(long p);
     private native static void nativeReset(long p);
@@ -296,6 +297,10 @@ public class MainActivity extends Activity {
             debug.add("Toggle watchpoint").setOnMenuItemClickListener(item->{
                 if(selectedSource>=0)nativeSetWatchpoint(handle,selectedSource,nativeIsWatchpoint(handle,selectedSource)==0?1:0,nativeGateValue(handle,selectedSource));
                 invalidate();return true;
+            });
+            debug.add("Merge safe logic").setOnMenuItemClickListener(item->{
+                running=false;int count=nativeOptimize(handle);clearSelection();
+                Toast.makeText(MainActivity.this,"Merged "+count+" redundant gate pair(s)",Toast.LENGTH_SHORT).show();invalidate();return true;
             });
             android.view.SubMenu project=root.addSubMenu("Project files");
             project.add("Save project").setOnMenuItemClickListener(item->{saveProject();return true;});
