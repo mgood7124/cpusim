@@ -135,7 +135,8 @@ public class MainActivity extends Activity {
         private final Paint p=new Paint(3);
         private int dragGate=-1,selectedSource=-1;
         private float downX,downY;
-        private boolean dragMoved=false;
+        private boolean dragMoved=false, panning=false;
+        private float panX=0,panY=0,zoom=1f,lastTouchX,lastTouchY,pinchDistance,pinchZoom;
         private long lastFrame,spsWindow=System.nanoTime(),spsTicks,measuredSps;
         SimView(){super(MainActivity.this);setFocusable(true);}
         void clearSelection(){selectedSource=-1;}
@@ -143,8 +144,6 @@ public class MainActivity extends Activity {
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);c.drawColor(Color.rgb(17,23,34));
             float sx=getWidth()/480f,sy=getHeight()/272f;c.save();c.scale(sx,sy);
-            p.setColor(Color.rgb(31,42,58));
-            for(int gx=0;gx<480;gx+=20)for(int gy=0;gy<272;gy+=20)c.drawCircle(gx,gy,1,p);
             text(c,"CPUSim | 2D logic lab",14,24,16,Color.WHITE);
             long now=System.nanoTime(),ticks=nativeTicks(handle);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
@@ -153,7 +152,10 @@ public class MainActivity extends Activity {
             text(c,"PSP: controller demo only | SHA-256 is not publisher authentication",14,90,8,Color.LTGRAY);
             int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
-            else text(c,"Long-press a gate to toggle its breakpoint",14,62,9,Color.LTGRAY);
+            else text(c,"Drag gates | drag empty space to pan | pinch to zoom",14,62,9,Color.LTGRAY);
+            c.save();c.translate(panX,panY);c.scale(zoom,zoom);
+            p.setColor(Color.rgb(31,42,58));
+            for(int gx=-2000;gx<=2000;gx+=20)for(int gy=-1200;gy<=1200;gy+=20)c.drawCircle(gx,gy,1,p);
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
                 int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
@@ -169,6 +171,8 @@ public class MainActivity extends Activity {
                 c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
                 if(nativeIsBreakpoint(handle,i)!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
             }
+            c.restore();
+            text(c,"ZOOM "+Math.round(zoom*100)+"%   Grid 20px",340,24,9,Color.LTGRAY);
             String[] buttons={"A","B","ADD","STEP","REV","RUN","RST","SAVE","LOAD"};
             for(int i=0;i<buttons.length;i++){int bx=4+i*53;p.setColor(Color.rgb(42,58,78));c.drawRoundRect(bx,226,bx+49,260,6,6,p);text(c,buttons[i],bx+5,248,10,Color.WHITE);}
             c.restore();
@@ -177,15 +181,29 @@ public class MainActivity extends Activity {
         @Override public boolean onTouchEvent(MotionEvent e){
             float x=e.getX()*480f/getWidth(),y=e.getY()*272f/getHeight();
             if(e.getAction()==MotionEvent.ACTION_DOWN){
-                dragGate=-1;dragMoved=false;downX=x;downY=y;
-                if(y<215)for(int i=0;i<nativeGateCount(handle);i++){float dx=x-nativeGateX(handle,i),dy=y-nativeGateY(handle,i);if(dx*dx+dy*dy<42*42){dragGate=i;break;}}
+                dragGate=-1;dragMoved=false;panning=false;downX=x;downY=y;lastTouchX=x;lastTouchY=y;
+                float wx=(x-panX)/zoom,wy=(y-panY)/zoom;
+                if(y<215)for(int i=0;i<nativeGateCount(handle);i++){float dx=wx-nativeGateX(handle,i),dy=wy-nativeGateY(handle,i);if(dx*dx+dy*dy<42*42){dragGate=i;break;}}
+                panning=dragGate<0&&y<215;
                 return true;
+            }
+            if(e.getAction()==MotionEvent.ACTION_POINTER_DOWN){
+                if(e.getPointerCount()>=2){pinchDistance=spacing(e);pinchZoom=zoom;panning=false;dragGate=-1;}
+                return true;
+            }
+            if(e.getAction()==MotionEvent.ACTION_MOVE&&e.getPointerCount()>=2){
+                float d=spacing(e);if(pinchDistance>0)zoom=Math.max(0.35f,Math.min(3.0f,pinchZoom*d/pinchDistance));
+                invalidate();return true;
             }
             if(e.getAction()==MotionEvent.ACTION_MOVE&&dragGate>=0){
                 if(Math.abs(x-downX)+Math.abs(y-downY)>5)dragMoved=true;
-                if(dragMoved)nativeMoveGate(handle,dragGate,(int)x,(int)y);
+                if(dragMoved)nativeMoveGate(handle,dragGate,Math.round(((x-panX)/zoom)/20f)*20,Math.round(((y-panY)/zoom)/20f)*20);
                 invalidate();return true;
             }
+            if(e.getAction()==MotionEvent.ACTION_MOVE&&panning){
+                panX+=x-lastTouchX;panY+=y-lastTouchY;lastTouchX=x;lastTouchY=y;invalidate();return true;
+            }
+            if(e.getAction()==MotionEvent.ACTION_POINTER_UP){pinchDistance=0;return true;}
             if(e.getAction()==MotionEvent.ACTION_UP){
                 if(dragGate>=0&&!dragMoved){
                     if(e.getEventTime()-e.getDownTime()>500){nativeSetBreakpoint(handle,dragGate,nativeIsBreakpoint(handle,dragGate)==0?1:0);}
@@ -197,7 +215,7 @@ public class MainActivity extends Activity {
                     switch(button){
                         case 0:nativeToggleInput(handle,0);break;
                         case 1:nativeToggleInput(handle,1);break;
-                        case 2:nativeAddGate(handle,2,240,145);break;
+                        case 2:nativeAddGate(handle,2,Math.round(((240-panX)/zoom)/20f)*20,Math.round(((145-panY)/zoom)/20f)*20);break;
                         case 3:nativeStep(handle);break;
                         case 4:nativeReverse(handle);break;
                         case 5:running=!running;break;
@@ -206,9 +224,14 @@ public class MainActivity extends Activity {
                         case 8:loadProject();break;
                     }
                 }
-                dragGate=-1;invalidate();return true;
+                dragGate=-1;panning=false;pinchDistance=0;invalidate();return true;
             }
             return true;
+        }
+        private float spacing(MotionEvent e){
+            if(e.getPointerCount()<2)return 0;
+            float dx=e.getX(0)-e.getX(1),dy=e.getY(0)-e.getY(1);
+            return (float)Math.sqrt(dx*dx+dy*dy);
         }
     }
 }
