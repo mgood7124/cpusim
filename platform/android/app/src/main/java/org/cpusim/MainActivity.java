@@ -113,75 +113,58 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){ running=false; super.onPause(); }
     private final class SimView extends View {
         private final Paint p=new Paint(3);
-        private int dragGate=-1, selectedSource=-1;
+        private int dragGate=-1,selectedSource=-1;
         private float downX,downY;
         private boolean dragMoved=false;
-        private long lastFrame, spsWindow=System.nanoTime(), spsTicks, measuredSps;
+        private long lastFrame,spsWindow=System.nanoTime(),spsTicks,measuredSps;
         SimView(){super(MainActivity.this);setFocusable(true);}
         void text(Canvas c,String s,float x,float y,int size,int color){p.setColor(color);p.setTextSize(size);c.drawText(s,x,y,p);}
         @Override protected void onDraw(Canvas c){
-            super.onDraw(c); c.drawColor(Color.rgb(17,23,34));
-            float sx=getWidth()/480f, sy=getHeight()/272f; c.save(); c.scale(sx,sy);
+            super.onDraw(c);c.drawColor(Color.rgb(17,23,34));
+            float sx=getWidth()/480f,sy=getHeight()/272f;c.save();c.scale(sx,sy);
             p.setColor(Color.rgb(31,42,58));
-            for(int x=0;x<480;x+=20)for(int y=0;y<272;y+=20)c.drawCircle(x,y,1,p);
+            for(int gx=0;gx<480;gx+=20)for(int gy=0;gy<272;gy+=20)c.drawCircle(gx,gy,1,p);
             text(c,"CPUSim | 2D logic lab",14,24,16,Color.WHITE);
             long now=System.nanoTime(),ticks=nativeTicks(handle);
-            if(now-spsWindow>=1000000000L){
-                measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);
-                spsTicks=ticks;spsWindow=now;
-            }
+            if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
-                int x=nativeGateX(handle,i),y=nativeGateY(handle,i);
-                int a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
+                int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
                 if(a>=0)c.drawLine(nativeGateX(handle,a)+34,nativeGateY(handle,a),x-34,y-(b>=0?7:0),p);
                 if(b>=0)c.drawLine(nativeGateX(handle,b)+34,nativeGateY(handle,b),x-34,y+7,p);
             }
             for(int i=0;i<nativeGateCount(handle);i++){
                 int type=nativeGateType(handle,i),x=nativeGateX(handle,i),y=nativeGateY(handle,i),v=nativeGateValue(handle,i);
-                p.setColor(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92));
+                p.setColor(i==selectedSource?Color.rgb(220,150,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92)));
                 c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
-                p.setColor(Color.WHITE);p.setTextSize(12);
-                String label=type>=0&&type<labels.length?labels[type]:"?";
-                c.drawText(label,x-18,y+4,p);
-                p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
+                p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
+                c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
             }
-            String[] buttons={"A","B","STEP","REV","RUN","RESET"};
-            for(int i=0;i<buttons.length;i++){
-                int x=14+i*77;p.setColor(Color.rgb(42,58,78));
-                c.drawRoundRect(x,226,x+68,260,6,6,p);text(c,buttons[i],x+20,248,12,Color.WHITE);
-            }
+            String[] buttons={"A","B","ADD","STEP","REV","RUN","RESET"};
+            for(int i=0;i<buttons.length;i++){int bx=6+i*68;p.setColor(Color.rgb(42,58,78));c.drawRoundRect(bx,226,bx+62,260,6,6,p);text(c,buttons[i],bx+12,248,11,Color.WHITE);}
             c.restore();
-            if(running){
-                if(now-lastFrame>100000000L){nativeStep(handle);lastFrame=now;}
-                postInvalidateDelayed(16);
-            }
+            if(running){if(now-lastFrame>100000000L){nativeStep(handle);lastFrame=now;}postInvalidateDelayed(16);}
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             float x=e.getX()*480f/getWidth(),y=e.getY()*272f/getHeight();
             if(e.getAction()==MotionEvent.ACTION_DOWN){
-                dragGate=-1;
-                if(y<215)for(int i=0;i<nativeGateCount(handle);i++){
-                    float dx=x-nativeGateX(handle,i),dy=y-nativeGateY(handle,i);
-                    if(dx*dx+dy*dy<42*42){dragGate=i;break;}
-                }
+                dragGate=-1;dragMoved=false;downX=x;downY=y;
+                if(y<215)for(int i=0;i<nativeGateCount(handle);i++){float dx=x-nativeGateX(handle,i),dy=y-nativeGateY(handle,i);if(dx*dx+dy*dy<42*42){dragGate=i;break;}}
                 return true;
             }
-            if(e.getAction()==MotionEvent.ACTION_MOVE && dragGate>=0){
+            if(e.getAction()==MotionEvent.ACTION_MOVE&&dragGate>=0){
                 if(Math.abs(x-downX)+Math.abs(y-downY)>5)dragMoved=true;
                 if(dragMoved)nativeMoveGate(handle,dragGate,(int)x,(int)y);
                 invalidate();return true;
             }
             if(e.getAction()==MotionEvent.ACTION_UP){
-                if(dragGate>=0 && !dragMoved){
+                if(dragGate>=0&&!dragMoved){
                     if(selectedSource<0)selectedSource=dragGate;
-                    else if(selectedSource!=dragGate){
-                        int pin=nativeGateInputA(handle,dragGate)<0?0:1;
-                        nativeConnect(handle,selectedSource,dragGate,pin);selectedSource=-1;
-                    } else selectedSource=-1;
-                } else if(dragGate<0 && y>220){
+                    else if(selectedSource!=dragGate){int pin=nativeGateInputA(handle,dragGate)<0?0:1;nativeConnect(handle,selectedSource,dragGate,pin);selectedSource=-1;}
+                    else selectedSource=-1;
+                }else if(dragGate<0&&y>220){
                     int button=(int)((x-6)/68);
                     switch(button){
                         case 0:nativeToggleInput(handle,0);break;
@@ -197,4 +180,5 @@ public class MainActivity extends Activity {
             }
             return true;
         }
-    }}
+    }
+}
