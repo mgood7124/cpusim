@@ -321,6 +321,18 @@ public class MainActivity extends Activity {
             int gy0=(int)Math.floor((-panY/zoom)/20f)*20;
             int gy1=(int)Math.ceil(((272-panY)/zoom)/20f)*20;
             for(int gx=gx0;gx<=gx1;gx+=20)for(int gy=gy0;gy<=gy1;gy+=20)c.drawCircle(gx,gy,1,p);
+            if(areaDragging){
+                float left=Math.min(areaX,areaNowX),right=Math.max(areaX,areaNowX);
+                float top=Math.min(areaY,areaNowY),bottom=Math.max(areaY,areaNowY);
+                p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(58,35,155,255));
+                c.drawRect(left,top,right,bottom,p);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(Color.argb(220,75,205,255));
+                int sx=(int)Math.ceil(left/20f)*20,sy=(int)Math.ceil(top/20f)*20;
+                for(int xx=sx;xx<right;xx+=20)c.drawLine(xx,top,xx,bottom,p);
+                for(int yy=sy;yy<bottom;yy+=20)c.drawLine(left,yy,right,yy,p);
+                p.setStrokeWidth(3);p.setColor(Color.rgb(90,220,255));c.drawRect(left,top,right,bottom,p);
+                p.setStyle(Paint.Style.FILL);
+            }
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
                 int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
