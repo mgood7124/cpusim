@@ -87,11 +87,19 @@ static void test_custom_chip_copy_on_edit(){
  /* Edit the private copy from inverter to buffer. */
  edit.gates[1].type=CS_OUTPUT;edit.gates[1].in_a=0;edit.gates[1].in_b=-1;
  edit.gates[2].type=CS_NOT;edit.gates[2].in_a=1;edit.gates[2].in_b=-1;
- /* Output count remains one and the second instance retains the old template. */
+ /* The edited buffer definition is private until commit. Commit the same
+    structure to B as well: both instances must converge on one template. */
  assert(cs_update_custom_chip_instance(&machine,0,&edit));
  assert(machine.template_count==2&&machine.instances[0].template_id!=machine.instances[1].template_id);
+ CsSim edit_b;cs_init(&edit_b);int bi[1],bo[1];
+ assert(cs_copy_custom_chip_definition(&machine,1,&edit_b,bi,1,bo,1)==3);
+ edit_b.gates[1].type=CS_OUTPUT;edit_b.gates[1].in_a=0;edit_b.gates[1].in_b=-1;
+ edit_b.gates[2].type=CS_NOT;edit_b.gates[2].in_a=1;edit_b.gates[2].in_b=-1;
+ assert(cs_update_custom_chip_instance(&machine,1,&edit_b));
+ assert(machine.instances[0].template_id==machine.instances[1].template_id);
+ assert(machine.template_count==1&&machine.template_gate_count==3);
  cs_set_input(&machine,src,1);assert(cs_step(&machine));
- assert(cs_gate_value(&machine,a[0])==1&&cs_gate_value(&machine,b[0])==0);
+ assert(cs_gate_value(&machine,a[0])==1&&cs_gate_value(&machine,b[0])==1);
 }
 
 static void test_instance_rejects_stateful_or_feedback_logic() {
