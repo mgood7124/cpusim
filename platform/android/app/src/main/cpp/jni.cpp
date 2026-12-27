@@ -1,5 +1,6 @@
 #include <jni.h>
 #include "sim.h"
+#include "../../../../../core/help.h"
 #include <new>
 #include <string.h>
 static CsSim* sim(jlong p) { return reinterpret_cast<CsSim*>(p); }
@@ -58,3 +59,10 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGroupActive
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGroupBounds(JNIEnv*e,jclass,jlong p,jint i,jintArray out){if(!p||!out||e->GetArrayLength(out)<4)return 0;int v[4];if(!cs_group_bounds(sim(p),i,&v[0],&v[1],&v[2],&v[3]))return 0;jint a[4]={v[0],v[1],v[2],v[3]};e->SetIntArrayRegion(out,0,4,a);return 1;}
 extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeGroupName(JNIEnv*e,jclass,jlong p,jint i){return e->NewStringUTF(p?cs_group_name(sim(p),i):"");}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateName(JNIEnv*env,jclass,jlong p,jint i,jstring value){CsSim*s=p?sim(p):0;if(!s||i<0||i>=s->gate_count||!value)return;const char*n=env->GetStringUTFChars(value,0);if(!n)return;strncpy(s->gates[i].name,n,CS_NAME-1);s->gates[i].name[CS_NAME-1]=0;env->ReleaseStringUTFChars(value,n);}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeHelpCount(JNIEnv*,jclass){return CS_HELP_COUNT;}
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeHelpTitle(JNIEnv*e,jclass,jint i){return i>=0&&i<CS_HELP_COUNT?e->NewStringUTF(cs_help_entries[i].title):e->NewStringUTF("");}
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeHelpSummary(JNIEnv*e,jclass,jint i){return i>=0&&i<CS_HELP_COUNT?e->NewStringUTF(cs_help_entries[i].summary):e->NewStringUTF("");}
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeHelpDetails(JNIEnv*e,jclass,jint i){return i>=0&&i<CS_HELP_COUNT?e->NewStringUTF(cs_help_entries[i].details):e->NewStringUTF("");}
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeHelpAndroid(JNIEnv*e,jclass,jint i){return i>=0&&i<CS_HELP_COUNT?e->NewStringUTF(cs_help_entries[i].android_status):e->NewStringUTF("");}
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeHelpPsp(JNIEnv*e,jclass,jint i){return i>=0&&i<CS_HELP_COUNT?e->NewStringUTF(cs_help_entries[i].psp_status):e->NewStringUTF("");}
