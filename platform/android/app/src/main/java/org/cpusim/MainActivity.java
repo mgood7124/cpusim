@@ -246,13 +246,13 @@ public class MainActivity extends Activity {
             areaSelecting=false;areaDragging=false;invalidate();
         }
         private void showHelpEntry(int index) {
-        String body=nativeHelpDetails(index)+"\\n\\nDEVICE AVAILABILITY\\nAndroid: "+nativeHelpAndroid(index)+"\\nPSP: "+nativeHelpPsp(index);
+        String body=nativeHelpDetails(index)+"\n\nDEVICE AVAILABILITY\nAndroid: "+nativeHelpAndroid(index)+"\nPSP: "+nativeHelpPsp(index);
         new AlertDialog.Builder(MainActivity.this).setTitle(nativeHelpTitle(index))
             .setMessage(body).setPositiveButton("Close",null).show();
     }
     private void showHelpCatalog() {
         int count=nativeHelpCount();String[] titles=new String[count];
-        for(int i=0;i<count;i++)titles[i]=nativeHelpTitle(i)+"\\n"+nativeHelpSummary(i);
+        for(int i=0;i<count;i++)titles[i]=nativeHelpTitle(i)+"\n"+nativeHelpSummary(i);
         new AlertDialog.Builder(MainActivity.this).setTitle("CPUSim help and feature information")
             .setItems(titles,(dialog,which)->showHelpEntry(which))
             .setNegativeButton("Close",null).show();
