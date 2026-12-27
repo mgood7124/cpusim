@@ -155,7 +155,11 @@ public class MainActivity extends Activity {
             else text(c,"Drag gates | drag empty space to pan | pinch to zoom",14,62,9,Color.LTGRAY);
             c.save();c.translate(panX,panY);c.scale(zoom,zoom);
             p.setColor(Color.rgb(31,42,58));
-            for(int gx=-2000;gx<=2000;gx+=20)for(int gy=-1200;gy<=1200;gy+=20)c.drawCircle(gx,gy,1,p);
+            int gx0=(int)Math.floor((-panX/zoom)/20f)*20;
+            int gx1=(int)Math.ceil(((480-panX)/zoom)/20f)*20;
+            int gy0=(int)Math.floor((-panY/zoom)/20f)*20;
+            int gy1=(int)Math.ceil(((272-panY)/zoom)/20f)*20;
+            for(int gx=gx0;gx<=gx1;gx+=20)for(int gy=gy0;gy<=gy1;gy+=20)c.drawCircle(gx,gy,1,p);
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
                 int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
