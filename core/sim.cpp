@@ -246,7 +246,7 @@ int cs_connect(CsSim*s,int f,int t,int p){
  for(int i=0;i<s->wire_count;){
   CsWire*w=&s->wires[i];
   if(w->to==t&&w->input==p){
-   if(w->from==f)return 1;
+   if(w->from==f){if(p==0)s->gates[t].in_a=(int16_t)f;else s->gates[t].in_b=(int16_t)f;return 1;}
    for(int j=i+1;j<s->wire_count;j++)s->wires[j-1]=s->wires[j];
    s->wire_count--;continue;
   }
