@@ -85,6 +85,20 @@ static void line(int x0,int y0,int x1,int y1,unsigned short c){int dx=x1-x0,dy=y
 static void block(int x,int y,int w,int h,unsigned short c){for(int j=0;j<h;j++)for(int i=0;i<w;i++)pixel(x+i,y+j,c);}
 static int pressed(unsigned int buttons,unsigned int mask){return (buttons&mask)&&!(previous_buttons&mask);}
 static void draw_text(int x,int y,const char *s){pspDebugScreenSetXY(x,y);pspDebugScreenPrintf("%s",s);}
+/* Return one PSP-width documentation row, wrapping at word boundaries. */
+static int help_next_wrapped_line(const char **cursor,char *out,int capacity){
+ const char *p=*cursor;int n=0,last_space=-1;
+ if(!p||!*p)return 0;
+ while(*p&&*p!='\n'&&n<capacity-1){out[n]=*p;if(*p==' ')last_space=n;n++;p++;}
+ if(*p&&*p!='\n'&&n==capacity-1&&last_space>0){p-=n-last_space-1;n=last_space;}
+ if(*p=='\n')p++;
+ out[n]=0;*cursor=p;return 1;
+}
+static int help_wrapped_line_count(const char *details){
+ const char *p=details;char row[61];int count=0;
+ while(help_next_wrapped_line(&p,row,sizeof(row)))count++;
+ return count;
+}
 static void render(void){
  memset(fb,0,sizeof(fb));
  if(help_detail>=0){
@@ -92,18 +106,12 @@ static void render(void){
   pspDebugScreenSetTextColor(0xffffffff);
   pspDebugScreenSetXY(2,1);pspDebugScreenPrintf("CPUSim HELP: %s",cs_help_entries[help_detail].title);
   const char *line=cs_help_entries[help_detail].details;
-  int current=0,shown=0;
-  while(*line&&shown<18){
-   const char *endline=strchr(line,'\n');
-   int len=endline?(int)(endline-line):(int)strlen(line);
-   if(current>=help_scroll_line){
-    char row[96];int n=len<94?len:94;memcpy(row,line,n);row[n]=0;
-    pspDebugScreenSetXY(2,3+shown);pspDebugScreenPrintf("%s",row);shown++;
-   }
-   if(!endline)break;
-   line=endline+1;current++;
+  int current=0,shown=0;char row[61];
+  while(help_next_wrapped_line(&line,row,sizeof(row))&&shown<18){
+   if(current++<help_scroll_line)continue;
+   pspDebugScreenSetXY(2,3+shown);pspDebugScreenPrintf("%s",row);shown++;
   }
-  pspDebugScreenSetXY(2,23);pspDebugScreenPrintf("Documentation line %d | UP/DOWN scroll",help_scroll_line+1);
+  pspDebugScreenSetXY(2,23);pspDebugScreenPrintf("Text row %d/%d | UP/DOWN scroll",help_scroll_line+1,help_wrapped_line_count(cs_help_entries[help_detail].details));
   pspDebugScreenSetXY(2,25);pspDebugScreenPrintf("Android: %s",cs_help_entries[help_detail].android_status);
   pspDebugScreenSetXY(2,26);pspDebugScreenPrintf("PSP: %s",cs_help_entries[help_detail].psp_status);
   pspDebugScreenSetXY(2,28);pspDebugScreenPrintf("CIRCLE/CROSS: back to help topics");
@@ -246,8 +254,9 @@ int main(void){
    if(pressed(bts,PSP_CTRL_START)){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
    if(pressed(bts,PSP_CTRL_TRIANGLE))keyboard=0;
   }else if(help_detail>=0){
-   if(pressed(bts,PSP_CTRL_UP)&&help_scroll_line>0)help_scroll_line--;
-   if(pressed(bts,PSP_CTRL_DOWN))help_scroll_line++;
+   {int max_scroll=help_wrapped_line_count(cs_help_entries[help_detail].details)-18;if(max_scroll<0)max_scroll=0;
+    if(pressed(bts,PSP_CTRL_UP)&&help_scroll_line>0)help_scroll_line--;
+    if(pressed(bts,PSP_CTRL_DOWN)&&help_scroll_line<max_scroll)help_scroll_line++;}
    if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS)){help_detail=-1;help_scroll_line=0;menu=1;menu_page=5;menu_cursor=0;}
   }else if(menu){
    int count=0;
