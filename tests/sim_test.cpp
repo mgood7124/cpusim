@@ -27,20 +27,20 @@ static void test_advanced_redpiler_passes(){
  int not1=cs_add_gate(&s,CS_NOT,120,0,"NOT_A"),not2=cs_add_gate(&s,CS_NOT,160,0,"NOT_B");
  int out0=cs_add_gate(&s,CS_OUTPUT,200,0,"OUT0"),out1=cs_add_gate(&s,CS_OUTPUT,200,40,"OUT1");
  assert(cs_connect(&s,in,and1,0)&&cs_connect(&s,in,and1,1)&&cs_connect(&s,in,and2,0)&&cs_connect(&s,in,and2,1));
- assert(cs_connect(&s,and1,id,0)&&cs_connect(&s,and1,id,1)&&cs_connect(&s,in,xor,0)&&cs_connect(&s,in,xor,1));
- assert(cs_connect(&s,in,not1,0)&&cs_connect(&s,not1,not2,0)&&cs_connect(&s,id,out0,0)&&cs_connect(&s,xor,out1,0));
+ assert(cs_connect(&s,and1,id,0)&&cs_connect(&s,and1,id,1)&&cs_connect(&s,in,xor_gate,0)&&cs_connect(&s,in,xor_gate,1));
+ assert(cs_connect(&s,in,not1,0)&&cs_connect(&s,not1,not2,0)&&cs_connect(&s,id,out0,0)&&cs_connect(&s,xor_gate,out1,0));
  int a=cs_add_gate(&s,CS_INPUT,0,80,"A"),b=cs_add_gate(&s,CS_INPUT,0,120,"B");
  int cse1=cs_add_gate(&s,CS_AND,80,80,"CSE1"),cse2=cs_add_gate(&s,CS_AND,80,120,"CSE2");
  int nand=cs_add_gate(&s,CS_NAND,120,80,"NAND_SELF"),nor=cs_add_gate(&s,CS_NOR,120,120,"NOR_SELF");
  int constpass=cs_add_gate(&s,CS_OR,160,80,"CONST_PASS");
  assert(cs_connect(&s,a,cse1,0)&&cs_connect(&s,b,cse1,1)&&cs_connect(&s,a,cse2,0)&&cs_connect(&s,b,cse2,1));
  assert(cs_connect(&s,in,nand,0)&&cs_connect(&s,in,nand,1)&&cs_connect(&s,in,nor,0)&&cs_connect(&s,in,nor,1));
- assert(cs_connect(&s,xor,constpass,0)&&cs_connect(&s,b,constpass,1));
+ assert(cs_connect(&s,xor_gate,constpass,0)&&cs_connect(&s,b,constpass,1));
  cs_set_input(&s,a,1);cs_set_input(&s,b,1);
  cs_set_input(&s,in,1);cs_set_profiling(&s,1);cs_profile_reset(&s);cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);assert(cs_step(&s));
  assert(cs_gate_value(&s,and1)==1&&cs_gate_value(&s,and2)==1&&cs_gate_value(&s,id)==1&&cs_gate_value(&s,xor_gate)==0);
  assert(cs_gate_value(&s,not1)==0&&cs_gate_value(&s,not2)==1&&cs_gate_value(&s,out0)==1&&cs_gate_value(&s,out1)==0);
- assert(s.optimized_kind[and2]==1&&s.optimized_kind[xor]==2&&s.optimized_kind[not2]==1&&s.optimized_kind[cse2]==1&&s.optimized_kind[nand]==3&&s.optimized_kind[nor]==3&&s.optimized_kind[constpass]==1);
+ assert(s.optimized_kind[and2]==1&&s.optimized_kind[xor_gate]==2&&s.optimized_kind[not2]==1&&s.optimized_kind[cse2]==1&&s.optimized_kind[nand]==3&&s.optimized_kind[nor]==3&&s.optimized_kind[constpass]==1);
  assert(cs_gate_value(&s,cse1)==1&&cs_gate_value(&s,cse2)==1&&cs_gate_value(&s,nand)==0&&cs_gate_value(&s,nor)==0&&cs_gate_value(&s,constpass)==1);
  CsProfile profile;assert(cs_profile_get(&s,&profile));assert(profile.plan_rebuilds==1&&profile.optimized_nodes>0&&profile.constant_folds>0&&profile.coalesced_nodes>0);
 }
