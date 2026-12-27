@@ -148,7 +148,7 @@ public class MainActivity extends Activity {
             long now=System.nanoTime(),ticks=nativeTicks(handle);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
-            text(c,"LIMITATIONS: basic editor; no drag/drop palette or visual chip hierarchy",14,78,8,Color.rgb(255,190,90));
+            text(c,"WORKSPACE: pan + pinch zoom + 20px snap; no visual chip hierarchy",14,78,8,Color.rgb(255,190,90));
             text(c,"PSP: controller demo only | SHA-256 is not publisher authentication",14,90,8,Color.LTGRAY);
             int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
@@ -192,7 +192,13 @@ public class MainActivity extends Activity {
                 return true;
             }
             if(e.getAction()==MotionEvent.ACTION_MOVE&&e.getPointerCount()>=2){
-                float d=spacing(e);if(pinchDistance>0)zoom=Math.max(0.35f,Math.min(3.0f,pinchZoom*d/pinchDistance));
+                float d=spacing(e);
+                if(pinchDistance>0){
+                    float next=Math.max(0.35f,Math.min(3.0f,pinchZoom*d/pinchDistance));
+                    float mx=(e.getX(0)+e.getX(1))*0.5f*480f/getWidth();
+                    float my=(e.getY(0)+e.getY(1))*0.5f*272f/getHeight();
+                    panX=mx-(mx-panX)*(next/zoom);panY=my-(my-panY)*(next/zoom);zoom=next;
+                }
                 invalidate();return true;
             }
             if(e.getAction()==MotionEvent.ACTION_MOVE&&dragGate>=0){
