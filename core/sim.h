@@ -7,11 +7,13 @@ extern "C" {
 #define CS_MAX_WIRES 256
 #define CS_HISTORY 256
 #define CS_NAME 24
+#define CS_MAX_GROUPS 32
 typedef enum { CS_INPUT=0,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_CUSTOM } CsGateType;
-typedef struct { int type,x,y,in_a,in_b; unsigned char value,previous,enabled; char name[CS_NAME]; } CsGate;
+typedef struct { int type,x,y,in_a,in_b,group; unsigned char value,previous,enabled; char name[CS_NAME]; } CsGate;
+typedef struct { int parent; unsigned char active; char name[CS_NAME]; } CsGroup;
 typedef struct { int from,to,input; } CsWire;
-typedef struct { CsGate gates[CS_MAX_GATES]; CsWire wires[CS_MAX_WIRES]; int gate_count,wire_count; unsigned long long ticks,history_ticks[CS_HISTORY]; unsigned char history_values[CS_HISTORY][(CS_MAX_GATES+7)/8]; int history_head,history_count; unsigned long long total_steps; unsigned char breakpoints[CS_MAX_GATES],watchpoints[CS_MAX_GATES],watch_values[CS_MAX_GATES]; int stop_reason,stop_gate; } CsSim;
-void cs_init(CsSim*); int cs_add_custom_chip(CsSim*,const CsSim*,int,int,const char*,const int*,int,int*,int); int cs_add_gate(CsSim*,CsGateType,int,int,const char*); int cs_connect(CsSim*,int,int,int); int cs_set_input(CsSim*,int,int); int cs_move_gate(CsSim*,int,int,int); int cs_remove_gate(CsSim*,int); int cs_step(CsSim*); int cs_reverse(CsSim*); int cs_set_breakpoint(CsSim*,int,int); int cs_set_watchpoint(CsSim*,int,int,int); int cs_stop_reason(const CsSim*); int cs_stop_gate(const CsSim*); int cs_save(const CsSim*,const char*); int cs_load(CsSim*,const char*); void cs_reset(CsSim*); unsigned long long cs_ticks(const CsSim*); int cs_gate_value(const CsSim*,int); int cs_gate_count(const CsSim*); int cs_wire_count(const CsSim*); const CsGate* cs_gate(const CsSim*,int);
+typedef struct { CsGate gates[CS_MAX_GATES]; CsGroup groups[CS_MAX_GROUPS]; int group_count; CsWire wires[CS_MAX_WIRES]; int gate_count,wire_count; unsigned long long ticks,history_ticks[CS_HISTORY]; unsigned char history_values[CS_HISTORY][(CS_MAX_GATES+7)/8]; int history_head,history_count; unsigned long long total_steps; unsigned char breakpoints[CS_MAX_GATES],watchpoints[CS_MAX_GATES],watch_values[CS_MAX_GATES]; int stop_reason,stop_gate; } CsSim;
+void cs_init(CsSim*); int cs_create_group(CsSim*,const int*,int,const char*); int cs_ungroup(CsSim*,int); int cs_gate_group(const CsSim*,int); int cs_group_count(const CsSim*); int cs_group_active(const CsSim*,int); int cs_group_parent(const CsSim*,int); const char* cs_group_name(const CsSim*,int); int cs_group_bounds(const CsSim*,int,int*,int*,int*,int*); int cs_add_custom_chip(CsSim*,const CsSim*,int,int,const char*,const int*,int,int*,int); int cs_add_gate(CsSim*,CsGateType,int,int,const char*); int cs_connect(CsSim*,int,int,int); int cs_set_input(CsSim*,int,int); int cs_move_gate(CsSim*,int,int,int); int cs_remove_gate(CsSim*,int); int cs_step(CsSim*); int cs_reverse(CsSim*); int cs_set_breakpoint(CsSim*,int,int); int cs_set_watchpoint(CsSim*,int,int,int); int cs_stop_reason(const CsSim*); int cs_stop_gate(const CsSim*); int cs_save(const CsSim*,const char*); int cs_load(CsSim*,const char*); void cs_reset(CsSim*); unsigned long long cs_ticks(const CsSim*); int cs_gate_value(const CsSim*,int); int cs_gate_count(const CsSim*); int cs_wire_count(const CsSim*); const CsGate* cs_gate(const CsSim*,int);
 #ifdef __cplusplus
 }
 #endif
