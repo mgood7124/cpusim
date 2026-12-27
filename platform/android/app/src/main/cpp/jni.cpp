@@ -21,3 +21,7 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateX(JNIEn
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateY(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->y:0;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateValue(JNIEnv*,jclass,jlong p,jint i){return p?cs_gate_value(sim(p),i):0;}
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeTicks(JNIEnv*,jclass,jlong p){return p?(jlong)cs_ticks(sim(p)):0;}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateInputA(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->in_a:-1;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateInputB(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->in_b:-1;}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeMoveGate(JNIEnv*,jclass,jlong p,jint i,jint x,jint y){if(p)cs_move_gate(sim(p),i,x,y);}
