@@ -11,7 +11,7 @@ static unsigned char history_get(const unsigned char*row,int gate){return (unsig
    recomputed each tick, so reverse history only needs the visible proxies. */
 static uint32_t template_hash(const CsSim*d){
  uint32_t h=2166136261u;
- for(int i=0;i<d->gate_count;i++){const CsGate*g=&d->gates[i];uint32_t v=(uint8_t)g->type;h=(h^v)*16777619u;v=(uint16_t)g->in_a;h=(h^v)*16777619u;v=(uint16_t)g->in_b;h=(h^v)*16777619u;;}
+ for(int i=0;i<d->gate_count;i++){const CsGate*g=&d->gates[i];uint32_t v=(uint8_t)g->type;h=(h^v)*16777619u;v=(uint16_t)g->in_a;h=(h^v)*16777619u;v=(uint16_t)g->in_b;h=(h^v)*16777619u;}
  return h;
 }
 static int template_equal(const CsSim*s,const CsSim*d,const CsTemplate*t){
@@ -41,6 +41,7 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
  if(!validate_template(def,&required_inputs,&required_outputs)||required_inputs!=input_count||required_outputs>output_capacity||!output_ids||
     dst->gate_count+required_outputs>CS_MAX_GATES||dst->binding_count+input_count+required_outputs>CS_MAX_BINDINGS)return 0;
  for(int i=0;i<input_count;i++)if(input_sources[i]<0||input_sources[i]>=dst->gate_count)return 0;
+ for(int i=0;i<def->gate_count;i++)if(def->gates[i].type==CS_OUTPUT){int64_t gx=(int64_t)x+def->gates[i].x,gy=(int64_t)y+def->gates[i].y;if(gx<-32768||gx>32767||gy<-32768||gy>32767)return 0;}
  int tid=-1;uint32_t hash=template_hash(def);
  for(int i=0;i<dst->template_count;i++)if(dst->templates[i].hash==hash&&template_equal(dst,def,&dst->templates[i])){tid=i;break;}
  int new_template=tid<0;
@@ -56,7 +57,7 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
  int out=0;
  for(int i=0;i<def->gate_count;i++)if(def->gates[i].type==CS_OUTPUT){
   char label[CS_NAME];if(name&&name[0]){strncpy(label,name,CS_NAME-1);label[CS_NAME-1]=0;}else strncpy(label,"CHIP",CS_NAME-1);
-  int gx=x+def->gates[i].x,gy=y+def->gates[i].y;if(gx<-32768||gx>32767||gy<-32768||gy>32767)return 0;
+  int gx=x+def->gates[i].x,gy=y+def->gates[i].y;
   int id=cs_add_gate(dst,CS_CUSTOM,gx,gy,label);
   if(id<0)return 0;
   dst->gates[id].instance=(int8_t)iid;dst->gates[id].pin=(int8_t)out;
