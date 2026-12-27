@@ -18,6 +18,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReverse(JNI
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReset(JNIEnv*,jclass,jlong p){if(p)cs_reset(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeToggleInput(JNIEnv*,jclass,jlong p,jint index){if(!p)return;CsSim*s=sim(p);for(int i=0;i<s->gate_count;i++)if(s->gates[i].type==CS_INPUT){if(index--==0){cs_set_input(s,i,!s->gates[i].value);return;}}}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateInput(JNIEnv*,jclass,jlong p,jint gate,jint value){if(p)cs_set_input(sim(p),gate,value);}
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeOptimizerReport(JNIEnv*e,jclass,jlong p){if(!p)return e->NewStringUTF("No simulation loaded");char b[8192];cs_optimizer_report(sim(p),b,sizeof(b));return e->NewStringUTF(b);}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateCount(JNIEnv*,jclass,jlong p){return p?cs_gate_count(sim(p)):0;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateType(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->type:-1;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateX(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->x:0;}
