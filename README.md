@@ -96,7 +96,7 @@ Descriptions should be updated whenever an action's behaviour changes. Detailed 
 
 ### Searching help
 
-Android's help catalog includes a live search field that matches topic titles, summaries, detailed explanations and platform-availability text. On PSP, open Help and feature information and use L/R to filter topics by their initial letter; press START to clear the filter and show all topics. The PSP filter keeps the topic list usable with the controller and does not require the system keyboard.
+Android's help catalog includes a live search field that matches topic titles, summaries, detailed explanations and platform-availability text. On PSP, open Help and feature information, press SQUARE to open the built-in on-screen keyboard, and enter a search term. Search matches topic titles, summaries, detailed explanations and platform-availability text without using the slow system keyboard. L/R can additionally filter by initial letter; START clears both search and letter filters.
 
 The portable test suite validates that every shared help entry has a unique ID, a title, summary, detailed explanation, both platform-availability labels, and the required purpose/limitations sections. This guards the shared documentation registry against incomplete or duplicate entries.
 

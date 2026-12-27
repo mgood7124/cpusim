@@ -20,7 +20,8 @@ static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
 static int snap20(int v){return v>=0?((v+10)/20)*20:-(((-v+10)/20)*20);}
 static unsigned int previous_buttons=0;
-static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1, help_scroll_line=0, help_filter=-1;
+static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1, help_scroll_line=0, help_filter=-1, help_search_keyboard=0;
+static char help_query[CS_NAME];
 static int help_topic_at_visible(int ordinal);
 static int help_visible_count(void);
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
@@ -43,22 +44,41 @@ static const char *menu_summary(void){
  if(menu_page==2){if(menu_cursor==10)return cs_help_entries[6].summary;if(menu_cursor==1)return cs_help_entries[8].summary;return "Edit the selected gates and connections. The authoring circuit remains the source of truth.";}
  if(menu_page==3){return menu_cursor==0?cs_help_entries[3].summary:cs_help_entries[4].summary;}
  if(menu_page==4)return cs_help_entries[7].summary;
- if(menu_page==5){int topic=help_topic_at_visible(menu_cursor);return topic>=0?cs_help_entries[topic].summary:"No matching topics. Change filter or press START for all.";}
+ if(menu_page==5){int topic=help_topic_at_visible(menu_cursor);return topic>=0?cs_help_entries[topic].summary:"No matching topics. Edit search or clear filters.";}
  return "";
+}
+static int help_contains(const char *text,const char *query){
+ if(!query[0])return 1;
+ for(;*text;text++){
+  const char *a=text,*b=query;
+  while(*a&&*b){
+   char ca=*a>='A'&&*a<='Z'?(char)(*a-'A'+'a'):*a;
+   char cb=*b>='A'&&*b<='Z'?(char)(*b-'A'+'a'):*b;
+   if(ca!=cb)break;
+   ++a;++b;
+  }
+  if(!*b)return 1;
+ }
+ return 0;
+}
+static int help_entry_matches(int i){
+ const CsHelpEntry *e=&cs_help_entries[i];
+ if(help_filter>=0&&(unsigned char)e->title[0]!=help_filter)return 0;
+ if(!help_query[0])return 1;
+ return help_contains(e->title,help_query)||help_contains(e->summary,help_query)||
+        help_contains(e->details,help_query)||help_contains(e->android_status,help_query)||
+        help_contains(e->psp_status,help_query);
 }
 static int help_topic_at_visible(int ordinal){
  int seen=0;
- for(int i=0;i<CS_HELP_COUNT;i++){
-  int first=(unsigned char)cs_help_entries[i].title[0];
-  if(help_filter>=0&&first!=help_filter)continue;
+ for(int i=0;i<CS_HELP_COUNT;i++)if(help_entry_matches(i)){
   if(seen++==ordinal)return i;
  }
  return -1;
 }
 static int help_visible_count(void){
  int count=0;
- for(int i=0;i<CS_HELP_COUNT;i++)
-  if(help_filter<0||(unsigned char)cs_help_entries[i].title[0]==help_filter)count++;
+ for(int i=0;i<CS_HELP_COUNT;i++)if(help_entry_matches(i))count++;
  return count;
 }
 static const char *project_path="ms0:/PSP/GAME/CPUSIM/circuit.cps";
@@ -101,7 +121,25 @@ static int help_wrapped_line_count(const char *details){
 }
 static void render(void){
  memset(fb,0,sizeof(fb));
- if(help_detail>=0){
+ if(keyboard){
+  block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
+  pspDebugScreenSetTextColor(0xffffffff);
+  draw_text(1,1,help_search_keyboard?"CPUSim - HELP SEARCH":"CPUSim - CUSTOM NAME KEYBOARD");
+  pspDebugScreenSetXY(1,3);pspDebugScreenPrintf("%s: %s_",help_search_keyboard?"Search":"Name",help_search_keyboard?help_query:edit_name);
+  draw_text(1,5,"D-pad moves  CROSS inserts  CIRCLE deletes  START accepts  TRIANGLE cancels");
+  for(int r=0;r<4;r++)for(int c=0;c<10;c++){
+   int idx=r*10+c,x=12+c*45,y=64+r*34;
+   block(x,y,40,27,idx==key_selected?0xffe0:0x7bef);
+   pspDebugScreenSetTextColor(idx==key_selected?0x000000ff:0xffffffff);
+   pspDebugScreenSetXY((x/8)+2,(y/8)+1);pspDebugScreenPrintf("%c",keys[r][c]);
+  }
+  block(12,205,88,30,key_selected==40?0xffe0:0x7bef);
+  block(108,205,88,30,key_selected==41?0xffe0:0x7bef);
+  block(204,205,88,30,key_selected==42?0xffe0:0x7bef);
+  block(300,205,88,30,key_selected==43?0xffe0:0x7bef);
+  pspDebugScreenSetTextColor(0xffffffff);
+  draw_text(2,26,"SPACE");draw_text(14,26,"BKSP");draw_text(26,26,"OK");draw_text(38,26,"CANCEL");
+ }else if(help_detail>=0){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
   pspDebugScreenSetXY(2,1);pspDebugScreenPrintf("CPUSim HELP: %s",cs_help_entries[help_detail].title);
@@ -164,8 +202,10 @@ static void render(void){
    int visible=help_visible_count();
    int first=menu_cursor>8?menu_cursor-8:0;
    pspDebugScreenSetXY(4,3);
-   if(help_filter<0)pspDebugScreenPrintf("Filter: ALL | L/R: change letter, START: all");
-   else pspDebugScreenPrintf("Filter: %c | L/R: change letter, START: all",help_filter);
+   pspDebugScreenPrintf("Search: %s | SQUARE: edit | START: clear",help_query[0]?help_query:"(all)");
+   pspDebugScreenSetXY(4,4);
+   if(help_filter<0)pspDebugScreenPrintf("Letter: ALL | L/R: change letter");
+   else pspDebugScreenPrintf("Letter: %c | L/R: change letter",help_filter);
    for(int row=0;row<10&&first+row<visible;row++){
     int topic=help_topic_at_visible(first+row);
     if(topic<0)continue;
@@ -244,15 +284,26 @@ int main(void){
    if(pressed(bts,PSP_CTRL_UP)&&key_selected>=10)key_selected-=10;
    if(pressed(bts,PSP_CTRL_DOWN)&&key_selected<40)key_selected+=10;
    if(pressed(bts,PSP_CTRL_CROSS)){
-    if(key_selected<40)add_char(keys[key_selected/10][key_selected%10]);
-    else if(key_selected==40)add_char(' ');
-    else if(key_selected==41)backspace();
-    else if(key_selected==42){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
-    else if(key_selected==43)keyboard=0;
+    if(key_selected<40){
+     if(help_search_keyboard){size_t n=strlen(help_query);if(n<CS_NAME-1){help_query[n]=keys[key_selected/10][key_selected%10];help_query[n+1]=0;}}
+     else add_char(keys[key_selected/10][key_selected%10]);
+    }else if(key_selected==40){
+     if(help_search_keyboard){size_t n=strlen(help_query);if(n<CS_NAME-1){help_query[n]=' ';help_query[n+1]=0;}}
+     else add_char(' ');
+    }else if(key_selected==41){if(help_search_keyboard){size_t n=strlen(help_query);if(n)help_query[n-1]=0;}else backspace();}
+    else if(key_selected==42){
+     if(help_search_keyboard){keyboard=0;help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}
+     else if(selected>=0&&selected<sim.gate_count){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
+    }else if(key_selected==43){
+     keyboard=0;if(help_search_keyboard){help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}
+    }
    }
-   if(pressed(bts,PSP_CTRL_CIRCLE))backspace();
-   if(pressed(bts,PSP_CTRL_START)){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
-   if(pressed(bts,PSP_CTRL_TRIANGLE))keyboard=0;
+   if(pressed(bts,PSP_CTRL_CIRCLE)){if(help_search_keyboard){size_t n=strlen(help_query);if(n)help_query[n-1]=0;}else backspace();}
+   if(pressed(bts,PSP_CTRL_START)){
+    if(help_search_keyboard){keyboard=0;help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}
+    else if(selected>=0&&selected<sim.gate_count){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
+   }
+   if(pressed(bts,PSP_CTRL_TRIANGLE)){keyboard=0;if(help_search_keyboard){help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}}
   }else if(help_detail>=0){
    {int max_scroll=help_wrapped_line_count(cs_help_entries[help_detail].details)-18;if(max_scroll<0)max_scroll=0;
     if(pressed(bts,PSP_CTRL_UP)&&help_scroll_line>0)help_scroll_line--;
@@ -265,7 +316,8 @@ int main(void){
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(menu_page==5&&pressed(bts,PSP_CTRL_LTRIGGER)){help_filter=help_filter<0?'Z':(help_filter=='A'?-1:help_filter-1);menu_cursor=0;}
    if(menu_page==5&&pressed(bts,PSP_CTRL_RTRIGGER)){help_filter=help_filter<0?'A':(help_filter=='Z'?-1:help_filter+1);menu_cursor=0;}
-   if(menu_page==5&&pressed(bts,PSP_CTRL_START)){help_filter=-1;menu_cursor=0;}
+   if(menu_page==5&&pressed(bts,PSP_CTRL_START)){help_filter=-1;help_query[0]=0;menu_cursor=0;}
+   if(menu_page==5&&pressed(bts,PSP_CTRL_SQUARE)){help_search_keyboard=1;keyboard=1;key_selected=0;menu=0;}
    if(pressed(bts,PSP_CTRL_CIRCLE)){if(menu_page==0)menu=0;else{menu_page=0;menu_cursor=0;}}
    if(pressed(bts,PSP_CTRL_TRIANGLE)&&menu_page>0){
     int topic=-1;
