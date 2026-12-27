@@ -11,7 +11,7 @@ The core provides:
 - Gate positioning/removal, two-input wire connections and deterministic tick evaluation.
 - Bounded reverse-step history (256 states), bit-packed to one bit per gate (4 KiB at maximum capacity), breakpoints and value watchpoints.
 - Versioned project save/load with validation before replacing the live circuit.
-- Reusable custom-circuit cloning via `cs_add_custom_chip`; visual nested containers can be created from selected gates, saved with parent relationships, and rendered on both devices. Runtime gate, wire and group records use compact 8/16-bit fields while the portable save format remains field-serialized with 32-bit values. `cs_optimize` folds safe single-use AND/NAND/OR/NOR-plus-NOT pairs into one gate, reducing gate count and per-tick evaluation work without changing sequential feedback semantics.
+- Reusable custom-circuit cloning via `cs_add_custom_chip`; visual nested containers can be created from selected gates, saved with parent relationships, and rendered on both devices. Runtime gate, wire and group records use compact 8/16-bit fields while the portable save format remains field-serialized with 32-bit values. Safe single-use AND/NAND/OR/NOR + NOT pairs are fused automatically by the engine; the fused execution plan is cached and rebuilt only when the circuit graph changes.
 - Fixed capacities: 128 gates, 256 wires; gate labels up to 23 visible characters.
 
 ## Feature availability by device

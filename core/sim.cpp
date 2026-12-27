@@ -114,8 +114,8 @@ int cs_group_bounds(const CsSim*s,int id,int*l,int*t,int*r,int*b){
 }
 
 void cs_init(CsSim*s){if(!s)return;memset(s,0,sizeof(*s));for(int i=0;i<CS_MAX_GATES;i++){s->gates[i].in_a=-1;s->gates[i].in_b=-1;s->gates[i].group=-1;s->gates[i].instance=-1;s->gates[i].pin=-1;s->gates[i].enabled=1;}for(int i=0;i<CS_MAX_GROUPS;i++)s->groups[i].parent=-1;}
-int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
-int cs_connect(CsSim*s,int f,int t,int p){if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1)||s->wire_count>=CS_MAX_WIRES)return 0;if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=p;return 1;}
+int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;s->fusion_dirty=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
+int cs_connect(CsSim*s,int f,int t,int p){if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1)||s->wire_count>=CS_MAX_WIRES)return 0;if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=p;s->fusion_dirty=1;return 1;}
 int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;s->gates[g].value=bit(v);return 1;}
 int cs_move_gate(CsSim*s,int g,int x,int y){if(!s||g<0||g>=s->gate_count||x<-32768||x>32767||y<-32768||y>32767)return 0;s->gates[g].x=x;s->gates[g].y=y;return 1;}
 static int remove_gate_raw(CsSim*s,int id){
@@ -141,7 +141,7 @@ static int remove_gate_raw(CsSim*s,int id){
   if(s->gates[i].in_a==id)s->gates[i].in_a=-1;else if(s->gates[i].in_a>id)s->gates[i].in_a--;
   if(s->gates[i].in_b==id)s->gates[i].in_b=-1;else if(s->gates[i].in_b>id)s->gates[i].in_b--;
  }
- s->history_head=s->history_count=0;s->stop_reason=0;s->stop_gate=-1;return 1;
+ s->history_head=s->history_count=0;s->stop_reason=0;s->stop_gate=-1;s->fusion_dirty=1;return 1;
 }
 static void compact_bindings(CsSim*s){
  int out=0;
@@ -180,22 +180,28 @@ static void eval_instance(CsSim*s,int iid){
   out++;
  }
 }
-/* Fuse safe combinational pairs without changing gate IDs or intermediate
-   values. The execution plan is rebuilt from the wire graph each tick. */
-static void eval(CsSim*s){
- int consumers[CS_MAX_GATES]={0},only[CS_MAX_GATES],skip[CS_MAX_GATES]={0};
+/* Compile safe combinational pairs once per graph change. */
+static void compile_fusion(CsSim*s){
+ int consumers[CS_MAX_GATES]={0},only[CS_MAX_GATES];
+ memset(s->fused_consumer,0,sizeof(s->fused_consumer));memset(s->fusion_skip,0,sizeof(s->fusion_skip));
  for(int i=0;i<CS_MAX_GATES;i++)only[i]=-1;
  for(int i=0;i<s->wire_count;i++){int from=s->wires[i].from;if(from>=0&&from<s->gate_count){consumers[from]++;only[from]=s->wires[i].to;}}
  for(int i=0;i<s->gate_count;i++){
-  CsGate*g=&s->gates[i];if(!g->enabled||skip[i])continue;
+  CsGate*g=&s->gates[i];if((g->type!=CS_AND&&g->type!=CS_NAND&&g->type!=CS_OR&&g->type!=CS_NOR)||!g->enabled||consumers[i]!=1)continue;
+  int n=only[i];if(n<=i||n>=s->gate_count)continue;CsGate*next=&s->gates[n];
+  if(next->type==CS_NOT&&next->enabled&&next->in_a==i&&next->in_b==-1&&g->in_a>=0&&g->in_a<i&&(g->in_b<0||g->in_b<i)){
+   s->fused_consumer[i]=(int8_t)(n+1);s->fusion_skip[n]=1;
+  }
+ }
+ s->fusion_dirty=0;
+}
+static void eval(CsSim*s){
+ if(s->fusion_dirty)compile_fusion(s);
+ for(int i=0;i<s->gate_count;i++){
+  CsGate*g=&s->gates[i];if(!g->enabled||s->fusion_skip[i])continue;
   if(g->type==CS_CUSTOM&&g->instance>=0){if(g->pin==0)eval_instance(s,g->instance);continue;}
   int a=src(s,g->in_a),b=src(s,g->in_b);g->value=bit(eval_value(g->type,a,b,g->value));
-  if((g->type==CS_AND||g->type==CS_NAND||g->type==CS_OR||g->type==CS_NOR)&&consumers[i]==1){
-   int n=only[i];
-   if(n>i&&n<s->gate_count){CsGate*next=&s->gates[n];
-    if(next->type==CS_NOT&&next->enabled&&next->in_a==i&&next->in_b==-1&&g->in_a>=0&&g->in_a<i&&(g->in_b<0||g->in_b<i)){next->value=(uint8_t)!g->value;skip[n]=1;}
-   }
-  }
+  if(s->fused_consumer[i]){int n=s->fused_consumer[i]-1;s->gates[n].value=(uint8_t)!g->value;}
  }
 }
 int cs_set_breakpoint(CsSim*s,int g,int enabled){if(!s||g<0||g>=s->gate_count)return 0;s->breakpoints[g]=bit(enabled);return 1;}
@@ -250,7 +256,7 @@ int cs_load(CsSim*s,const char*path){
  for(int i=0;ok&&i<ic;i++)if(tmp.instances[i].active){CsInstance*in=&tmp.instances[i];int outputs=0;CsTemplate*t=&tmp.templates[in->template_id];for(int q=0;q<t->gate_count;q++)if(tmp.template_gates[t->gate_offset+q].type==CS_OUTPUT)outputs++;if(outputs!=in->output_count)ok=0;for(int q=0;ok&&q<in->input_count;q++){int id=tmp.bindings[in->binding_offset+q].gate;if(id<0||id>=gc)ok=0;}for(int q=0;ok&&q<in->output_count;q++){int id=tmp.bindings[in->binding_offset+in->input_count+q].gate;if(id<0||id>=gc||tmp.gates[id].instance!=i||tmp.gates[id].pin!=q||tmp.gates[id].type!=CS_CUSTOM)ok=0;}}
  for(int i=0;ok&&i<gc;i++)if(tmp.gates[i].instance>=0){int id=tmp.gates[i].instance;if(id>=ic||!tmp.instances[id].active||tmp.gates[i].type!=CS_CUSTOM)ok=0;}
  for(int i=0;ok&&i<wc;i++){int32_t a,b,p;ok=rd32(f,&a)&&rd32(f,&b)&&rd32(f,&p);if(ok&&(a<0||a>=gc||b<0||b>=gc||(p!=0&&p!=1)))ok=0;if(ok){tmp.wires[i].from=(int16_t)a;tmp.wires[i].to=(int16_t)b;tmp.wires[i].input=(int8_t)p;}}
- if(fclose(f)!=0)ok=0;if(!ok)return 0;tmp.history_head=tmp.history_count=0;tmp.stop_reason=0;tmp.stop_gate=-1;*s=tmp;return 1;
+ if(fclose(f)!=0)ok=0;if(!ok)return 0;tmp.history_head=tmp.history_count=0;tmp.stop_reason=0;tmp.stop_gate=-1;tmp.fusion_dirty=1;*s=tmp;return 1;
 }
 void cs_reset(CsSim*s){if(!s)return;s->ticks=0;s->history_head=s->history_count=0;s->total_steps=0;s->stop_reason=0;s->stop_gate=-1;for(int i=0;i<s->gate_count;i++)s->gates[i].value=s->gates[i].previous=0;}
 unsigned long long cs_ticks(const CsSim*s){return s?s->ticks:0;}int cs_gate_value(const CsSim*s,int g){return s&&g>=0&&g<s->gate_count?s->gates[g].value:0;}int cs_gate_count(const CsSim*s){return s?s->gate_count:0;}int cs_wire_count(const CsSim*s){return s?s->wire_count:0;}const CsGate*cs_gate(const CsSim*s,int g){return s&&g>=0&&g<s->gate_count?&s->gates[g]:0;}

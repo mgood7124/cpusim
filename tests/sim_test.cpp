@@ -67,15 +67,18 @@ static void test_shared_custom_chip_instances() {
     cs_set_input(&loaded,a,1);assert(cs_step(&loaded));assert(cs_gate_value(&loaded,oa[0])==0);
     assert(cs_reverse(&loaded));assert(cs_gate_value(&loaded,oa[0])==1);
     assert(cs_remove_gate(&loaded,oa[0]));assert(loaded.gate_count==2&&loaded.instances[0].active==0&&loaded.instances[1].active==1);
+    assert(cs_save(&loaded,"cpusim-instances-test.bin"));CsSim after_remove;cs_init(&after_remove);assert(cs_load(&after_remove,"cpusim-instances-test.bin"));
+    assert(after_remove.instances[0].active==0&&after_remove.instances[1].active==1&&after_remove.binding_count==2);
     remove("cpusim-instances-test.bin");
 }
 static void test_instance_rejects_stateful_or_feedback_logic() {
     CsSim definition,machine;cs_init(&definition);cs_init(&machine);
     int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
     int inv=cs_add_gate(&definition,CS_NOT,60,0,"NOT");
+    int inv2=cs_add_gate(&definition,CS_NOT,90,0,"NOT2");
     int out=cs_add_gate(&definition,CS_OUTPUT,120,0,"OUT");
-    assert(cs_connect(&definition,pin,inv,0));assert(cs_connect(&definition,inv,out,0));
-    assert(cs_connect(&definition,inv,inv,0));
+    assert(cs_connect(&definition,pin,inv,0));assert(cs_connect(&definition,inv2,inv,0));
+    assert(cs_connect(&definition,inv,inv2,0));assert(cs_connect(&definition,inv2,out,0));
     int source=cs_add_gate(&machine,CS_INPUT,0,0,"SOURCE"),outputs[1];
     assert(cs_add_custom_chip(&machine,&definition,0,0,"BAD",&source,1,outputs,1)==0);
     cs_init(&definition);
