@@ -73,6 +73,9 @@ jobs:
               exit 1
             fi
             printf '%s' "$KEYSTORE_PASSWORD" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --output cpusim-release.jks --decrypt "signing/$ASSET"
+            if [ "$PASSWORD_EXISTS" = false ]; then
+              KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
+            fi
           else
             KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
             keytool -genkeypair -v -keystore cpusim-release.jks -storetype JKS -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD -alias cpusim -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=CPUSim Android Release, OU=CPUSim, O=CPUSim"
