@@ -20,15 +20,15 @@ The core provides:
 |---|---|---|---|---|
 | Logic gates and simulation | Yes | Yes | Yes | Same core evaluation on both devices. |
 | Inputs, outputs and wire connections | Yes | Touch toggle/connect | Input toggle and sequential connection via hierarchical Edit menu | PSP has a compact one-step connection workflow rather than touch pin selection. |
-| Add gates | Yes | AND button only | Hierarchical Edit menu: add gate, cycle type, connect and toggle input | PSP uses a controller shortcut instead of a visual palette. |
+| Add gates | Yes | AND button only | Hierarchical Edit menu: add gate, cycle type | PSP uses a controller shortcut instead of a visual palette. |
 | Move gates | Yes | Drag, 20-unit snap | SELECT + D-pad, 20-unit snap | Different input methods; both move the same core coordinates. |
 | Workspace navigation | N/A (view state) | Drag empty space to pan; pinch zoom 35–300% | Analog stick pan; L/R zoom 40–250% | Touch gestures are not available on PSP; PSP uses its analog stick and triggers. |
 | Grid | N/A (view) | Visible 20-unit dot grid and snapped placement/movement | Visible zoom-aware 20-unit dot grid and snapped selected-gate movement | Grid is a frontend alignment aid, not simulation logic. |
 | Run/pause, step, reverse, reset | Yes | Yes | Yes | Controls differ by device. |
 | Breakpoints | Yes | Long-press a gate to toggle | Hierarchical Debugger menu toggles selected-gate breakpoint | PSP UI has not yet allocated a controller action/status workflow for debugger markers. |
-| Watchpoints | Yes | Not exposed in current Android UI | Not exposed in current PSP UI | Core API exists; neither frontend currently has a watchpoint editor. |
-| Project save/load | Yes | App-private file, save/load buttons | Not exposed | Android uses app-private storage and touch buttons. PSP needs a Memory Stick path, file-selection UX and controller-friendly confirmation flow. |
-| Gate renaming | Core stores names | Not exposed in current Android UI | Custom on-screen keyboard | PSP avoids the slow system keyboard and uses its own controller-driven text entry. |
+| Watchpoints | Yes | Not exposed in current Android UI | Hierarchical Debugger menu toggles selected-gate watchpoint | Android UI still lacks a watchpoint editor. |
+| Project save/load | Yes | App-private file, save/load buttons | Hierarchical Project menu, fixed Memory Stick path | Android uses app-private storage; PSP uses a fixed path to avoid a file-picker dependency. |
+| Gate renaming | Core stores names | Not exposed in current Android UI | Edit menu + custom on-screen keyboard | PSP avoids the slow system keyboard and uses its own controller-driven text entry. |
 | Custom-chip instantiation | Yes, flattened | No chip authoring/instance UI | No chip authoring/instance UI | The core API can clone/flatten a definition, but neither frontend has a chip editor, pin mapping dialog or visual grouping. |
 | Release updater | No (platform service) | Startup release check, confirmation, SHA-256 check and installer handoff on release-signed builds | No updater | Android provides package-installer APIs; PSP update installation needs a separate CFW/Memory Stick workflow. |
 
