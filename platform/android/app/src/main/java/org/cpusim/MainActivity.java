@@ -54,6 +54,9 @@ public class MainActivity extends Activity {
     private native static int nativeRemoveGate(long p,int i);
     private native static String nativeGateName(long p,int i);
     private native static void nativeSetGateName(long p,int i,String name);
+    private native static int[] nativeCreateChipFromSelection(long p,int[] ids,int x,int y,String name);
+    private native static int nativeGateInstance(long p,int gate);
+    private native static int[] nativeDuplicateChipInstance(long p,int instance,int x,int y,String name);
     private native static int nativeCreateGroup(long p,int[] ids,String name);
     private native static int nativeUngroup(long p,int group);
     private native static int nativeGateGroup(long p,int gate);
@@ -341,6 +344,27 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(MainActivity.this).setTitle("Create gate group").setMessage("This creates a visual group only. It does not create a reusable chip definition or change simulation logic.").setView(input)
                     .setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{int id=nativeCreateGroup(handle,ids,input.getText().toString());Toast.makeText(MainActivity.this,id>=0?"Gate group created":"Selection must share one parent container",Toast.LENGTH_SHORT).show();invalidate();}).show();
                 return true;
+            });
+            edit.add("Create reusable chip from selection — Build a shared immutable combinational definition and place its first instance at the cursor; the selected source gates remain editable. Select INPUT and OUTPUT interface gates, and keep dependencies in gate order.").setOnMenuItemClickListener(item->{
+                int count=0;for(boolean v:selected)if(v)count++;
+                if(count==0){Toast.makeText(MainActivity.this,"Select a complete circuit region first",Toast.LENGTH_SHORT).show();return true;}
+                final int[] ids=new int[count];int k=0;for(int i=0;i<selected.length;i++)if(selected[i])ids[k++]=i;
+                final android.widget.EditText input=new android.widget.EditText(MainActivity.this);input.setSingleLine(true);input.setText("CHIP");
+                new AlertDialog.Builder(MainActivity.this).setTitle("Create reusable chip").setMessage("Selected INPUT gates become ordered input pins; selected OUTPUT gates become ordered output pins. Every logic dependency must be selected and precede its consumer. CLOCK, existing chip instances and feedback are not supported. The original circuit is retained.").setView(input)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{
+                        int[] outputs=nativeCreateChipFromSelection(handle,ids,cursorX,cursorY,input.getText().toString());
+                        if(outputs==null)Toast.makeText(MainActivity.this,"Could not create chip: check interface gates, dependency order and capacity",Toast.LENGTH_LONG).show();
+                        else{clearSelection();for(int id:outputs)if(id>=0&&id<selected.length){selected[id]=true;selectedSource=id;}Toast.makeText(MainActivity.this,"Reusable chip instance created ("+outputs.length+" output pin(s))",Toast.LENGTH_SHORT).show();}
+                        invalidate();
+                    }).show();return true;
+            });
+            edit.add("Duplicate selected chip instance — Reuse the same immutable definition and input bindings at the cursor.").setOnMenuItemClickListener(item->{
+                int iid=selectedSource>=0?nativeGateInstance(handle,selectedSource):-1;
+                if(iid<0){Toast.makeText(MainActivity.this,"Select an output proxy of a reusable chip first",Toast.LENGTH_SHORT).show();return true;}
+                int[] outputs=nativeDuplicateChipInstance(handle,iid,cursorX,cursorY,"CHIP");
+                if(outputs==null)Toast.makeText(MainActivity.this,"Could not duplicate chip: instance or template capacity reached",Toast.LENGTH_SHORT).show();
+                else{clearSelection();for(int id:outputs)if(id>=0&&id<selected.length){selected[id]=true;selectedSource=id;}Toast.makeText(MainActivity.this,"Shared chip instance duplicated",Toast.LENGTH_SHORT).show();}
+                invalidate();return true;
             });
             edit.add("Ungroup selected group — Remove the visual container without deleting its gates.").setOnMenuItemClickListener(item->{
                 int group=selectedSource>=0?nativeGateGroup(handle,selectedSource):-1;

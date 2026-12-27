@@ -52,6 +52,20 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeRemoveGate(
 extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeGateName(JNIEnv*env,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?env->NewStringUTF(g->name):env->NewStringUTF("");}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateValue(JNIEnv*,jclass,jlong p,jint i,jint value){CsSim*s=p?sim(p):0;if(s&&i>=0&&i<s->gate_count)s->gates[i].value=value?1:0;}
 
+extern "C" JNIEXPORT jintArray JNICALL Java_org_cpusim_MainActivity_nativeCreateChipFromSelection(JNIEnv*e,jclass,jlong p,jintArray ids,jint x,jint y,jstring name){
+ if(!p||!ids||!name)return 0;jsize n=e->GetArrayLength(ids);if(n<=0||n>CS_MAX_GATES)return 0;
+ jint values[CS_MAX_GATES],outputs[CS_MAX_GATES];e->GetIntArrayRegion(ids,0,n,values);
+ const char*label=e->GetStringUTFChars(name,0);if(!label)return 0;
+ int count=cs_create_custom_chip_from_selection(sim(p),values,n,x,y,label,outputs,CS_MAX_GATES);
+ e->ReleaseStringUTFChars(name,label);if(count<=0)return 0;
+ jintArray result=e->NewIntArray(count);if(result)e->SetIntArrayRegion(result,0,count,outputs);return result;
+}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateInstance(JNIEnv*,jclass,jlong p,jint gate){return p?cs_gate_instance(sim(p),gate):-1;}
+extern "C" JNIEXPORT jintArray JNICALL Java_org_cpusim_MainActivity_nativeDuplicateChipInstance(JNIEnv*e,jclass,jlong p,jint iid,jint x,jint y,jstring name){
+ if(!p||!name)return 0;const char*label=e->GetStringUTFChars(name,0);if(!label)return 0;jint outputs[CS_MAX_GATES];
+ int count=cs_duplicate_custom_chip_instance(sim(p),iid,x,y,label,outputs,CS_MAX_GATES);e->ReleaseStringUTFChars(name,label);
+ if(count<=0)return 0;jintArray result=e->NewIntArray(count);if(result)e->SetIntArrayRegion(result,0,count,outputs);return result;
+}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeCreateGroup(JNIEnv*e,jclass,jlong p,jintArray ids,jstring name){if(!p||!ids||!name)return -1;jsize n=e->GetArrayLength(ids);if(n<=0||n>CS_MAX_GATES)return -1;jint values[CS_MAX_GATES];e->GetIntArrayRegion(ids,0,n,values);const char*s=e->GetStringUTFChars(name,0);if(!s)return -1;int id=cs_create_group(sim(p),values,n,s);e->ReleaseStringUTFChars(name,s);return id;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeUngroup(JNIEnv*,jclass,jlong p,jint id){return p?cs_ungroup(sim(p),id):0;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateGroup(JNIEnv*,jclass,jlong p,jint i){return p?cs_gate_group(sim(p),i):-1;}
