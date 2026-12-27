@@ -73,6 +73,13 @@ public class MainActivity extends Activity {
     private native static int nativeStopGate(long p);
     private native static int nativeSave(long p,String path);
     private native static int nativeLoad(long p,String path);
+    private native static int nativeHelpCount();
+    private native static String nativeHelpTitle(int index);
+    private native static String nativeHelpSummary(int index);
+    private native static String nativeHelpDetails(int index);
+    private native static String nativeHelpAndroid(int index);
+    private native static String nativeHelpPsp(int index);
+
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b); handle=nativeCreate(); view=new SimView(); setContentView(view); if(BuildConfig.UPDATE_INSTALL_ENABLED) checkForUpdate();
@@ -238,7 +245,19 @@ public class MainActivity extends Activity {
             for(int i=0;i<nativeGateCount(handle);i++){int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);if(gx-34>=l&&gx+34<=r&&gy-20>=t&&gy+20<=b){selected[i]=true;selectedSource=i;}}
             areaSelecting=false;areaDragging=false;invalidate();
         }
-        private void showGridContextMenu(){
+        private void showHelpEntry(int index) {
+        String body=nativeHelpDetails(index)+"\\n\\nDEVICE AVAILABILITY\\nAndroid: "+nativeHelpAndroid(index)+"\\nPSP: "+nativeHelpPsp(index);
+        new AlertDialog.Builder(MainActivity.this).setTitle(nativeHelpTitle(index))
+            .setMessage(body).setPositiveButton("Close",null).show();
+    }
+    private void showHelpCatalog() {
+        int count=nativeHelpCount();String[] titles=new String[count];
+        for(int i=0;i<count;i++)titles[i]=nativeHelpTitle(i)+"\\n"+nativeHelpSummary(i);
+        new AlertDialog.Builder(MainActivity.this).setTitle("CPUSim help and feature information")
+            .setItems(titles,(dialog,which)->showHelpEntry(which))
+            .setNegativeButton("Close",null).show();
+    }
+    private void showGridContextMenu(){
             PopupMenu menu=new PopupMenu(MainActivity.this,this);
             android.view.Menu root=menu.getMenu();
             android.view.SubMenu edit=root.addSubMenu("Edit circuit");
@@ -301,6 +320,7 @@ public class MainActivity extends Activity {
             android.view.SubMenu project=root.addSubMenu("Project files");
             project.add("Save project").setOnMenuItemClickListener(item->{saveProject();return true;});
             project.add("Load project").setOnMenuItemClickListener(item->{loadProject();return true;});
+            root.add("Help and feature information").setOnMenuItemClickListener(item->{showHelpCatalog();return true;});
             android.view.SubMenu simulation=root.addSubMenu("Simulation");
             simulation.add("Run / pause").setOnMenuItemClickListener(item->{running=!running;invalidate();return true;});
             simulation.add("Step once").setOnMenuItemClickListener(item->{nativeStep(handle);invalidate();return true;});
