@@ -60,6 +60,10 @@ extern "C" JNIEXPORT jintArray JNICALL Java_org_cpusim_MainActivity_nativeCreate
  e->ReleaseStringUTFChars(name,label);if(count<=0)return 0;
  jintArray result=e->NewIntArray(count);if(result)e->SetIntArrayRegion(result,0,count,outputs);return result;
 }
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeUpdateChipFromSelection(JNIEnv*e,jclass,jlong p,jint iid,jintArray ids){
+ if(!p||!ids)return 0;jsize n=e->GetArrayLength(ids);if(n<=0||n>CS_MAX_GATES)return 0;jint values[CS_MAX_GATES];
+ e->GetIntArrayRegion(ids,0,n,values);return cs_update_custom_chip_instance_from_selection(sim(p),iid,values,n);
+}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateInstance(JNIEnv*,jclass,jlong p,jint gate){return p?cs_gate_instance(sim(p),gate):-1;}
 extern "C" JNIEXPORT jintArray JNICALL Java_org_cpusim_MainActivity_nativeDuplicateChipInstance(JNIEnv*e,jclass,jlong p,jint iid,jint x,jint y,jstring name){
  if(!p||!name)return 0;const char*label=e->GetStringUTFChars(name,0);if(!label)return 0;jint outputs[CS_MAX_GATES];
