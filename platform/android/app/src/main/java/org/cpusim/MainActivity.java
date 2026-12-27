@@ -38,7 +38,6 @@ public class MainActivity extends Activity {
     private native static void nativeReset(long p);
     private native static void nativeToggleInput(long p, int index);
     private native static void nativeSetGateInput(long p,int gate,int value);
-    private native static void nativeSetGateInput(long p,int gate,int value);
     private native static int nativeGateCount(long p);
     private native static int nativeGateType(long p,int i);
     private native static int nativeGateX(long p,int i);
