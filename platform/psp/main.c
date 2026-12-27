@@ -51,12 +51,12 @@ static void render(void){
   for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=i==selected?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   pspDebugScreenSetTextColor(0xffffffff);draw_text(0,0,"CPUSim | SELECT: hierarchical control menu");
   draw_text(0,2,"LEFT/RIGHT: select gate | Analog: pan | L/R: zoom");
-  if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s  (TRIANGLE: rename)",sim.gates[selected].name);}
+  if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s",sim.gates[selected].name);}
   draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+D-pad: move gate");
   draw_text(0,7,"All simulation, edit, debugger and file actions are in menu");
   draw_text(0,8,"SELECT+D-pad: move gate | SELECT+START: menu");
   pspDebugScreenSetXY(0,9);pspDebugScreenPrintf("Add: %d | Wire input: %d | Zoom: %d%%",add_type,wire_pin,(int)(view_zoom*100));
-  draw_text(0,10,"PSP still lacks save/load + debugger UI; Android has touch/updater.");
+  pspDebugScreenSetXY(0,10);pspDebugScreenPrintf("Ticks: %llu | Running: %s | Stop: %d",cs_ticks(&sim),running?"yes":"no",cs_stop_reason(&sim));
  }else if(menu){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
