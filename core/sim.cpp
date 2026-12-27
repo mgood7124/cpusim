@@ -57,6 +57,26 @@ int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_co
 int cs_connect(CsSim*s,int f,int t,int p){if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1)||s->wire_count>=CS_MAX_WIRES)return 0;if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=p;return 1;}
 int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;s->gates[g].value=bit(v);return 1;}
 int cs_move_gate(CsSim*s,int g,int x,int y){if(!s||g<0||g>=s->gate_count)return 0;s->gates[g].x=x;s->gates[g].y=y;return 1;}
+int cs_remove_gate(CsSim*s,int id){
+ if(!s||id<0||id>=s->gate_count)return 0;
+ for(int i=0;i<s->wire_count;){
+  CsWire*w=&s->wires[i];
+  if(w->from==id||w->to==id){for(int j=i+1;j<s->wire_count;j++)s->wires[j-1]=s->wires[j];s->wire_count--;continue;}
+  if(w->from>id)w->from--;
+  if(w->to>id)w->to--;
+  i++;
+ }
+ for(int i=id+1;i<s->gate_count;i++){
+  s->gates[i-1]=s->gates[i];
+  s->breakpoints[i-1]=s->breakpoints[i];s->watchpoints[i-1]=s->watchpoints[i];s->watch_values[i-1]=s->watch_values[i];
+ }
+ s->gate_count--;
+ for(int i=0;i<s->gate_count;i++){
+  if(s->gates[i].in_a==id)s->gates[i].in_a=-1;else if(s->gates[i].in_a>id)s->gates[i].in_a--;
+  if(s->gates[i].in_b==id)s->gates[i].in_b=-1;else if(s->gates[i].in_b>id)s->gates[i].in_b--;
+ }
+ s->history_head=s->history_count=0;s->stop_reason=0;s->stop_gate=-1;return 1;
+}
 static int src(const CsSim*s,int id){return id>=0&&id<s->gate_count?s->gates[id].value:0;}
 static void eval(CsSim*s){for(int i=0;i<s->gate_count;i++){CsGate*g=&s->gates[i];if(!g->enabled)continue;int a=src(s,g->in_a),b=src(s,g->in_b),v=g->value;switch((CsGateType)g->type){case CS_INPUT:break;case CS_OUTPUT:v=a;break;case CS_AND:v=a&b;break;case CS_OR:v=a|b;break;case CS_XOR:v=a^b;break;case CS_NOT:v=!a;break;case CS_NAND:v=!(a&b);break;case CS_NOR:v=!(a|b);break;case CS_CLOCK:v=!g->value;break;case CS_CUSTOM:break;}g->value=bit(v);}}
 int cs_set_breakpoint(CsSim*s,int g,int enabled){if(!s||g<0||g>=s->gate_count)return 0;s->breakpoints[g]=bit(enabled);return 1;}
