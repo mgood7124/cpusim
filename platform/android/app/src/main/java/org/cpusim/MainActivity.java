@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
     static { System.loadLibrary("cpusim"); }
     private long handle;
     private SimView view;
-    private boolean running = false;
+    private boolean running = false;\n    private boolean installPromptPending = false;
     private long lastFrame;
     private native static long nativeCreate();
     private native static void nativeDestroy(long p);
@@ -91,13 +91,20 @@ public class MainActivity extends Activity {
     }
     private void installApk(File apk) {
         if(Build.VERSION.SDK_INT>=26 && !getPackageManager().canRequestPackageInstalls()) {
-            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));return;
+            installPromptPending=true;\n            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));return;
         }
         Uri uri=FileProvider.getUriForFile(this,"org.cpusim.fileprovider",apk);
         Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(uri,"application/vnd.android.package-archive");
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);
     }
 
+    @Override protected void onResume(){
+        super.onResume();
+        File pending=new File(getCacheDir(),"cpusim-update.apk");
+        if(installPromptPending && pending.exists() && (Build.VERSION.SDK_INT<26 || getPackageManager().canRequestPackageInstalls())){
+            installPromptPending=false;installApk(pending);
+        }
+    }
     @Override protected void onDestroy(){ if(handle!=0)nativeDestroy(handle); handle=0; super.onDestroy(); }
     @Override protected void onPause(){ running=false; super.onPause(); }
     private final class SimView extends View {
