@@ -79,9 +79,9 @@ CI creates a random password and publishes it with an AES-256 encrypted keystore
 ## Known limitations
 
 - The feature matrix above is the authoritative per-device inventory; frontend gaps are explicit and should be updated whenever a feature changes.
-- Android's workspace is not yet a full drag-and-drop gate palette or hierarchical chip editor.
-- PSP is currently a compact controller-driven sample-circuit editor, not a full visual circuit designer.
-- Visual chip containers remain organizational groups. Shared custom-chip instances are available through the portable core API: immutable templates are stored once, each instance binds external input gates and exposes output proxy gates. Instances currently support acyclic combinational logic only; CLOCK, feedback loops and disabled internal gates are rejected to preserve exact reverse-step behaviour without per-instance history storage.
+- Android and PSP now expose reusable chip authoring from a selected combinational subgraph and duplication of existing chip instances. This is a first authoring workflow, not yet a complete hierarchical chip editor.
+- PSP remains a compact controller-driven editor; Android has a touch workspace and context menus.
+- Visual groups remain organizational containers. Reusable chip templates are separate immutable definitions stored once and shared by instances. The authoring flow requires selected INPUT/OUTPUT interface gates, complete selected dependencies and topological gate order. CLOCK, feedback, nested CUSTOM gates, interactive pin remapping and visual copy-on-write definition editing are not supported yet. The source circuit is retained when its first reusable instance is created.
 - PSP viewport navigation is not persisted with the project.
 - The core uses fixed-capacity storage (128 visible gates/256 visible wires, 128 shared template gates, 16 templates, 32 instances and 256 input/output bindings); labels are limited to 23 visible characters. Runtime coordinates are signed 16-bit values (-32768 to 32767); save fields remain 32-bit. Reverse history stores 128 gate values in 16 bytes per tick (4 KiB for 256 ticks). Custom-chip instances share immutable combinational templates, with compact per-instance input/output bindings and output proxy gates; repeated instances do not duplicate internal gate logic. Acyclic combinational definitions only are accepted, allowing internal values to be recomputed each tick and preserving the existing 4 KiB reverse history. Safe single-use AND/NAND/OR/NOR + NOT pairs are fused automatically by the engine using a cached execution plan rebuilt only after graph changes; gate IDs and intermediate values remain observable.
 
@@ -90,7 +90,7 @@ CI creates a random password and publishes it with an AES-256 encrypted keystore
 
 Android menu actions display concise descriptions alongside their names. Each major menu category also provides a direct More info entry that opens the relevant detailed shared help topic. PSP displays an explanation for the highlighted action; press TRIANGLE to open the matching detailed topic, and use D-pad Up/Down to scroll through it. Device availability remains visible in the help detail view.
 
-Visual grouping is explicitly distinguished from reusable chip authoring: grouping only organizes gates in the editor and does not create a reusable chip definition. The Android and PSP labels and confirmation text reflect this limitation.
+Visual grouping is distinct from reusable chip authoring. Both frontends now offer Create reusable chip from selection and Duplicate chip instance; the shared core validates the selection and stores a reusable immutable combinational template. The source gates remain editable. Limitations and required interface-gate selection are documented in the shared help topic.
 
 Descriptions should be updated whenever an action's behaviour changes. Detailed documentation remains in the shared `core/help.h` catalog so both frontends use the same source of truth.
 
