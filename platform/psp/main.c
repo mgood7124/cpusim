@@ -66,7 +66,16 @@ static void render(void){
   for(int wx=grid_x;wx<=world_right;wx+=20)
    for(int wy=grid_y;wy<=world_bottom;wy+=20)
     pixel(vx(wx),vy(wy),0x2945);
-  if(area_anchor){line(vx(area_x),vy(area_y),vx(cursor_x),vy(area_y),0x07ff);line(vx(cursor_x),vy(area_y),vx(cursor_x),vy(cursor_y),0x07ff);line(vx(cursor_x),vy(cursor_y),vx(area_x),vy(cursor_y),0x07ff);line(vx(area_x),vy(cursor_y),vx(area_x),vy(area_y),0x07ff);}
+  if(area_anchor){
+   int l=area_x<cursor_x?area_x:cursor_x,r=area_x>cursor_x?area_x:cursor_x;
+   int t=area_y<cursor_y?area_y:cursor_y,b=area_y>cursor_y?area_y:cursor_y;
+   int sx=vx(l),ex=vx(r),sy=vy(t),ey=vy(b);
+   ghost_block(sx,sy,ex-sx+1,ey-sy+1,0x07ff,48);
+   for(int wx=((l+19)/20)*20;wx<r;wx+=20)line(vx(wx),sy,vx(wx),ey,0x3dff);
+   for(int wy=((t+19)/20)*20;wy<b;wy+=20)line(sx,vy(wy),ex,vy(wy),0x3dff);
+   line(sx,sy,ex,sy,0x07ff);line(ex,sy,ex,ey,0x07ff);
+   line(ex,ey,sx,ey,0x07ff);line(sx,ey,sx,sy,0x07ff);
+  }
   for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
   for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=selected_set[i]?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   placement_valid=can_place(cursor_x,cursor_y);
