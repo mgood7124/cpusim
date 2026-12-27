@@ -101,9 +101,78 @@ static int validate_template(const CsSim*d,int*inputs,int*outputs){
  }
  return *outputs>0;
 }
+/* Inline nested CUSTOM instances into a flat combinational template.
+   Stored templates remain compact and acyclic; nesting is resolved once at
+   authoring/commit time, so the tick evaluator stays allocation-free. */
+static int flatten_definition(const CsSim*src,CsSim*out){
+ if(!src||!out||src==out||src->gate_count<=0||src->gate_count>CS_MAX_GATES)return 0;
+ int map[CS_MAX_GATES],expanded[CS_MAX_INSTANCES]={0},child_outputs[CS_MAX_INSTANCES][CS_MAX_GATES];
+ for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;
+ for(int i=0;i<CS_MAX_INSTANCES;i++)for(int q=0;q<CS_MAX_GATES;q++)child_outputs[i][q]=-1;
+ cs_init(out);
+ for(int i=0;i<src->gate_count;i++){
+  const CsGate*g=&src->gates[i];
+  if(!g->enabled)return 0;
+  if(g->type==CS_INPUT){
+   if(g->in_a!=-1||g->in_b!=-1)return 0;
+   map[i]=cs_add_gate(out,CS_INPUT,g->x,g->y,g->name);if(map[i]<0)return 0;continue;
+  }
+  if(g->type==CS_CUSTOM){
+   int iid=g->instance;
+   if(iid<0||iid>=src->instance_count||!src->instances[iid].active)return 0;
+   const CsInstance*in=&src->instances[iid];
+   if(in->template_id<0||in->template_id>=src->template_count)return 0;
+   const CsTemplate*t=&src->templates[in->template_id];
+   if(!expanded[iid]){
+    int local[CS_MAX_TEMPLATE_GATES],input=0,output=0;
+    for(int q=0;q<CS_MAX_TEMPLATE_GATES;q++)local[q]=-1;
+    for(int q=0;q<t->gate_count;q++){
+     const CsTemplateGate*tg=&src->template_gates[t->gate_offset+q];
+     if(tg->type==CS_INPUT){
+      if(input>=in->input_count)return 0;
+      int source=src->bindings[in->binding_offset+input++].gate;
+      if(source<0||source>=i||map[source]<0)return 0;
+      local[q]=map[source];
+     }else if(tg->type==CS_OUTPUT){
+      if(tg->in_a<0||tg->in_a>=q||local[tg->in_a]<0||output>=in->output_count)return 0;
+      child_outputs[iid][output++]=local[tg->in_a];
+     }else{
+      int a=tg->in_a,b=tg->in_b;
+      if(a<0||a>=q||local[a]<0)return 0;
+      if(tg->type==CS_AND||tg->type==CS_OR||tg->type==CS_XOR||tg->type==CS_NAND||tg->type==CS_NOR){if(b<0||b>=q||local[b]<0)return 0;}
+      else if(b!=-1)return 0;
+      int id=cs_add_gate(out,(CsGateType)tg->type,0,0,"NESTED");
+      if(id<0)return 0;
+      out->gates[id].in_a=(int16_t)local[a];out->gates[id].in_b=b>=0?(int16_t)local[b]:-1;local[q]=id;
+     }
+    }
+    if(input!=in->input_count||output!=in->output_count)return 0;
+    expanded[iid]=1;
+   }
+   if(g->pin<0||g->pin>=in->output_count||child_outputs[iid][g->pin]<0)return 0;
+   map[i]=child_outputs[iid][g->pin];continue;
+  }
+  if(g->type==CS_OUTPUT){
+   if(g->in_a<0||g->in_a>=i||map[g->in_a]<0||g->in_b!=-1)return 0;
+   int id=cs_add_gate(out,CS_OUTPUT,g->x,g->y,g->name);if(id<0)return 0;
+   out->gates[id].in_a=(int16_t)map[g->in_a];map[i]=id;continue;
+  }
+  if(g->type!=CS_AND&&g->type!=CS_OR&&g->type!=CS_XOR&&g->type!=CS_NOT&&g->type!=CS_NAND&&g->type!=CS_NOR)return 0;
+  if(g->in_a<0||g->in_a>=i||map[g->in_a]<0)return 0;
+  if(g->type==CS_AND||g->type==CS_OR||g->type==CS_XOR||g->type==CS_NAND||g->type==CS_NOR){if(g->in_b<0||g->in_b>=i||map[g->in_b]<0)return 0;}
+  else if(g->in_b!=-1)return 0;
+  int id=cs_add_gate(out,(CsGateType)g->type,g->x,g->y,g->name);if(id<0)return 0;
+  out->gates[id].in_a=(int16_t)map[g->in_a];out->gates[id].in_b=g->in_b>=0?(int16_t)map[g->in_b]:-1;map[i]=id;
+ }
+ return out->gate_count>0;
+}
 int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
                        const int*input_sources,int input_count,int*output_ids,int output_capacity){
  if(!dst||!def||dst==def||input_count<0||output_capacity<0||(!input_sources&&input_count))return 0;
+ CsSim flattened;const CsSim*use=def;
+ int has_nested=0;for(int q=0;q<def->gate_count;q++)if(def->gates[q].type==CS_CUSTOM){has_nested=1;break;}
+ if(has_nested){if(!flatten_definition(def,&flattened))return 0;use=&flattened;}
+ def=use;
  int required_inputs=0,required_outputs=0;
  if(!validate_template(def,&required_inputs,&required_outputs)||required_inputs!=input_count||required_outputs>output_capacity||!output_ids||
     dst->gate_count+required_outputs>CS_MAX_GATES||dst->binding_count+input_count+required_outputs>CS_MAX_BINDINGS)return 0;
@@ -232,7 +301,10 @@ static void compact_templates(CsSim*s);
 int cs_update_custom_chip_instance(CsSim*s,int iid,const CsSim*def){
  if(!s||!def||iid<0||iid>=s->instance_count||s==def)return 0;
  CsInstance*in=&s->instances[iid];if(!in->active)return 0;
- int ni=0,no=0;
+ int ni=0,no=0;CsSim flattened;const CsSim*use=def;
+ int has_nested=0;for(int q=0;q<def->gate_count;q++)if(def->gates[q].type==CS_CUSTOM){has_nested=1;break;}
+ if(has_nested){if(!flatten_definition(def,&flattened))return 0;use=&flattened;}
+ def=use;
  if(!validate_template(def,&ni,&no)||ni!=in->input_count||no!=in->output_count)return 0;
  int tid=-1;uint32_t hash=template_hash(def);
  for(int i=0;i<s->template_count;i++)if(s->templates[i].hash==hash&&template_equal(s,def,&s->templates[i])){tid=i;break;}
