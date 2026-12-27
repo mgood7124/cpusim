@@ -1,0 +1,18 @@
+#ifndef CPUSIM_SIM_H
+#define CPUSIM_SIM_H
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define CS_MAX_GATES 128
+#define CS_MAX_WIRES 256
+#define CS_HISTORY 256
+#define CS_NAME 24
+typedef enum { CS_INPUT=0,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_CUSTOM } CsGateType;
+typedef struct { int type,x,y,in_a,in_b; unsigned char value,previous,enabled; char name[CS_NAME]; } CsGate;
+typedef struct { int from,to,input; } CsWire;
+typedef struct { CsGate gates[CS_MAX_GATES]; CsWire wires[CS_MAX_WIRES]; int gate_count,wire_count; unsigned long long ticks,history_ticks[CS_HISTORY]; unsigned char history_values[CS_HISTORY][CS_MAX_GATES]; int history_head,history_count; unsigned long long total_steps; } CsSim;
+void cs_init(CsSim*); int cs_add_gate(CsSim*,CsGateType,int,int,const char*); int cs_connect(CsSim*,int,int,int); int cs_set_input(CsSim*,int,int); int cs_step(CsSim*); int cs_reverse(CsSim*); void cs_reset(CsSim*); unsigned long long cs_ticks(const CsSim*); int cs_gate_value(const CsSim*,int); int cs_gate_count(const CsSim*); int cs_wire_count(const CsSim*); const CsGate* cs_gate(const CsSim*,int);
+#ifdef __cplusplus
+}
+#endif
+#endif
