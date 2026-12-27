@@ -20,17 +20,22 @@ static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
 static int snap20(int v){return v>=0?((v+10)/20)*20:-(((-v+10)/20)*20);}
 static unsigned int previous_buttons=0;
-static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1;
+static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1, help_scroll_line=0;
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
 static const char *menu_items[5][12]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
- {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected chip"},
+ {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group"},
  {"Toggle breakpoint","Toggle watchpoint",0,0,0},
  {"Save project","Load project",0,0,0},
  {0}
 };
 
 static const char *menu_summary(void){
+ if(menu_page==1){static const char *d[]={"Start or pause continuous simulation ticks.","Advance exactly one simulation tick.","Restore the previous recorded state.","Reset signal values and reverse history."};return menu_cursor<4?d[menu_cursor]:"";}
+ if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Toggle a selected INPUT gate between zero and one.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates."};return menu_cursor<12?d[menu_cursor]:"";}
+ if(menu_page==3){return menu_cursor==0?"Toggle a pause-on-evaluation marker for the selected gate.":"Toggle a pause-on-value-change marker for the selected gate.";}
+ if(menu_page==4){return menu_cursor==0?"Save the current circuit to the PSP memory-stick project path.":"Load the saved circuit, replacing the current design.";}
+
  if(menu_page==0)return "Choose a category. Help opens explanations and device availability.";
  if(menu_page==1){switch(menu_cursor){case 0:return cs_help_entries[0].summary;case 1:return cs_help_entries[1].summary;case 2:return cs_help_entries[2].summary;default:return "Reset clears simulation progress and restores initial gate values.";}}
  if(menu_page==2){if(menu_cursor==10)return cs_help_entries[6].summary;if(menu_cursor==1)return cs_help_entries[8].summary;return "Edit the selected gates and connections. The authoring circuit remains the source of truth.";}
@@ -69,9 +74,22 @@ static void render(void){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
   pspDebugScreenSetXY(2,1);pspDebugScreenPrintf("CPUSim HELP: %s",cs_help_entries[help_detail].title);
-  pspDebugScreenSetXY(2,3);pspDebugScreenPrintf("%s",cs_help_entries[help_detail].details);
-  pspDebugScreenSetXY(2,27);pspDebugScreenPrintf("Android: %s | PSP: %s",cs_help_entries[help_detail].android_status,cs_help_entries[help_detail].psp_status);
-  pspDebugScreenSetXY(2,29);pspDebugScreenPrintf("CIRCLE/CROSS: back to help topics");
+  const char *line=cs_help_entries[help_detail].details;
+  int current=0,shown=0;
+  while(*line&&shown<18){
+   const char *endline=strchr(line,'\n');
+   int len=endline?(int)(endline-line):(int)strlen(line);
+   if(current>=help_scroll_line){
+    char row[96];int n=len<94?len:94;memcpy(row,line,n);row[n]=0;
+    pspDebugScreenSetXY(2,3+shown);pspDebugScreenPrintf("%s",row);shown++;
+   }
+   if(!endline)break;
+   line=endline+1;current++;
+  }
+  pspDebugScreenSetXY(2,23);pspDebugScreenPrintf("Documentation line %d | UP/DOWN scroll",help_scroll_line+1);
+  pspDebugScreenSetXY(2,25);pspDebugScreenPrintf("Android: %s",cs_help_entries[help_detail].android_status);
+  pspDebugScreenSetXY(2,26);pspDebugScreenPrintf("PSP: %s",cs_help_entries[help_detail].psp_status);
+  pspDebugScreenSetXY(2,28);pspDebugScreenPrintf("CIRCLE/CROSS: back to help topics");
  }else if(!keyboard&&!menu){
   /* Draw only grid intersections visible in the 480x272 viewport. */
   int world_left=(int)((0.0f-view_x)/view_zoom)-20;
@@ -114,7 +132,7 @@ static void render(void){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
   draw_text(2,1,"CPUSim - CONTROL MENU");
-  draw_text(2,3,"D-pad: navigate | CROSS: choose / more info | CIRCLE: back");
+  draw_text(2,3,"D-pad: navigate | CROSS: choose | TRIANGLE: more info | CIRCLE: back");
   if(menu_page==0){
    for(int i=0;i<5;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,5+i*2);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
   }else if(menu_page==5){
@@ -206,13 +224,23 @@ int main(void){
    if(pressed(bts,PSP_CTRL_START)){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
    if(pressed(bts,PSP_CTRL_TRIANGLE))keyboard=0;
   }else if(help_detail>=0){
-   if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS))help_detail=-1;
+   if(pressed(bts,PSP_CTRL_UP)&&help_scroll_line>0)help_scroll_line--;
+   if(pressed(bts,PSP_CTRL_DOWN))help_scroll_line++;
+   if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS)){help_detail=-1;help_scroll_line=0;menu=1;menu_page=5;menu_cursor=0;}
   }else if(menu){
    int count=0;
    if(menu_page==0)count=5;else if(menu_page==5)count=CS_HELP_COUNT;else while(count<12&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(pressed(bts,PSP_CTRL_CIRCLE)){if(menu_page==0)menu=0;else{menu_page=0;menu_cursor=0;}}
+   if(pressed(bts,PSP_CTRL_TRIANGLE)&&menu_page>0){
+    int topic=-1;
+    if(menu_page==1){static const int m[]={0,1,2,12};if(menu_cursor<4)topic=m[menu_cursor];}
+    else if(menu_page==2){static const int m[]={13,9,9,14,9,13,10,10,10,13,6,6};if(menu_cursor<12)topic=m[menu_cursor];}
+    else if(menu_page==3)topic=menu_cursor==0?3:4;
+    else if(menu_page==4)topic=7;
+    if(topic>=0){help_detail=topic;help_scroll_line=0;menu=0;}
+   }
    if(pressed(bts,PSP_CTRL_CROSS)){
     if(menu_page==0){menu_page=menu_cursor+1;menu_cursor=0;}
     else if(menu_page==1){
@@ -241,7 +269,7 @@ int main(void){
      if(menu_cursor==0)cs_save(&sim,project_path);
      else if(menu_cursor==1&&cs_load(&sim,project_path)){selected=0;running=0;view_x=view_y=0;view_zoom=1.0f;}
     }else if(menu_page==5){
-     if(menu_cursor>=0&&menu_cursor<CS_HELP_COUNT){help_detail=menu_cursor;menu=0;menu_page=0;menu_cursor=0;}
+     if(menu_cursor>=0&&menu_cursor<CS_HELP_COUNT){help_detail=menu_cursor;help_scroll_line=0;menu=0;menu_page=0;menu_cursor=0;}
     }
    }
   }else{

@@ -299,31 +299,32 @@ public class MainActivity extends Activity {
             PopupMenu menu=new PopupMenu(MainActivity.this,this);
             android.view.Menu root=menu.getMenu();
             android.view.SubMenu edit=root.addSubMenu("Edit circuit");
-            edit.add("Select gate at cursor").setOnMenuItemClickListener(item->{selectGateAtCursor();return true;});
-            edit.add("Clear selection").setOnMenuItemClickListener(item->{clearSelection();invalidate();return true;});
-            edit.add("Select area (drag next)").setOnMenuItemClickListener(item->{areaSelecting=true;Toast.makeText(MainActivity.this,"Drag across the workspace to select gates",Toast.LENGTH_SHORT).show();return true;});
-            edit.add("Copy selection").setOnMenuItemClickListener(item->{copySelection();return true;});
-            edit.add("Cut selection").setOnMenuItemClickListener(item->{copySelection();removeSelection();return true;});
-            edit.add("Paste").setOnMenuItemClickListener(item->{pasteClipboard();return true;});
-            edit.add("Create nested chip from selection").setOnMenuItemClickListener(item->{
+            edit.add("Select gate at cursor — Select the gate beneath the placement cursor.").setOnMenuItemClickListener(item->{selectGateAtCursor();return true;});
+            edit.add("Clear selection — Deselect all gates.").setOnMenuItemClickListener(item->{clearSelection();invalidate();return true;});
+            edit.add("Select area — Drag a rectangle around gates to select them.").setOnMenuItemClickListener(item->{areaSelecting=true;Toast.makeText(MainActivity.this,"Drag across the workspace to select gates",Toast.LENGTH_SHORT).show();return true;});
+            edit.add("Copy selection — Copy selected gates and internal wires.").setOnMenuItemClickListener(item->{copySelection();return true;});
+            edit.add("Cut selection — Copy, then remove selected gates.").setOnMenuItemClickListener(item->{copySelection();removeSelection();return true;});
+            edit.add("Paste — Place a copy of the clipboard at the cursor.").setOnMenuItemClickListener(item->{pasteClipboard();return true;});
+            edit.add("Group selected gates — Organize selected gates in a visual container.").setOnMenuItemClickListener(item->{
                 int count=0;for(int i=0;i<selected.length;i++)if(selected[i])count++;
                 if(count==0){Toast.makeText(MainActivity.this,"Select gates first",Toast.LENGTH_SHORT).show();return true;}
                 final int[] ids=new int[count];int k=0;for(int i=0;i<selected.length;i++)if(selected[i])ids[k++]=i;
                 final android.widget.EditText input=new android.widget.EditText(MainActivity.this);input.setSingleLine(true);input.setText("CHIP");
-                new AlertDialog.Builder(MainActivity.this).setTitle("Create nested chip").setMessage("Group selected gates inside their current container.").setView(input)
-                    .setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{int id=nativeCreateGroup(handle,ids,input.getText().toString());Toast.makeText(MainActivity.this,id>=0?"Chip container created":"Selection must share one parent container",Toast.LENGTH_SHORT).show();invalidate();}).show();
+                new AlertDialog.Builder(MainActivity.this).setTitle("Create gate group").setMessage("This creates a visual group only. It does not create a reusable chip definition or change simulation logic.").setView(input)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{int id=nativeCreateGroup(handle,ids,input.getText().toString());Toast.makeText(MainActivity.this,id>=0?"Gate group created":"Selection must share one parent container",Toast.LENGTH_SHORT).show();invalidate();}).show();
                 return true;
             });
-            edit.add("Ungroup selected chip").setOnMenuItemClickListener(item->{
+            edit.add("Ungroup selected group — Remove the visual container without deleting its gates.").setOnMenuItemClickListener(item->{
                 int group=selectedSource>=0?nativeGateGroup(handle,selectedSource):-1;
                 boolean ok=group>=0&&nativeUngroup(handle,group)!=0;
                 Toast.makeText(MainActivity.this,ok?"Chip ungrouped":"Select a gate inside a chip first",Toast.LENGTH_SHORT).show();invalidate();return true;
             });
+            edit.add("More info: editing — Selection, connections, grouping and clipboard details").setOnMenuItemClickListener(item->{showHelpEntry(13);return true;});
             android.view.SubMenu add=edit.addSubMenu("Add gate");
             String[] names={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};
             for(int type=0;type<names.length;type++){
                 final int gateType=type;
-                add.add(names[type]).setOnMenuItemClickListener(item->{
+                add.add(names[type]+" — "+new String[]{"External signal source.","Expose a signal as an output.","True when both inputs are true.","True when either input is true.","True when inputs differ.","Inverts its input.","Inverts AND.","Inverts OR.","Alternates its signal over time."}[type]).setOnMenuItemClickListener(item->{
                     if(canPlace(cursorX,cursorY)){
                         int id=nativeAddGate(handle,gateType,cursorX,cursorY);
                         if(id>=0){clearSelection();selectedSource=id;selected[id]=true;cursorX+=60;}
@@ -331,7 +332,7 @@ public class MainActivity extends Activity {
                     invalidate();return true;
                 });
             }
-            edit.add("Connect selected to gate at cursor").setOnMenuItemClickListener(item->{
+            edit.add("Connect to gate at cursor — Wire the selected source to the next free input pin.").setOnMenuItemClickListener(item->{
                 int target=gateAtCursor();
                 if(selectedSource>=0&&target>=0&&target!=selectedSource){
                     int pin=nativeGateInputA(handle,target)<0?0:(nativeGateInputB(handle,target)<0?1:-1);
@@ -341,29 +342,33 @@ public class MainActivity extends Activity {
                 }else Toast.makeText(MainActivity.this,"Select a source and target gate",Toast.LENGTH_SHORT).show();
                 invalidate();return true;
             });
-            edit.add("Toggle selected input").setOnMenuItemClickListener(item->{
+            edit.add("Toggle selected input — Change the selected INPUT gate between 0 and 1.").setOnMenuItemClickListener(item->{
                 if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)
                     nativeSetGateInput(handle,selectedSource,nativeGateValue(handle,selectedSource)==0?1:0);
                 invalidate();return true;
             });
             android.view.SubMenu debug=root.addSubMenu("Debugger");
-            debug.add("Toggle breakpoint").setOnMenuItemClickListener(item->{
+            debug.add("Toggle breakpoint — Pause simulation when this gate is evaluated.").setOnMenuItemClickListener(item->{
                 if(selectedSource>=0)nativeSetBreakpoint(handle,selectedSource,nativeIsBreakpoint(handle,selectedSource)==0?1:0);
                 invalidate();return true;
             });
-            debug.add("Toggle watchpoint").setOnMenuItemClickListener(item->{
+            debug.add("Toggle watchpoint — Pause when this gate reaches its watched value.").setOnMenuItemClickListener(item->{
                 if(selectedSource>=0)nativeSetWatchpoint(handle,selectedSource,nativeIsWatchpoint(handle,selectedSource)==0?1:0,nativeGateValue(handle,selectedSource));
                 invalidate();return true;
             });
+            edit.add("More info: gate types — Gate behaviour and input requirements").setOnMenuItemClickListener(item->{showHelpEntry(9);return true;});
             android.view.SubMenu project=root.addSubMenu("Project files");
-            project.add("Save project").setOnMenuItemClickListener(item->{saveProject();return true;});
-            project.add("Load project").setOnMenuItemClickListener(item->{loadProject();return true;});
+            project.add("Save project — Write the current circuit to local project storage.").setOnMenuItemClickListener(item->{saveProject();return true;});
+            project.add("Load project — Replace the current circuit with the saved project.").setOnMenuItemClickListener(item->{loadProject();return true;});
             root.add("Help and feature information").setOnMenuItemClickListener(item->{showHelpCatalog();return true;});
+            debug.add("More info: debugger — Breakpoints and watchpoints").setOnMenuItemClickListener(item->{showHelpEntry(3);return true;});
+            project.add("More info: project files — Save format and load behaviour").setOnMenuItemClickListener(item->{showHelpEntry(7);return true;});
             android.view.SubMenu simulation=root.addSubMenu("Simulation");
-            simulation.add("Run / pause").setOnMenuItemClickListener(item->{running=!running;invalidate();return true;});
-            simulation.add("Step once").setOnMenuItemClickListener(item->{nativeStep(handle);invalidate();return true;});
-            simulation.add("Reverse one step").setOnMenuItemClickListener(item->{nativeReverse(handle);invalidate();return true;});
-            simulation.add("Reset").setOnMenuItemClickListener(item->{running=false;nativeReset(handle);clearSelection();invalidate();return true;});
+            simulation.add("Run / pause — Continuously evaluate simulation ticks.").setOnMenuItemClickListener(item->{running=!running;invalidate();return true;});
+            simulation.add("Step once — Advance the simulation by one tick.").setOnMenuItemClickListener(item->{nativeStep(handle);invalidate();return true;});
+            simulation.add("Reverse one step — Restore the previous recorded simulation state.").setOnMenuItemClickListener(item->{nativeReverse(handle);invalidate();return true;});
+            simulation.add("Reset — Return signal state and tick history to their initial values.").setOnMenuItemClickListener(item->{running=false;nativeReset(handle);clearSelection();invalidate();return true;});
+            simulation.add("More info: simulation — Run, step, reverse and reset").setOnMenuItemClickListener(item->{showHelpEntry(0);return true;});
             menu.show();
         }
         @Override public boolean onKeyDown(int keyCode,KeyEvent event){
@@ -390,7 +395,7 @@ public class MainActivity extends Activity {
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
             text(c,"Android: touch editor | PSP: controller-driven hierarchical menu",14,78,8,Color.rgb(255,190,90));
             text(c,"Both share simulation, save format and debugger markers",14,90,8,Color.LTGRAY);
-            text(c,"Nested chip containers: select gates, then Edit > Create nested chip",14,102,8,Color.LTGRAY);
+            text(c,"Visual groups: select gates, then Edit > Group selected gates",14,102,8,Color.LTGRAY);
             int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
             else text(c,"D-pad: 20px grid | drag gates/pan | pinch zoom",14,62,9,Color.LTGRAY);
