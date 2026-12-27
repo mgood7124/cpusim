@@ -21,7 +21,7 @@ static int menu=0, menu_page=0, menu_cursor=0;
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files"};
 static const char *menu_items[4][5]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
- {"Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate"},
+ {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate"},
  {"Toggle breakpoint","Toggle watchpoint",0,0,0},
  {"Save project","Load project",0,0,0}
 };
@@ -86,7 +86,7 @@ static void render(void){
   if(menu_page==0){
    for(int i=0;i<4;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
   }else{
-   for(int i=0;i<5&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
+   for(int i=0;i<6&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
   }
   pspDebugScreenSetTextColor(0xffffffff);
   pspDebugScreenSetXY(2,24);pspDebugScreenPrintf("Gate %d: %s",selected,selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"none");
@@ -140,7 +140,7 @@ int main(void){
    if(pressed(bts,PSP_CTRL_TRIANGLE))keyboard=0;
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=4;else while(count<5&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=4;else while(count<6&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(pressed(bts,PSP_CTRL_CIRCLE)){if(menu_page==0)menu=0;else{menu_page=0;menu_cursor=0;}}
@@ -152,11 +152,12 @@ int main(void){
      else if(menu_cursor==2)cs_reverse(&sim);
      else if(menu_cursor==3)cs_reset(&sim);
     }else if(menu_page==2){
-     if(menu_cursor==0&&placement_valid){int id=cs_add_gate(&sim,(CsGateType)add_type,cursor_x,cursor_y,"GATE");if(id>=0){selected=id;cursor_x=snap20(cursor_x+60);cursor_y=snap20(cursor_y);}}
-     else if(menu_cursor==1){static const int types[]={CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_INPUT,CS_OUTPUT};int i=0;while(i<9&&types[i]!=add_type)i++;add_type=types[(i+1)%9];}
-     else if(menu_cursor==2&&sim.gate_count>1){int target=(selected+1)%sim.gate_count;if(cs_connect(&sim,selected,target,wire_pin))wire_pin=1-wire_pin;}
-     else if(menu_cursor==3&&selected>=0&&selected<sim.gate_count&&sim.gates[selected].type==CS_INPUT)cs_set_input(&sim,selected,!sim.gates[selected].value);
-     else if(menu_cursor==4)begin_keyboard();
+     if(menu_cursor==0){selected=-1;for(int i=0;i<sim.gate_count;i++){CsGate *g=&sim.gates[i];if(cursor_x>=g->x-34&&cursor_x<g->x+34&&cursor_y>=g->y-20&&cursor_y<g->y+20){selected=i;break;}}}
+     else if(menu_cursor==1&&placement_valid){int id=cs_add_gate(&sim,(CsGateType)add_type,cursor_x,cursor_y,"GATE");if(id>=0){selected=id;cursor_x=snap20(cursor_x+60);cursor_y=snap20(cursor_y);}}
+     else if(menu_cursor==2){static const int types[]={CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_INPUT,CS_OUTPUT};int i=0;while(i<9&&types[i]!=add_type)i++;add_type=types[(i+1)%9];}
+     else if(menu_cursor==3&&sim.gate_count>1){int target=(selected+1)%sim.gate_count;if(cs_connect(&sim,selected,target,wire_pin))wire_pin=1-wire_pin;}
+     else if(menu_cursor==4&&selected>=0&&selected<sim.gate_count&&sim.gates[selected].type==CS_INPUT)cs_set_input(&sim,selected,!sim.gates[selected].value);
+     else if(menu_cursor==5)begin_keyboard();
     }else if(menu_page==3&&selected>=0&&selected<sim.gate_count){
      if(menu_cursor==0)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
      else if(menu_cursor==1)cs_set_watchpoint(&sim,selected,!sim.watchpoints[selected],sim.gates[selected].value);
