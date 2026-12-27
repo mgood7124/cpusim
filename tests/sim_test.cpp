@@ -35,11 +35,12 @@ static void test_advanced_redpiler_passes(){
  assert(cs_connect(&s,in,nand,0)&&cs_connect(&s,in,nand,1)&&cs_connect(&s,in,nor,0)&&cs_connect(&s,in,nor,1));
  assert(cs_connect(&s,xor,constpass,0)&&cs_connect(&s,b,constpass,1));
  cs_set_input(&s,a,1);cs_set_input(&s,b,1);
- cs_set_input(&s,in,1);cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);assert(cs_step(&s));
+ cs_set_input(&s,in,1);cs_set_profiling(&s,1);cs_profile_reset(&s);cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);assert(cs_step(&s));
  assert(cs_gate_value(&s,and1)==1&&cs_gate_value(&s,and2)==1&&cs_gate_value(&s,id)==1&&cs_gate_value(&s,xor)==0);
  assert(cs_gate_value(&s,not1)==0&&cs_gate_value(&s,not2)==1&&cs_gate_value(&s,out0)==1&&cs_gate_value(&s,out1)==0);
  assert(s.optimized_kind[and2]==1&&s.optimized_kind[xor]==2&&s.optimized_kind[not2]==1&&s.optimized_kind[cse2]==1&&s.optimized_kind[nand]==3&&s.optimized_kind[nor]==3&&s.optimized_kind[constpass]==1);
  assert(cs_gate_value(&s,cse1)==1&&cs_gate_value(&s,cse2)==1&&cs_gate_value(&s,nand)==0&&cs_gate_value(&s,nor)==0&&cs_gate_value(&s,constpass)==1);
+ CsProfile profile;assert(cs_profile_get(&s,&profile));assert(profile.plan_rebuilds==1&&profile.optimized_nodes>0&&profile.constant_folds>0&&profile.coalesced_nodes>0);
 }
 
 static void test_connection_link_normalization(){
