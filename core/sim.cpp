@@ -25,7 +25,7 @@ static int validate_template(const CsSim*d,int*inputs,int*outputs){
  for(int i=0;i<d->gate_count;i++){
   const CsGate*g=&d->gates[i];
   if(!g->enabled)return 0;
-  if(g->type==CS_INPUT){(*inputs)++;continue;}
+  if(g->type==CS_INPUT){if(g->in_a!=-1||g->in_b!=-1)return 0;(*inputs)++;continue;}
   if(g->type==CS_OUTPUT)(*outputs)++;
   else if(g->type!=CS_AND&&g->type!=CS_OR&&g->type!=CS_XOR&&g->type!=CS_NOT&&g->type!=CS_NAND&&g->type!=CS_NOR)return 0;
   if(g->in_a<0||g->in_a>=i)return 0;
@@ -150,6 +150,20 @@ static void compact_bindings(CsSim*s){
   for(int j=0;j<n;j++)s->bindings[out++]=s->bindings[old+j];
  }
  s->binding_count=out;
+}
+static void compact_templates(CsSim*s){
+ int map[CS_MAX_TEMPLATES];for(int i=0;i<CS_MAX_TEMPLATES;i++)map[i]=-1;
+ CsTemplate nt[CS_MAX_TEMPLATES];CsTemplateGate ng[CS_MAX_TEMPLATE_GATES];int tc=0,gc=0;
+ for(int old=0;old<s->template_count;old++){
+  int used=0;for(int i=0;i<s->instance_count;i++)if(s->instances[i].active&&s->instances[i].template_id==old){used=1;break;}
+  if(!used)continue;
+  nt[tc]=s->templates[old];nt[tc].gate_offset=(int16_t)gc;map[old]=tc;
+  for(int q=0;q<s->templates[old].gate_count;q++)ng[gc++]=s->template_gates[s->templates[old].gate_offset+q];
+  tc++;
+ }
+ for(int i=0;i<s->instance_count;i++)if(s->instances[i].active)s->instances[i].template_id=(int8_t)map[s->instances[i].template_id];
+ memcpy(s->templates,nt,(size_t)tc*sizeof(CsTemplate));memcpy(s->template_gates,ng,(size_t)gc*sizeof(CsTemplateGate));
+ s->template_count=tc;s->template_gate_count=gc;
 }
 int cs_remove_gate(CsSim*s,int id){
  if(!s||id<0||id>=s->gate_count)return 0;
