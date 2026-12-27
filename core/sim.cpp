@@ -167,7 +167,7 @@ int cs_create_custom_chip_from_selection(CsSim*s,const int*ids,int count,int x,i
 }
 int cs_update_custom_chip_instance_from_selection(CsSim*s,int iid,const int*ids,int count){
  if(!s||!ids||iid<0||iid>=s->instance_count||count<=0||count>CS_MAX_GATES)return 0;
- int map[CS_MAX_GATES],inputs=0;
+ int map[CS_MAX_GATES];
  for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;
  for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||map[id]>=0)return 0;map[id]=-2;if(n&&ids[n-1]>=id)return 0;}
  int minx=32767,miny=32767;
@@ -177,7 +177,7 @@ int cs_update_custom_chip_instance_from_selection(CsSim*s,int iid,const int*ids,
   const CsGate*g=&s->gates[ids[n]];
   if(g->type==CS_CLOCK||g->type==CS_CUSTOM||!g->enabled)return 0;
   int id=cs_add_gate(&def,(CsGateType)g->type,g->x-minx,g->y-miny,g->name);if(id!=n)return 0;
-  map[ids[n]]=id;if(g->type==CS_INPUT)inputs++;
+  map[ids[n]]=id;
  }
  for(int n=0;n<count;n++){
   const CsGate*g=&s->gates[ids[n]];CsGate*q=&def.gates[n];
