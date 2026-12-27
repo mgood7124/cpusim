@@ -29,6 +29,16 @@ static const char *menu_items[5][12]={
  {"Save project","Load project",0,0,0},
  {"Run / pause","Single step","Reverse step","Breakpoints","Watchpoints","Optimization levels","Chip containers","Save / load","Grid placement",0}
 };
+
+static const char *menu_summary(void){
+ if(menu_page==0)return "Choose a category. Help opens explanations and device availability.";
+ if(menu_page==1){switch(menu_cursor){case 0:return cs_help_entries[0].summary;case 1:return cs_help_entries[1].summary;case 2:return cs_help_entries[2].summary;default:return "Reset clears simulation progress and restores initial gate values.";}}
+ if(menu_page==2){if(menu_cursor==10)return cs_help_entries[6].summary;if(menu_cursor==1)return cs_help_entries[8].summary;return "Edit the selected gates and connections. The authoring circuit remains the source of truth.";}
+ if(menu_page==3){return menu_cursor==0?cs_help_entries[3].summary:cs_help_entries[4].summary;}
+ if(menu_page==4)return cs_help_entries[7].summary;
+ if(menu_page==5&&menu_cursor>=0&&menu_cursor<CS_HELP_COUNT)return cs_help_entries[menu_cursor].summary;
+ return "";
+}
 static const char *project_path="ms0:/PSP/GAME/CPUSIM/circuit.cps";
 static char edit_name[CS_NAME];
 static const char *keys[4]={"ABCDEFGHIJ","KLMNOPQRST","UVWXYZ0123","456789-_ ."};
@@ -110,8 +120,10 @@ static void render(void){
   }else{
    for(int i=0;i<12&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
   }
+  pspDebugScreenSetTextColor(0xffdfffff);
+  pspDebugScreenSetXY(2,23);pspDebugScreenPrintf("%s",menu_summary());
   pspDebugScreenSetTextColor(0xffffffff);
-  pspDebugScreenSetXY(2,24);pspDebugScreenPrintf("Gate %d: %s",selected,selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"none");
+  pspDebugScreenSetXY(2,28);pspDebugScreenPrintf("Gate %d: %s",selected,selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"none");
  }else{
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);draw_text(1,1,"CPUSim - CUSTOM NAME KEYBOARD");
