@@ -105,11 +105,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-psp
-          path: cpusim-psp.zip
+          path: dist/psp/
 
   publish:
     name: Publish GitHub release
-    needs: [android, psp]
+    needs: [android, psp, core-tests]
     if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.android.outputs.signed == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -134,7 +134,7 @@ jobs:
           mkdir -p release
           cp dist/cpusim-android/cpusim-android.zip release/
           unzip -p release/cpusim-android.zip android/cpusim-android.apk > release/cpusim-android.apk
-          cp dist/cpusim-psp/cpusim-psp.zip release/
+          (cd dist/cpusim-psp && zip -qr ../../release/cpusim-psp.zip .)
           VERSION="${REF_NAME}"
           ANDROID_SHA256="$(sha256sum release/cpusim-android.apk | cut -d' ' -f1)"
           ANDROID_BUNDLE_SHA256="$(sha256sum release/cpusim-android.zip | cut -d' ' -f1)"
