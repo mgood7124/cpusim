@@ -67,6 +67,50 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
  return out;
 }
 
+/* Materialize an instance's shared immutable template into a normal editable
+   CsSim. The caller edits this private copy; no shared template is mutated. */
+int cs_copy_custom_chip_definition(const CsSim*s,int iid,CsSim*out,int*input_sources,int input_capacity,int*output_ids,int output_capacity){
+ if(!s||!out||iid<0||iid>=s->instance_count)return 0;
+ const CsInstance*in=&s->instances[iid];
+ if(!in->active||in->template_id<0||in->template_id>=s->template_count)return 0;
+ if(in->input_count>input_capacity||in->output_count>output_capacity||
+    (in->input_count&&!input_sources)||(in->output_count&&!output_ids))return 0;
+ const CsTemplate*t=&s->templates[in->template_id];
+ CsSim tmp;cs_init(&tmp);
+ int outputs=0;
+ for(int i=0;i<t->gate_count;i++){
+  const CsTemplateGate*g=&s->template_gates[t->gate_offset+i];
+  int id=cs_add_gate(&tmp,(CsGateType)g->type,0,i*20,g->type==CS_INPUT?"INPUT":g->type==CS_OUTPUT?"OUTPUT":"GATE");
+  if(id!=i)return 0;
+  tmp.gates[i].in_a=g->in_a;tmp.gates[i].in_b=g->in_b;
+  if(g->type==CS_OUTPUT)output_ids[outputs++]=s->bindings[in->binding_offset+in->input_count+outputs-1].gate;
+ }
+ int pin=0;
+ for(int i=0;i<in->input_count;i++)input_sources[i]=s->bindings[in->binding_offset+i].gate;
+ if(outputs!=in->output_count)return 0;
+ (void)pin;
+ *out=tmp;return tmp.gate_count;
+}
+/* Copy-on-write replacement: the edited instance keeps its visible output
+   proxy IDs, names, positions, wires and debugger references. */
+int cs_update_custom_chip_instance(CsSim*s,int iid,const CsSim*def){
+ if(!s||!def||iid<0||iid>=s->instance_count||s==def)return 0;
+ CsInstance*in=&s->instances[iid];if(!in->active)return 0;
+ int ni=0,no=0;
+ if(!validate_template(def,&ni,&no)||ni!=in->input_count||no!=in->output_count)return 0;
+ int tid=-1;uint32_t hash=template_hash(def);
+ for(int i=0;i<s->template_count;i++)if(s->templates[i].hash==hash&&template_equal(s,def,&s->templates[i])){tid=i;break;}
+ if(tid<0){
+  if(s->template_count>=CS_MAX_TEMPLATES||s->template_gate_count+def->gate_count>CS_MAX_TEMPLATE_GATES)return 0;
+  tid=s->template_count++;CsTemplate*t=&s->templates[tid];t->gate_offset=(uint8_t)s->template_gate_count;t->gate_count=(uint8_t)def->gate_count;t->hash=hash;
+  for(int i=0;i<def->gate_count;i++){CsTemplateGate*g=&s->template_gates[s->template_gate_count++];g->type=def->gates[i].type;g->in_a=(int8_t)def->gates[i].in_a;g->in_b=(int8_t)def->gates[i].in_b;}
+ }
+ in->template_id=(int8_t)tid;
+ s->history_head=s->history_count=0;s->stop_reason=0;s->stop_gate=-1;
+ for(int i=0;i<in->output_count;i++){int id=s->bindings[in->binding_offset+in->input_count+i].gate;if(id>=0&&id<s->gate_count)s->gates[id].value=0;}
+ return 1;
+}
+
 static int group_is_descendant(const CsSim*s,int child,int ancestor){
  int guard=0;
  while(child>=0&&child<s->group_count&&guard++<CS_MAX_GROUPS){
