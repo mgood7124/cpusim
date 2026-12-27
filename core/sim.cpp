@@ -354,7 +354,9 @@ static void compile_execution_plan(CsSim*s){
   if(a<0||a>=i||(g->type!=CS_NOT&&(b<0||b>=i)))continue;
   for(int j=0;j<i;j++){
    CsGate*q=&s->gates[j];if(!q->enabled||q->type!=g->type||s->optimized_kind[j]!=0||!pure_gate(q->type))continue;
-   int qa=q->in_a,qb=q->in_b;if(qa>=0&&qa<j)qa=optimized_root(s,qa);if(qb>=0&&qb<j)qb=optimized_root(s,qb);
+   int qa=q->in_a,qb=q->in_b;
+   if(qa<0||qa>=j||(g->type!=CS_NOT&&(qb<0||qb>=j)))continue;
+   qa=optimized_root(s,qa);if(g->type!=CS_NOT)qb=optimized_root(s,qb);
    if((q->type==CS_AND||q->type==CS_OR||q->type==CS_XOR||q->type==CS_NAND||q->type==CS_NOR)&&qa>qb){int z=qa;qa=qb;qb=z;}
    if(qa==a&&(g->type==CS_NOT||qb==b)){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)j;break;}
   }
