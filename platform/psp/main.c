@@ -21,9 +21,9 @@ static int snap20(int v){return v>=0?((v+10)/20)*20:-(((-v+10)/20)*20);}
 static unsigned int previous_buttons=0;
 static int menu=0, menu_page=0, menu_cursor=0;
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files"};
-static const char *menu_items[4][10]={
+static const char *menu_items[4][12]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
- {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish"},
+ {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Create nested chip","Ungroup selected chip"},
  {"Toggle breakpoint","Toggle watchpoint",0,0,0},
  {"Save project","Load project",0,0,0}
 };
@@ -76,6 +76,7 @@ static void render(void){
    line(sx,sy,ex,sy,0x07ff);line(ex,sy,ex,ey,0x07ff);
    line(ex,ey,sx,ey,0x07ff);line(sx,ey,sx,sy,0x07ff);
   }
+  for(int gi=0;gi<cs_group_count(&sim);gi++)if(cs_group_active(&sim,gi)){int l,t,r,b;if(cs_group_bounds(&sim,gi,&l,&t,&r,&b)){line(vx(l),vy(t),vx(r),vy(t),0x9d7f);line(vx(r),vy(t),vx(r),vy(b),0x9d7f);line(vx(r),vy(b),vx(l),vy(b),0x9d7f);line(vx(l),vy(b),vx(l),vy(t),0x9d7f);}}
   for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
   for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=selected_set[i]?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   placement_valid=can_place(cursor_x,cursor_y);
@@ -98,7 +99,7 @@ static void render(void){
   if(menu_page==0){
    for(int i=0;i<4;i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_roots[i]);}
   }else{
-   for(int i=0;i<10&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
+   for(int i=0;i<12&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
   }
   pspDebugScreenSetTextColor(0xffffffff);
   pspDebugScreenSetXY(2,24);pspDebugScreenPrintf("Gate %d: %s",selected,selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"none");
@@ -177,7 +178,7 @@ int main(void){
    if(pressed(bts,PSP_CTRL_TRIANGLE))keyboard=0;
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=4;else while(count<10&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=4;else while(count<12&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(pressed(bts,PSP_CTRL_CIRCLE)){if(menu_page==0)menu=0;else{menu_page=0;menu_cursor=0;}}
@@ -199,6 +200,8 @@ int main(void){
      else if(menu_cursor==7){copy_selection();cut_selection();}
      else if(menu_cursor==8)paste_selection();
      else if(menu_cursor==9){if(!area_anchor){area_x=cursor_x;area_y=cursor_y;area_anchor=1;}else{area_select();area_anchor=0;}}
+     else if(menu_cursor==10){int ids[CS_MAX_GATES],n=0;for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;int id=cs_create_group(&sim,ids,n,"CHIP");if(id<0)pspDebugScreenPrintf("Cannot group mixed parent selections");}
+     else if(menu_cursor==11&&selected>=0){int group=cs_gate_group(&sim,selected);if(group>=0)cs_ungroup(&sim,group);}
     }else if(menu_page==3&&selected>=0&&selected<sim.gate_count){
      if(menu_cursor==0)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
      else if(menu_cursor==1)cs_set_watchpoint(&sim,selected,!sim.watchpoints[selected],sim.gates[selected].value);
