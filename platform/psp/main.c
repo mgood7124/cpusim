@@ -43,8 +43,10 @@ static void render(void){
   draw_text(0,2,"UP/DOWN: toggle selected input   LEFT/RIGHT: select gate");
   if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s  (TRIANGLE: rename)",sim.gates[selected].name);}
   draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+D-pad: move gate (20 grid)");
-  draw_text(0,7,"TRIANGLE: rename");
-  pspDebugScreenSetXY(0,8);pspDebugScreenPrintf("Zoom: %d%%", (int)(view_zoom*100));
+  draw_text(0,7,"TRIANGLE: rename | SELECT+D-pad: move on 20 grid");
+  pspDebugScreenSetXY(0,8);pspDebugScreenPrintf("Zoom: %d%% | PSP demo: no add/wire edit/save/load", (int)(view_zoom*100));
+  draw_text(0,9,"No PSP debugger UI; core has break/watch + project save/load.");
+  draw_text(0,10,"Android-only: touch gestures + APK installer; see README.");
  }else{
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);draw_text(1,1,"CPUSim - CUSTOM NAME KEYBOARD");
