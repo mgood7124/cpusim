@@ -1,16 +1,42 @@
 # CPUSim — portable 2D logic simulator
 
-A lightweight digital logic sandbox targeting Android 7.0 (API 24+) and PlayStation Portable custom firmware.
+CPUSim targets Android 7.0 (API 24+) and PlayStation Portable custom firmware (PSP CFW). Both frontends use the same portable C++11 simulation engine and the same project file format. A feature being absent from a frontend does not necessarily mean the engine cannot do it: the frontend must also provide controls, rendering, storage access and platform integration.
 
-## Architecture
+## Shared architecture and compatibility policy
 
-The portable C++11 core uses fixed-size storage for constrained devices. It provides AND, OR, XOR, NOT, NAND, NOR, input, output and clock components, editable 2D positions, wires, deterministic tick evaluation, bounded reverse-step history, gate breakpoints and value watchpoints. The portable versioned project format saves gate types, positions, connections, current values and debugger markers, and validates loaded files before replacing the live circuit.
+The simulation rules and circuit data model live in `core/`. Android JNI and the PSP native frontend call that same core; platform-specific code is limited to presentation, input, storage and operating-system integration. Keep simulation behavior in the core wherever possible. When a feature genuinely needs different device interaction, implement equivalent operations using the device's natural controls and document any remaining gap here and in the UI.
 
-Reusable circuits can be authored as a separate `CsSim` definition and instantiated with `cs_add_custom_chip`. The instance copies its internal gates and wires into the destination circuit, maps its input pins to existing source gates, and returns the instantiated output gate IDs. Since the result is flattened, nested definitions can be composed without runtime heap allocation.
+The core provides:
+- Input, output, AND, OR, XOR, NOT, NAND, NOR and clock gates.
+- Gate positioning, two-input wire connections and deterministic tick evaluation.
+- Bounded reverse-step history (256 states), breakpoints and value watchpoints.
+- Versioned project save/load with validation before replacing the live circuit.
+- Reusable custom-circuit instantiation via `cs_add_custom_chip`; definitions are flattened into ordinary gates and wires.
+- Fixed capacities: 128 gates, 256 wires; gate labels up to 23 visible characters.
 
-## Android application
+## Feature availability by device
 
-The Android project is in `platform/android`. It targets API 24+, uses a Java Canvas frontend and the shared C++ engine through JNI. The current starter UI demonstrates a small editable-by-controls logic circuit with input toggles, run/pause, step, reverse and reset. On startup it checks the latest GitHub release, downloads the standalone APK only after user confirmation, verifies SHA-256, and hands installation to Android's package installer. Android may require the user to allow installs from this source. The updater is enabled only in APKs signed with the repository's stable release key; development/debug APKs deliberately disable it.
+| Feature | Shared engine | Android frontend | PSP frontend | Why a frontend may lack it |
+|---|---|---|---|---|
+| Logic gates and simulation | Yes | Yes | Yes | Same core evaluation on both devices. |
+| Inputs, outputs and wire connections | Yes | Touch toggle/connect | Sample circuit and input toggle; no wire-edit UI | PSP currently prioritizes a compact controller demo; wire-edit navigation and pin selection are not implemented. |
+| Add gates | Yes | AND button only | No add-gate menu | Android has a minimal touch toolbar; PSP has no gate palette/menu yet. |
+| Move gates | Yes | Drag, 20-unit snap | SELECT + D-pad, 20-unit snap | Different input methods; both move the same core coordinates. |
+| Workspace navigation | N/A (view state) | Drag empty space to pan; pinch zoom 35–300% | Analog stick pan; L/R zoom 40–250% | Touch gestures are not available on PSP; PSP uses its analog stick and triggers. |
+| Grid | N/A (view) | Visible 20-unit dot grid and snapped placement/movement | Visible zoom-aware 20-unit dot grid and snapped selected-gate movement | Grid is a frontend alignment aid, not simulation logic. |
+| Run/pause, step, reverse, reset | Yes | Yes | Yes | Controls differ by device. |
+| Breakpoints | Yes | Long-press a gate to toggle | Not exposed in current PSP UI | PSP UI has not yet allocated a controller action/status workflow for debugger markers. |
+| Watchpoints | Yes | Not exposed in current Android UI | Not exposed in current PSP UI | Core API exists; neither frontend currently has a watchpoint editor. |
+| Project save/load | Yes | App-private file, save/load buttons | Not exposed | Android uses app-private storage and touch buttons. PSP needs a Memory Stick path, file-selection UX and controller-friendly confirmation flow. |
+| Gate renaming | Core stores names | Not exposed in current Android UI | Custom on-screen keyboard | PSP avoids the slow system keyboard and uses its own controller-driven text entry. |
+| Custom-chip instantiation | Yes, flattened | No chip authoring/instance UI | No chip authoring/instance UI | The core API can clone/flatten a definition, but neither frontend has a chip editor, pin mapping dialog or visual grouping. |
+| Release updater | No (platform service) | Startup release check, confirmation, SHA-256 check and installer handoff on release-signed builds | No updater | Android provides package-installer APIs; PSP update installation needs a separate CFW/Memory Stick workflow. |
+
+**Important:** “Not exposed” means the current device UI does not offer the operation; it does not mean the shared engine lacks the underlying simulation capability. The reason is listed per feature above. Platform-only features (touch gestures, PSP controller navigation, Android package installation) cannot be identical in implementation, but should have equivalent user-facing outcomes where practical.
+
+## Android
+
+The Android project is in `platform/android`. It uses a Java Canvas frontend and JNI to access the shared C++ engine. The current editor supports circuit rendering, input toggles, run/pause, step, reverse, reset, adding an AND gate, connecting selected gates, dragging gates, pan/zoom, breakpoints, and save/load. The startup updater is enabled only for release-signed builds. It asks before downloading, checks the APK SHA-256 against the release manifest, and hands installation to Android's package installer; Android may require permission to install from this source.
 
 Build locally with Android SDK/NDK and Gradle 8.7:
 ```sh
@@ -20,7 +46,9 @@ gradle assembleDebug
 
 ## PSP
 
-Install [pspdev](https://github.com/pspdev/pspdev), then run `make` in `platform/psp`. The native shell uses PSP controller and framebuffer APIs and builds `EBOOT.PBP`. Use the analog stick to pan the circuit, L/R triggers to zoom (40–250%), and the visible 20-world-unit dot grid as an alignment reference. Hold SELECT and press a D-pad direction to move the selected gate by one 20-world-unit grid interval; movement snaps the gate to the grid first. Without SELECT, LEFT/RIGHT selects a gate and UP/DOWN toggles a selected input. Press TRIANGLE while a gate is selected to open the custom on-screen name keyboard; use the D-pad to select characters, CROSS to insert, CIRCLE to delete, START to accept, and TRIANGLE to cancel. This keyboard edits the selected gate's label locally and does not invoke the PSP system keyboard.
+Install [pspdev](https://github.com/pspdev/pspdev), then run `make` in `platform/psp`. The native shell builds `EBOOT.PBP` and currently demonstrates a sample circuit. Controls: START run/pause, CROSS step, CIRCLE reverse, SQUARE reset, LEFT/RIGHT select a gate, UP/DOWN toggle a selected input, analog stick pan, L/R zoom (40–250%), and SELECT+D-pad move the selected gate by one 20-world-unit grid interval (snapping to the grid first). TRIANGLE opens the custom on-screen name keyboard; D-pad selects characters, CROSS inserts, CIRCLE deletes, START accepts, TRIANGLE cancels. The keyboard does not invoke the PSP system keyboard.
+
+The PSP framebuffer is 480×272. Content outside the viewport is clipped. The grid is drawn only for visible intersections. The PSP frontend does not yet provide add-gate, wire-edit, breakpoint/watchpoint, project save/load or custom-chip controls. Reasons and corresponding Android availability are listed in the matrix above.
 
 ## Tests
 
@@ -30,12 +58,17 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-## Releases and update feed
+## Releases and signing
 
-GitHub Actions builds Android and PSP packages. A single concurrency group with `cancel-in-progress: true` cancels older runs when a newer commit arrives; branch-head checks prevent stale commits from publishing. Release assets include `cpusim-android.apk`, the Android bundle, `cpusim-psp.zip`, and `update-manifest.json`. The manifest includes commit identity, package URLs and SHA-256 checksums. The Android updater restricts downloads to `github.com/mgood7124/cpusim` release URLs and explains that a checksum hosted alongside the APK is not independent publisher authentication. CI generates a cryptographically random password on first key creation and publishes it as `cpusim-signing-password.txt` alongside the AES-256 encrypted keystore in the dedicated prerelease `cpusim-signing-key`. Later builds restore both assets and reuse the same signing identity. The password and keystore are intentionally PUBLIC: anyone can download them, recover the signing key, and sign an APK that Android will regard as having the same signing identity. This project accepts that copying and impersonation risk; the signing identity and repository download URL do not prove that a particular APK was built or published by mgood7124. Do not install APKs from untrusted sources. Existing installations signed with a previous key may not accept updates if the signing identity is replaced. For migration from the older secret-based setup, configure `CPUSIM_KEYSTORE_PASSWORD` once so CI can decrypt the existing keystore, rotate it to a generated password, and publish both assets; after migration the secret is no longer needed. If no signing backup exists, CI creates a new random identity and publishes it.
+GitHub Actions builds Android and PSP packages. Release assets are intended to include `cpusim-android.apk`, the Android bundle, `cpusim-psp.zip` and `update-manifest.json`. The manifest includes commit identity, package URLs and SHA-256 checksums. The Android updater restricts downloads to `github.com/mgood7124/cpusim` release URLs and explains that a checksum hosted alongside the APK is not independent publisher authentication.
 
-## Current limitations
+CI creates a random password and publishes it with an AES-256 encrypted keystore in the dedicated prerelease `cpusim-signing-key`. The password and keystore are intentionally PUBLIC: anyone can recover the signing key and sign an APK that Android regards as having the same signing identity. This accepts copying and impersonation risk; the signing identity and repository download URL do not prove that a particular APK was built or published by mgood7124. Do not install APKs from untrusted sources. Replacing the key may prevent existing installations from accepting updates and may require reinstalling.
 
-The Android frontend now has a pannable, pinch-zoomable 2D workspace with a 20-pixel placement grid, but it is not yet a full drag-and-drop palette or hierarchical chip editor. The PSP frontend is a compact controller-driven editor/demo with gate renaming via its custom on-screen keyboard; it is not yet a full visual circuit designer. The shared core has fixed capacities of 128 gates and 256 wires, and gate labels are limited to 23 visible characters plus the terminator.
+## Known limitations
 
-There is no enforced logical grid size in the core: gate positions are pixel coordinates. Android snaps gate moves and new placements to a 20-pixel visual grid; panning and pinch zoom are frontend viewport transforms and do not alter saved circuit coordinates. The PSP view is a fixed 480x272 framebuffer; objects outside that viewport are clipped. The PSP viewport now supports a zoom-aware 20-world-unit dot grid, analog-stick panning and L/R-trigger zoom (40–250%), and supports discrete grid-snapped gate movement with SELECT+D-pad, but still has no automatic layout, collision avoidance, or drag-to-place editor. PSP viewport navigation is not yet persisted with the project. Android's current starter screen also does not yet provide a flexible chip-grid workspace. A custom-chip instance is flattened into ordinary gates and wires rather than displayed as a single grouped block; visual hierarchy, chip boundary/pin layout, resize/reflow, and a dedicated chip editor remain future work. Richer watchpoint controls and a full PSP update client are also not implemented. Android save/load controls persist the current project in the app-private files directory. SPS is a frontend measurement and should be measured over a rolling wall-clock interval; simulated tick frequency is separate.
+- The feature matrix above is the authoritative per-device inventory; frontend gaps are explicit and should be updated whenever a feature changes.
+- Android's workspace is not yet a full drag-and-drop gate palette or hierarchical chip editor.
+- PSP is currently a compact controller-driven sample-circuit editor, not a full visual circuit designer.
+- Custom-chip instances are flattened into ordinary gates and wires. There is no visual grouping, chip boundary/pin layout, resize/reflow or dedicated chip editor.
+- PSP viewport navigation is not persisted with the project.
+- The core uses fixed-capacity storage (128 gates/256 wires); labels are limited to 23 visible characters.
