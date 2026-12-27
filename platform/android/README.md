@@ -18,7 +18,9 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Action
 - Run/pause, single-step, reverse-step and reset.
 - Circuit rendering, tick/SPS status and a 20-unit alignment grid.
 - Drag gates with 20-unit snapping; drag empty space to pan; pinch to zoom.
-- Add an AND gate, select/connect gates, and long-press a gate to toggle its breakpoint.
+- D-pad moves the selected gate in 20-unit increments, or moves the placement cursor when no gate is selected; touch dragging also snaps to the same grid and rejects overlap.
+- Long-press a gate or empty workspace to open a hierarchical context menu: Edit circuit (select/clear, add any supported basic gate, connect selected source to the next free target pin, toggle selected input), Debugger (breakpoint/watchpoint), Simulation (run, step, reverse, reset), and Project files (save/load).
+- The placement cursor is translucent green when valid and red when blocked; invalid placement is rejected.
 - Save/load the current circuit in app-private storage. The portable file format preserves gate layout, connections, values and debugger markers.
 - Startup release check on release-signed builds, user-confirmed APK download, repository-host restriction, SHA-256 verification and Android package-installer handoff.
 
@@ -28,7 +30,7 @@ Android's package installer may require permission to install apps from this sou
 
 Both platforms use the same core for logic evaluation, gate data, stepping, reverse history, breakpoints/watchpoints and project serialization. The current Android UI exposes only part of that API:
 
-- **Not exposed on Android yet:** watchpoint creation/editing, gate renaming, custom-chip authoring/instantiation UI, full gate palette and richer pin/wire editing. These need dedicated touch controls and editor workflows; their absence is a frontend gap, not a different simulation engine.
+- **Not exposed on Android yet:** gate renaming, custom-chip authoring/instantiation UI, arbitrary pin selection, and a visual nested-chip editor. The context menu can add all basic gate types and connect a selected source to the next free target pin. These need dedicated touch controls and editor workflows; their absence is a frontend gap, not a different simulation engine.
 - **PSP-only interaction:** the custom controller-driven on-screen name keyboard and discrete SELECT+D-pad gate movement. Android uses touch drag and currently has no gate-name editor.
 - **Android-only interaction/services:** pinch zoom, touch panning, APK download and package-installer handoff. PSP has no touchscreen or Android package-installer APIs; a PSP updater would need its own Memory Stick/CFW installation flow.
 - **PSP frontend gaps:** add-gate, wire editing, breakpoints/watchpoints and project save/load are not yet exposed. PSP's 480×272 framebuffer and controller-only input require a compact palette, navigation and Memory Stick file-picker/confirmation flow.
@@ -41,4 +43,4 @@ The updater is enabled only for release-signed builds. CI creates a random signi
 
 ## Remaining frontend work
 
-The Android UI still needs watchpoint controls, gate renaming, a full gate palette, more flexible wire/pin editing and a custom-chip editor. These should use the shared core APIs rather than reimplement simulation behavior.
+The Android UI still needs gate renaming, arbitrary pin selection and a custom-chip editor. These should use the shared core APIs rather than reimplement simulation behavior.
