@@ -1,6 +1,6 @@
 #include <jni.h>
 #include "sim.h"
-#include "../../../../../core/help.h"
+#include "../../../../../../core/help.h"
 #include <new>
 #include <string.h>
 static CsSim* sim(jlong p) { return reinterpret_cast<CsSim*>(p); }
