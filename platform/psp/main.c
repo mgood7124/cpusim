@@ -14,7 +14,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 static unsigned short __attribute__((aligned(64))) fb[W*H];
 static CsSim sim; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
-static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root=-1;
+static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root=-1;static unsigned char trace_gates[CS_MAX_GATES],trace_wires[CS_MAX_WIRES];
 static CsGate clip_gates[CS_MAX_GATES];static unsigned char clip_break[CS_MAX_GATES],clip_watch[CS_MAX_GATES],clip_watch_value[CS_MAX_GATES];static int clip_from[CS_MAX_WIRES],clip_to[CS_MAX_WIRES],clip_pin[CS_MAX_WIRES],clip_count=0,clip_wires=0;
 static float view_x=0,view_y=0,view_zoom=1.0f;
 static int vx(int x){return (int)(x*view_zoom+view_x);}
@@ -184,8 +184,9 @@ static void render(void){
    line(ex,ey,sx,ey,0x07ff);line(sx,ey,sx,sy,0x07ff);
   }
   for(int gi=0;gi<cs_group_count(&sim);gi++)if(cs_group_active(&sim,gi)){int l,t,r,b;if(cs_group_bounds(&sim,gi,&l,&t,&r,&b)){int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);if(x0>=0&&x0<W&&y0>=0&&y0<H){pspDebugScreenSetXY(x0/8,y0/8);pspDebugScreenSetTextColor(0xffbfffff);pspDebugScreenPrintf("%s",cs_group_name(&sim,gi));}}}
-  for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];int f=trace_root>=0?cs_trace_wire_flags(&sim,trace_root,i):0;unsigned short c=(f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef));line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),c);}
-  for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];int f=trace_root>=0?cs_trace_gate_flags(&sim,trace_root,i):0;unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
+  if(trace_root>=0)cs_trace_compute(&sim,trace_root,trace_gates,CS_MAX_GATES,trace_wires,CS_MAX_WIRES);else{memset(trace_gates,0,sizeof(trace_gates));memset(trace_wires,0,sizeof(trace_wires));}
+  for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];int f=trace_wires[i];unsigned short c=(f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef));line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),c);}
+  for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];int f=trace_gates[i];unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   placement_valid=can_place(cursor_x,cursor_y);
   ghost_block(vx(cursor_x),vy(cursor_y),(int)(34*view_zoom),(int)(24*view_zoom),placement_valid?0x07e0:0xf800,96);
   line(vx(cursor_x+17),vy(cursor_y-5),vx(cursor_x+17),vy(cursor_y+29),0xffff);
