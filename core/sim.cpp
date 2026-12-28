@@ -2,6 +2,8 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <memory>
+#include <new>
 static int bit(int v){return v?1:0;}
 static void history_set(unsigned char*row,int gate,unsigned char value){unsigned char mask=(unsigned char)(1u<<(gate&7));if(value)row[gate>>3]|=mask;else row[gate>>3]&=(unsigned char)~mask;}
 static unsigned char history_get(const unsigned char*row,int gate){return (unsigned char)((row[gate>>3]>>(gate&7))&1u);}
@@ -161,8 +163,10 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
   if(g->type==CS_CUSTOM){
    int iid=cs_gate_instance(s,src);if(iid<0||iid>=CS_MAX_INSTANCES)return 0;
    if(!nested_ready[iid]){
-    CsSim child;int child_inputs[CS_MAX_GATES],child_old_outputs[CS_MAX_GATES],mapped_inputs[CS_MAX_GATES];
-    int child_gates=cs_copy_custom_chip_definition(s,iid,&child,child_inputs,CS_MAX_GATES,child_old_outputs,CS_MAX_GATES);
+    std::unique_ptr<CsSim> child(new(std::nothrow) CsSim);
+    if(!child)return 0;
+    int child_inputs[CS_MAX_GATES],child_old_outputs[CS_MAX_GATES],mapped_inputs[CS_MAX_GATES];
+    int child_gates=cs_copy_custom_chip_definition(s,iid,child.get(),child_inputs,CS_MAX_GATES,child_old_outputs,CS_MAX_GATES);
     if(child_gates<=0)return 0;
     for(int p=0;p<s->instances[iid].input_count;p++){
      int source=child_inputs[p];if(source<0||source>=s->gate_count||map[source]<0)return 0;
@@ -170,8 +174,8 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
     }
     int child_map[CS_MAX_GATES],input_pin=0,output_pin=0;
     for(int q=0;q<CS_MAX_GATES;q++)child_map[q]=-1;
-    for(int q=0;q<child.gate_count;q++){
-     const CsGate*cg=&child.gates[q];
+    for(int q=0;q<child->gate_count;q++){
+     const CsGate*cg=&child->gates[q];
      if(cg->type==CS_INPUT){
       if(input_pin>=s->instances[iid].input_count)return 0;
       child_map[q]=mapped_inputs[input_pin++];
@@ -217,15 +221,19 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
 }
 int cs_create_custom_chip_from_selection(CsSim*s,const int*ids,int count,int x,int y,const char*name,int*output_ids,int output_capacity){
  if(!s||!output_ids||output_capacity<=0)return 0;
- CsSim def;int input_sources[CS_MAX_GATES],inputs=0;
- if(!build_chip_definition_from_selection(s,ids,count,&def,input_sources,&inputs,output_capacity))return 0;
- return cs_add_custom_chip(s,&def,x,y,name,input_sources,inputs,output_ids,output_capacity);
+ std::unique_ptr<CsSim> def(new(std::nothrow) CsSim);
+ if(!def)return 0;
+ int input_sources[CS_MAX_GATES],inputs=0;
+ if(!build_chip_definition_from_selection(s,ids,count,def.get(),input_sources,&inputs,output_capacity))return 0;
+ return cs_add_custom_chip(s,def.get(),x,y,name,input_sources,inputs,output_ids,output_capacity);
 }
 int cs_update_custom_chip_instance_from_selection(CsSim*s,int iid,const int*ids,int count){
  if(!s||iid<0||iid>=s->instance_count)return 0;
- CsSim def;int ignored_inputs[CS_MAX_GATES],inputs=0;
- if(!build_chip_definition_from_selection(s,ids,count,&def,ignored_inputs,&inputs,CS_MAX_GATES))return 0;
- return cs_update_custom_chip_instance(s,iid,&def);
+ std::unique_ptr<CsSim> def(new(std::nothrow) CsSim);
+ if(!def)return 0;
+ int ignored_inputs[CS_MAX_GATES],inputs=0;
+ if(!build_chip_definition_from_selection(s,ids,count,def.get(),ignored_inputs,&inputs,CS_MAX_GATES))return 0;
+ return cs_update_custom_chip_instance(s,iid,def.get());
 }
 int cs_gate_instance(const CsSim*s,int gate){
  if(!s||gate<0||gate>=s->gate_count||s->gates[gate].type!=CS_CUSTOM)return -1;
@@ -291,10 +299,12 @@ int cs_trace_wire_flags(const CsSim*s,int root,int wire){if(!s||wire<0||wire>=s-
 
 int cs_duplicate_custom_chip_instance(CsSim*s,int iid,int x,int y,const char*name,int*output_ids,int output_capacity){
  if(!s||iid<0||iid>=s->instance_count||!output_ids||output_capacity<=0)return 0;
- CsSim def;int inputs[CS_MAX_GATES],old_outputs[CS_MAX_GATES];
- int n=cs_copy_custom_chip_definition(s,iid,&def,inputs,CS_MAX_GATES,old_outputs,CS_MAX_GATES);
+ std::unique_ptr<CsSim> def(new(std::nothrow) CsSim);
+ if(!def)return 0;
+ int inputs[CS_MAX_GATES],old_outputs[CS_MAX_GATES];
+ int n=cs_copy_custom_chip_definition(s,iid,def.get(),inputs,CS_MAX_GATES,old_outputs,CS_MAX_GATES);
  if(n<=0)return 0;
- return cs_add_custom_chip(s,&def,x,y,name,inputs,s->instances[iid].input_count,output_ids,output_capacity);
+ return cs_add_custom_chip(s,def.get(),x,y,name,inputs,s->instances[iid].input_count,output_ids,output_capacity);
 }
 
 /* Materialize an instance's shared immutable template into a normal editable
@@ -306,20 +316,20 @@ int cs_copy_custom_chip_definition(const CsSim*s,int iid,CsSim*out,int*input_sou
  if(in->input_count>input_capacity||in->output_count>output_capacity||
     (in->input_count&&!input_sources)||(in->output_count&&!output_ids))return 0;
  const CsTemplate*t=&s->templates[in->template_id];
- CsSim tmp;cs_init(&tmp);
+ std::unique_ptr<CsSim> tmp(new(std::nothrow) CsSim);
+ if(!tmp)return 0;
+ cs_init(tmp.get());
  int outputs=0;
  for(int i=0;i<t->gate_count;i++){
   const CsTemplateGate*g=&s->template_gates[t->gate_offset+i];
-  int id=cs_add_gate(&tmp,(CsGateType)g->type,0,i*20,g->type==CS_INPUT?"INPUT":g->type==CS_OUTPUT?"OUTPUT":"GATE");
+  int id=cs_add_gate(tmp.get(),(CsGateType)g->type,0,i*20,g->type==CS_INPUT?"INPUT":g->type==CS_OUTPUT?"OUTPUT":"GATE");
   if(id!=i)return 0;
-  tmp.gates[i].in_a=g->in_a;tmp.gates[i].in_b=g->in_b;
+  tmp->gates[i].in_a=g->in_a;tmp->gates[i].in_b=g->in_b;
   if(g->type==CS_OUTPUT){output_ids[outputs]=s->bindings[in->binding_offset+in->input_count+outputs].gate;outputs++;}
  }
- int pin=0;
  for(int i=0;i<in->input_count;i++)input_sources[i]=s->bindings[in->binding_offset+i].gate;
  if(outputs!=in->output_count)return 0;
- (void)pin;
- *out=tmp;return tmp.gate_count;
+ *out=*tmp;return tmp->gate_count;
 }
 static void compact_templates(CsSim*s);
 
