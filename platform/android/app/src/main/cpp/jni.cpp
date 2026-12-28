@@ -22,7 +22,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeToggleInput
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateInput(JNIEnv*,jclass,jlong p,jint gate,jint value){if(p)cs_set_input(sim(p),gate,value);}
 
 static unsigned long long benchmark_level(const CsSim*source,int level,CsProfile*out){
- CsSim bench=*source;memset(bench.breakpoints,0,sizeof(bench.breakpoints));memset(bench.watchpoints,0,sizeof(bench.watchpoints));
+ CsSim bench=*source;memset(bench.breakpoints,0,sizeof(bench.breakpoints));memset(bench.watchpoints,0,sizeof(bench.watchpoints));bench.stop_reason=0;bench.stop_gate=-1;
  cs_set_optimization_level(&bench,level);cs_set_profiling(&bench,1);cs_profile_reset(&bench);
  if(!cs_run_ticks(&bench,128))return 0;cs_profile_reset(&bench);
  struct timespec a,b;if(clock_gettime(CLOCK_MONOTONIC,&a)!=0)return 0;
