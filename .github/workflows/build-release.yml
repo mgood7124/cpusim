@@ -180,10 +180,7 @@ jobs:
           PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/PPSSPP/PSP/SYSTEM/ppsspp.ini"
           mkdir -p "$(dirname "$PPSSPP_CONFIG")" "$RUNNER_TEMP/ppsspp-runtime"
           chmod 700 "$RUNNER_TEMP/ppsspp-runtime"
-          cat > "$PPSSPP_CONFIG" <<'EOF'
-          [SystemParam]
-          PSPModel = 0
-          EOF
+          printf '[SystemParam]\nPSPModel = 0\n' > "$PPSSPP_CONFIG"
           grep -Eq '^PSPModel[[:space:]]*=[[:space:]]*0$' "$PPSSPP_CONFIG"
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime"
           export SDL_AUDIODRIVER=dummy
