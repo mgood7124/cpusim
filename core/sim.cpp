@@ -143,9 +143,9 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
  int map[CS_MAX_GATES],expanded_ids[CS_MAX_GATES],nested_ready[CS_MAX_INSTANCES]={0};
  int nested_outputs[CS_MAX_INSTANCES][CS_MAX_GATES];
  uint8_t included[CS_MAX_GATES]={0};
- for(int n=0;n<count;n++){int id=expanded_ids[n];if(id<0||id>=s->gate_count||included[id]||(n&&ids[n-1]>=id))return 0;included[id]=1;}
+ for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||included[id]||(n&&ids[n-1]>=id)return 0;included[id]=1;}
  /* Expand a selected output proxy to the complete multi-output instance. */
- for(int n=0;n<count;n++)if(s->gates[expanded_ids[n]].type==CS_CUSTOM){int iid=cs_gate_instance(s,expanded_ids[n]);if(iid<0)return 0;for(int g=0;g<s->gate_count;g++)if(s->gates[g].type==CS_CUSTOM&&cs_gate_instance(s,g)==iid)included[g]=1;}
+ for(int n=0;n<count;n++)if(s->gates[ids[n]].type==CS_CUSTOM){int iid=cs_gate_instance(s,ids[n]);if(iid<0)return 0;for(int g=0;g<s->gate_count;g++)if(s->gates[g].type==CS_CUSTOM&&cs_gate_instance(s,g)==iid)included[g]=1;}
  count=0;for(int g=0;g<s->gate_count;g++)if(included[g])expanded_ids[count++]=g;
  if(count<=0||count>CS_MAX_GATES)return 0;
  for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;
@@ -166,8 +166,31 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
      int source=child_inputs[p];if(source<0||source>=s->gate_count||map[source]<0)return 0;
      mapped_inputs[p]=map[source];
     }
-    int made=cs_add_custom_chip(def,&child,g->x-minx,g->y-miny,"NESTED",mapped_inputs,s->instances[iid].input_count,nested_outputs[iid],CS_MAX_GATES);
-    if(made!=s->instances[iid].output_count)return 0;
+    int child_map[CS_MAX_GATES],input_pin=0,output_pin=0;
+    for(int q=0;q<CS_MAX_GATES;q++)child_map[q]=-1;
+    for(int q=0;q<child.gate_count;q++){
+     const CsGate*cg=&child.gates[q];
+     if(cg->type==CS_INPUT){
+      if(input_pin>=s->instances[iid].input_count)return 0;
+      child_map[q]=mapped_inputs[input_pin++];
+      continue;
+     }
+     int gx=g->x-minx+cg->x,gy=g->y-miny+cg->y;
+     if(cg->type==CS_OUTPUT){
+      if(output_pin>=s->instances[iid].output_count)return 0;
+      int old_proxy=child_old_outputs[output_pin];
+      if(old_proxy<0||old_proxy>=s->gate_count)return 0;
+      gx=s->gates[old_proxy].x-minx;gy=s->gates[old_proxy].y-miny;
+     }
+     int made=cs_add_gate(def,(CsGateType)cg->type,gx,gy,cg->name);
+     if(made<0)return 0;
+     child_map[q]=made;
+     if(cg->type==CS_OUTPUT)nested_outputs[iid][output_pin++]=made;
+     CsGate*dst=&def->gates[made];
+     if(cg->in_a>=0){if(cg->in_a>=q||child_map[cg->in_a]<0)return 0;dst->in_a=(int16_t)child_map[cg->in_a];}
+     if(cg->in_b>=0){if(cg->in_b>=q||child_map[cg->in_b]<0)return 0;dst->in_b=(int16_t)child_map[cg->in_b];}
+    }
+    if(input_pin!=s->instances[iid].input_count||output_pin!=s->instances[iid].output_count)return 0;
     nested_ready[iid]=1;
    }
    int pin=(int)g->pin;if(pin<0||pin>=s->instances[iid].output_count)return 0;
