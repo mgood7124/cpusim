@@ -143,7 +143,7 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
  int map[CS_MAX_GATES],expanded_ids[CS_MAX_GATES],nested_ready[CS_MAX_INSTANCES]={0};
  int nested_outputs[CS_MAX_INSTANCES][CS_MAX_GATES];
  uint8_t included[CS_MAX_GATES]={0};
- for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||included[id]||(n&&ids[n-1]>=id)return 0;included[id]=1;}
+ for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||included[id]||(n&&ids[n-1]>=id))return 0;included[id]=1;}
  /* Expand a selected output proxy to the complete multi-output instance. */
  for(int n=0;n<count;n++)if(s->gates[ids[n]].type==CS_CUSTOM){int iid=cs_gate_instance(s,ids[n]);if(iid<0)return 0;for(int g=0;g<s->gate_count;g++)if(s->gates[g].type==CS_CUSTOM&&cs_gate_instance(s,g)==iid)included[g]=1;}
  count=0;for(int g=0;g<s->gate_count;g++)if(included[g])expanded_ids[count++]=g;
