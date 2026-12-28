@@ -212,7 +212,9 @@ jobs:
           SOURCE="$GITHUB_WORKSPACE/rhythm8-source/Rhythm8"
           MEMSTICK="$RUNNER_TEMP/rhythm8-memstick"
           GAME="$MEMSTICK/PSP/GAME/Rhythm8"
-          PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/PPSSPP/PSP/SYSTEM/ppsspp.ini"
+          # With --memstick, PPSSPP reads and writes its system config on that memory stick.
+          # Keep PSPModel beside the game data, not in the unrelated Flatpak default memstick.
+          PPSSPP_CONFIG="$MEMSTICK/PSP/SYSTEM/ppsspp.ini"
           mkdir -p "$GAME" "$(dirname "$PPSSPP_CONFIG")"
           test -s "$SOURCE/EBOOT.PBP"
           cp -a "$SOURCE/." "$GAME/"
@@ -252,6 +254,10 @@ jobs:
               set -e
               if [ ! -s "$screenshot" ]; then
                 echo "::warning::No $profile screenshot produced at ${seconds}s (PPSSPP status $status)."
+              fi
+              if ! grep -Eq "^PSPModel[[:space:]]*=[[:space:]]*$model$" "$PPSSPP_CONFIG"; then
+                echo "::error::PPSSPP did not preserve the requested $profile PSPModel=$model setting in its active memory-stick config."
+                exit 1
               fi
             done
             if grep -Eiq 'Unhandled exception|Invalid address|Bad VAddr|Memory access.*(failed|invalid)|Crash detected|Exception.*PC=' "rhythm8-$profile-console.log" rhythm8-$profile-*.log; then
