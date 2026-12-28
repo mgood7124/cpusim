@@ -183,7 +183,7 @@ jobs:
           test -s dist/psp/EBOOT.PBP
           flatpak run org.ppsspp.PPSSPP --version
           # Flatpak stores PPSSPP settings in its per-app XDG config directory.
-          # PSPModel=0 selects the PSP-1000 (32 MiB RAM), not the default 64 MiB model.
+          # PSPModel=0 selects the PSP-1000 hardware identity. PPSSPP's model setting does not guarantee identical firmware/application memory partitions.
           PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/PPSSPP/PSP/SYSTEM/ppsspp.ini"
           mkdir -p "$(dirname "$PPSSPP_CONFIG")" "$RUNNER_TEMP/ppsspp-runtime"
           chmod 700 "$RUNNER_TEMP/ppsspp-runtime"
@@ -204,7 +204,7 @@ jobs:
             echo "PPSSPP reported that the PSP package could not be loaded."
             exit 1
           fi
-          echo "PPSSPP booted EBOOT.PBP in PSP-1000 mode (32 MiB RAM) for the 20-second smoke-test window."
+          echo "PPSSPP booted EBOOT.PBP with the PSP-1000 hardware identity for the 20-second smoke-test window."
       - name: Reproduce the reported Rhythm8 PSP-1000 crash
         shell: bash
         run: |

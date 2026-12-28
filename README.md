@@ -116,7 +116,7 @@ The shared help catalog contains a dedicated reference page for every gate type 
 
 ### PSP-1000 emulator validation
 
-The GitHub Actions PPSSPP smoke test explicitly configures `PSPModel = 0`, which makes PPSSPP report the PSP-1000 model and use its 32 MiB main-RAM configuration instead of PPSSPP's default PSP-2000/3000 64 MiB model. The test launches the EBOOT as a positional game path (the current PPSSPP CLI does not accept the obsolete `--run` option), uses a dummy audio backend for headless CI, and records the emulator log as an artifact.
+The GitHub Actions PPSSPP smoke test explicitly configures `PSPModel = 0`, which makes PPSSPP report the PSP-1000 hardware model. The PSP-1000 has 32 MiB physical main RAM (later models have 64 MiB), but PPSSPP's own settings documentation cautions that changing the model does not necessarily change the memory available to every game; this is therefore not a strict 32 MiB host-side memory cap. The test launches the EBOOT as a positional game path (the current PPSSPP CLI does not accept the obsolete `--run` option), uses a dummy audio backend for headless CI, and records the emulator log as an artifact.
 
 This improves memory-limit and model-compatibility coverage, but PPSSPP remains an emulator: it does not reproduce real PSP-1000 CPU timing, physical bus contention, flash/storage latency, display hardware, or every hardware quirk. The smoke test is not a substitute for testing on a physical PSP-1000. PPSSPP's model setting and PSP memory sizes are documented in the [PPSSPP system settings](https://www.ppsspp.org/docs/settings/system/) and [memory reference](https://www.ppsspp.org/docs/psp-hardware/cpu/memory/).
 
