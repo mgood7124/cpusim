@@ -4,6 +4,7 @@
 #include <new>
 #include <string.h>
 #include <stdio.h>
+#include <time.h>
 static CsSim* sim(jlong p) { return reinterpret_cast<CsSim*>(p); }
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNIEnv*,jclass) {
     CsSim* s = new(std::nothrow) CsSim(); if (!s) return 0;
@@ -19,6 +20,25 @@ extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReverse(JNI
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReset(JNIEnv*,jclass,jlong p){if(p)cs_reset(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeToggleInput(JNIEnv*,jclass,jlong p,jint index){if(!p)return;CsSim*s=sim(p);for(int i=0;i<s->gate_count;i++)if(s->gates[i].type==CS_INPUT){if(index--==0){cs_set_input(s,i,!s->gates[i].value);return;}}}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateInput(JNIEnv*,jclass,jlong p,jint gate,jint value){if(p)cs_set_input(sim(p),gate,value);}
+
+static unsigned long long benchmark_level(const CsSim*source,int level,CsProfile*out){
+ CsSim bench=*source;memset(bench.breakpoints,0,sizeof(bench.breakpoints));memset(bench.watchpoints,0,sizeof(bench.watchpoints));
+ cs_set_optimization_level(&bench,level);cs_set_profiling(&bench,1);cs_profile_reset(&bench);
+ if(!cs_run_ticks(&bench,128))return 0;cs_profile_reset(&bench);
+ struct timespec a,b;if(clock_gettime(CLOCK_MONOTONIC,&a)!=0)return 0;
+ int ok=cs_run_ticks(&bench,10000);if(clock_gettime(CLOCK_MONOTONIC,&b)!=0||!ok)return 0;
+ unsigned long long start=(unsigned long long)a.tv_sec*1000000000ull+(unsigned long long)a.tv_nsec;
+ unsigned long long end=(unsigned long long)b.tv_sec*1000000000ull+(unsigned long long)b.tv_nsec;
+ if(end<start)return 0;cs_profile_get(&bench,out);return (end-start)/1000ull;
+}
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeBenchmarkReport(JNIEnv*e,jclass,jlong p){
+ if(!p)return e->NewStringUTF("No simulation loaded");
+ CsProfile minimal,advanced;unsigned long long mu=benchmark_level(sim(p),CS_OPTIMIZE_MINIMAL,&minimal),au=benchmark_level(sim(p),CS_OPTIMIZE_ADVANCED,&advanced);
+ if(!mu||!au)return e->NewStringUTF("Benchmark could not complete. Check that the circuit has no active debugger stop conditions.");
+ char b[2048];double mr=10000000000.0/(double)mu,ar=10000000000.0/(double)au;
+ snprintf(b,sizeof(b),"Isolated benchmark; active project is unchanged.\nCircuit: %d gates, %d wires\nTicks per level: 10,000 (after 128 warm-up ticks)\n\nMinimal: %llu us, %.1f ticks/s, %.2f evaluated gates/tick\nAdvanced: %llu us, %.1f ticks/s, %.2f evaluated gates/tick\n\nCompare results on the same device and circuit; timings include engine execution but exclude UI rendering.",cs_gate_count(sim(p)),cs_wire_count(sim(p)),mu,mr,(double)minimal.gates_evaluated/10000.0,au,ar,(double)advanced.gates_evaluated/10000.0);
+ return e->NewStringUTF(b);
+}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetOptimizationLevel(JNIEnv*,jclass,jlong p,jint level){if(p)cs_set_optimization_level(sim(p),level);}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeOptimizationLevel(JNIEnv*,jclass,jlong p){return p?cs_optimization_level(sim(p)):CS_OPTIMIZE_MINIMAL;}
 extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeOptimizerReport(JNIEnv*e,jclass,jlong p){if(!p)return e->NewStringUTF("No simulation loaded");char b[8192];cs_optimizer_report(sim(p),b,sizeof(b));return e->NewStringUTF(b);}
