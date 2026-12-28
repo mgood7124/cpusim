@@ -239,7 +239,7 @@ jobs:
               model=1
               ram="64 MiB"
             fi
-            printf '[SystemParam]\\nPSPModel = %s\\n' "$model" > "$PPSSPP_CONFIG"
+            printf '[SystemParam]\nPSPModel = %s\n' "$model" > "$PPSSPP_CONFIG"
             grep -Eq "^PSPModel[[:space:]]*=[[:space:]]*$model$" "$PPSSPP_CONFIG"
             echo "=== Rhythm8 profile: $profile (PSPModel=$model, $ram guest RAM) ==="
             for seconds in 8 10 12 15 20; do
