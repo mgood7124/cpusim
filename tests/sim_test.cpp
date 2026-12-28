@@ -307,6 +307,7 @@ static void test_compact_coordinate_bounds() {
 }
 
 static void test_dependency_trace(){CsSim s;cs_init(&s);int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B"),n=cs_add_gate(&s,CS_NOT,60,0,"N"),o=cs_add_gate(&s,CS_OUTPUT,120,0,"O"),z=cs_add_gate(&s,CS_OR,60,60,"Z");assert(cs_connect(&s,a,n,0)&&cs_connect(&s,n,o,0)&&cs_connect(&s,b,z,0));int wa=-1,wn=-1;for(int i=0;i<s.wire_count;i++){if(s.wires[i].from==a)wa=i;if(s.wires[i].from==n)wn=i;}assert(cs_trace_gate_flags(&s,n,a)==1&&cs_trace_gate_flags(&s,n,o)==2&&cs_trace_gate_flags(&s,n,n)==7&&cs_trace_gate_flags(&s,n,b)==0);assert((cs_trace_wire_flags(&s,n,wa)&1)&&(cs_trace_wire_flags(&s,n,wn)&2));}
+static void test_wire_path_trace(){CsSim s;cs_init(&s);int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),n=cs_add_gate(&s,CS_NOT,60,0,"N"),o=cs_add_gate(&s,CS_OUTPUT,120,0,"O"),side=cs_add_gate(&s,CS_OR,60,60,"SIDE");assert(cs_connect(&s,a,n,0)&&cs_connect(&s,n,o,0)&&cs_connect(&s,a,side,0));int selected=-1,up=-1,sidewire=-1;for(int i=0;i<s.wire_count;i++){if(s.wires[i].from==n&&s.wires[i].to==o)selected=i;if(s.wires[i].from==a&&s.wires[i].to==n)up=i;if(s.wires[i].to==side)sidewire=i;}uint8_t g[CS_MAX_GATES],w[CS_MAX_WIRES];assert(selected>=0&&cs_trace_wire_compute(&s,selected,g,CS_MAX_GATES,w,CS_MAX_WIRES));assert((g[a]&1)&&(g[o]&2)&&(g[n]&4));assert(w[selected]==4&&(w[up]&1));assert(sidewire>=0&&(w[sidewire]&1)==0);}
 static void test_debug_stops() {
     CsSim s; cs_init(&s);
     int input=cs_add_gate(&s,CS_INPUT,0,0,"INPUT");
@@ -382,6 +383,7 @@ int main() {
     test_custom_chip_input_remapping();
     test_chip_instance_copy_on_edit_from_selection();
     test_dependency_trace();
+    test_wire_path_trace();
     test_debug_stops();
     test_save_load();
     test_help_registry_is_complete();
