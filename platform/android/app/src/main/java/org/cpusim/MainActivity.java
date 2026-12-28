@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
     private native static int nativeWireFrom(long p,int i);
     private native static int nativeWireTo(long p,int i);
     private native static int nativeWirePin(long p,int i);
+    private native static int nativeTraceGateFlags(long p,int root,int gate);
+    private native static int nativeTraceWireFlags(long p,int root,int wire);
     private native static int nativeRemoveGate(long p,int i);
     private native static String nativeGateName(long p,int i);
     private native static void nativeSetGateName(long p,int i,String name);
@@ -170,7 +172,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){ running=false; super.onPause(); }
     private final class SimView extends View {
         private final Paint p=new Paint(3);
-        private int dragGate=-1,selectedSource=-1;
+        private int dragGate=-1,selectedSource=-1,traceRoot=-1;
         private boolean[] selected=new boolean[128];
         private boolean areaSelecting=false,areaDragging=false;
         private float areaX,areaY,areaNowX,areaNowY;
@@ -337,6 +339,7 @@ public class MainActivity extends Activity {
             android.view.SubMenu edit=root.addSubMenu("Edit circuit");
             edit.add("Select gate at cursor — Select the gate beneath the placement cursor.").setOnMenuItemClickListener(item->{selectGateAtCursor();return true;});
             edit.add("Clear selection — Deselect all gates.").setOnMenuItemClickListener(item->{clearSelection();invalidate();return true;});
+            edit.add("Trace selected gate — Highlight upstream sources and downstream consumers; choose again to clear.").setOnMenuItemClickListener(item->{if(selectedSource<0)Toast.makeText(MainActivity.this,"Select a gate to trace",Toast.LENGTH_SHORT).show();else{traceRoot=traceRoot==selectedSource?-1:selectedSource;Toast.makeText(MainActivity.this,traceRoot<0?"Trace cleared":"Tracing "+nativeGateName(handle,traceRoot),Toast.LENGTH_SHORT).show();}invalidate();return true;});
             edit.add("Select area — Drag a rectangle around gates to select them.").setOnMenuItemClickListener(item->{areaSelecting=true;Toast.makeText(MainActivity.this,"Drag across the workspace to select gates",Toast.LENGTH_SHORT).show();return true;});
             edit.add("Copy selection — Copy selected gates and internal wires.").setOnMenuItemClickListener(item->{copySelection();return true;});
             edit.add("Cut selection — Copy, then remove selected gates.").setOnMenuItemClickListener(item->{copySelection();removeSelection();return true;});
@@ -514,6 +517,7 @@ public class MainActivity extends Activity {
                 c.drawRoundRect(gb[0],gb[1],gb[2],gb[3],12,12,p);p.setStyle(Paint.Style.FILL);
                 p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(nativeGroupName(handle,gi),gb[0]+5,gb[1]+11,p);
             }
+            for(int w=0;w<nativeWireCount(handle);w++){int a=nativeWireFrom(handle,w),b=nativeWireTo(handle,w),f=traceRoot>=0?nativeTraceWireFlags(handle,traceRoot,w):0;if(a<0||b<0)continue;p.setStrokeWidth(f!=0?5:2);p.setColor((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105)));c.drawLine(nativeGateX(handle,a)+34,nativeGateY(handle,a),nativeGateX(handle,b)-34,nativeGateY(handle,b),p);}
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
                 int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
@@ -522,7 +526,7 @@ public class MainActivity extends Activity {
             }
             for(int i=0;i<nativeGateCount(handle);i++){
                 int type=nativeGateType(handle,i),x=nativeGateX(handle,i),y=nativeGateY(handle,i),v=nativeGateValue(handle,i);
-                p.setColor(selected[i]?Color.rgb(220,150,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92)));
+                int tf=traceRoot>=0?nativeTraceGateFlags(handle,traceRoot,i):0;p.setColor(selected[i]?Color.rgb(220,150,45):((tf&4)!=0?Color.rgb(185,90,220):((tf&1)!=0?Color.rgb(35,115,175):((tf&2)!=0?Color.rgb(165,105,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92))))));
                 c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";

@@ -14,7 +14,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 static unsigned short __attribute__((aligned(64))) fb[W*H];
 static CsSim sim; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
-static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0;
+static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root=-1;
 static CsGate clip_gates[CS_MAX_GATES];static unsigned char clip_break[CS_MAX_GATES],clip_watch[CS_MAX_GATES],clip_watch_value[CS_MAX_GATES];static int clip_from[CS_MAX_WIRES],clip_to[CS_MAX_WIRES],clip_pin[CS_MAX_WIRES],clip_count=0,clip_wires=0;
 static float view_x=0,view_y=0,view_zoom=1.0f;
 static int vx(int x){return (int)(x*view_zoom+view_x);}
@@ -27,15 +27,16 @@ static int help_topic_at_visible(int ordinal);
 static int help_visible_count(void);
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
 static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096];static int pending_chip_edit=-1,pending_bind_instance=-1,pending_bind_source=-1,chip_bind_keyboard=0;
-static const char *menu_items[5][16]={
+static const char *menu_items[5][17]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
- {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance","Replace chip definition","Remap chip input from selection"},
+ {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance","Replace chip definition","Remap chip input from selection","Trace selected gate"},
  {"Toggle breakpoint","Toggle watchpoint","Optimization analysis",0,0},
  {"Save project","Load project",0,0,0},
  {0}
 };
 
 static const char *menu_summary(void){
+ if(menu_page==2&&menu_cursor==16)return "Highlight upstream sources and downstream consumers; choose again to clear.";
  if(menu_page==1){static const char *d[]={"Start or pause continuous simulation ticks.","Advance exactly one simulation tick.","Restore the previous recorded state.","Reset signal values and reverse history."};return menu_cursor<4?d[menu_cursor]:"";}
  if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Toggle a selected INPUT gate between zero and one.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates.","Create a reusable combinational chip from selected INPUT/logic/OUTPUT gates; source gates remain editable.","Duplicate the selected chip output proxy using the same shared template.","Replace only the selected instance's template with the selected region, preserving other instances.","Reconnect one selected chip input to the last-selected source gate."};return menu_cursor<16?d[menu_cursor]:"";}
  if(menu_page==3){if(menu_cursor==0)return "Toggle a pause-on-evaluation marker for the selected gate.";if(menu_cursor==1)return "Toggle a pause-on-value-change marker for the selected gate.";return "Read-only report of Advanced optimizer rewrites and remaining limitations.";}
@@ -183,8 +184,8 @@ static void render(void){
    line(ex,ey,sx,ey,0x07ff);line(sx,ey,sx,sy,0x07ff);
   }
   for(int gi=0;gi<cs_group_count(&sim);gi++)if(cs_group_active(&sim,gi)){int l,t,r,b;if(cs_group_bounds(&sim,gi,&l,&t,&r,&b)){int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);if(x0>=0&&x0<W&&y0>=0&&y0<H){pspDebugScreenSetXY(x0/8,y0/8);pspDebugScreenSetTextColor(0xffbfffff);pspDebugScreenPrintf("%s",cs_group_name(&sim,gi));}}}
-  for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),a->value?0x07e0:0x7bef);}
-  for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];unsigned short c=selected_set[i]?0xffe0:(g->value?0x07e0:0x39e7);block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
+  for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];int f=trace_root>=0?cs_trace_wire_flags(&sim,trace_root,i):0;unsigned short c=(f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef));line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),c);}
+  for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];int f=trace_root>=0?cs_trace_gate_flags(&sim,trace_root,i):0;unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   placement_valid=can_place(cursor_x,cursor_y);
   ghost_block(vx(cursor_x),vy(cursor_y),(int)(34*view_zoom),(int)(24*view_zoom),placement_valid?0x07e0:0xf800,96);
   line(vx(cursor_x+17),vy(cursor_y-5),vx(cursor_x+17),vy(cursor_y+29),0xffff);
@@ -220,7 +221,7 @@ static void render(void){
     pspDebugScreenPrintf("%c %s",first+row==menu_cursor?'>':' ',cs_help_entries[topic].title);
    }
   }else{
-   for(int i=0;i<12&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
+   for(int i=0;i<17&&menu_items[menu_page-1][i];i++){pspDebugScreenSetTextColor(i==menu_cursor?0xffe0:0xffffffff);pspDebugScreenSetXY(4,6+i*3);pspDebugScreenPrintf("%c %s",i==menu_cursor?'>':' ',menu_items[menu_page-1][i]);}
   }
   pspDebugScreenSetTextColor(0xffdfffff);
   pspDebugScreenSetXY(2,23);pspDebugScreenPrintf("%s",menu_summary());
@@ -322,7 +323,7 @@ int main(void){
    if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS)){help_detail=-1;help_scroll_line=0;menu=1;menu_page=5;menu_cursor=0;}
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=5;else if(menu_page==5)count=help_visible_count();else while(count<16&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=5;else if(menu_page==5)count=help_visible_count();else while(count<17&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(menu_page==5&&pressed(bts,PSP_CTRL_LTRIGGER)){help_filter=help_filter<0?'Z':(help_filter=='A'?-1:help_filter-1);menu_cursor=0;}
@@ -388,7 +389,7 @@ int main(void){
       if(iid<0||selected<0||selected>=sim.gate_count||selected==proxy)pspDebugScreenPrintf("Select a chip proxy and a different source gate; last selected is source.");
       else if(cs_custom_chip_input_count(&sim,iid)<=0)pspDebugScreenPrintf("Chip has no input pins.");
       else{pending_bind_instance=iid;pending_bind_source=selected;strcpy(edit_name,"0");key_selected=0;chip_bind_keyboard=1;keyboard=1;menu=0;}
-     }
+     }else if(menu_cursor==16){if(selected<0||selected>=sim.gate_count)pspDebugScreenPrintf("Select a gate to trace.");else{trace_root=trace_root==selected?-1:selected;pspDebugScreenPrintf(trace_root<0?"Trace cleared.":"Dependency trace enabled.");}}
     }else if(menu_page==3){
      if(menu_cursor==0&&selected>=0&&selected<sim.gate_count)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
      else if(menu_cursor==1&&selected>=0&&selected<sim.gate_count)cs_set_watchpoint(&sim,selected,!sim.watchpoints[selected],sim.gates[selected].value);
