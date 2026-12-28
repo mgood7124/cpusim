@@ -166,16 +166,18 @@ jobs:
       - name: Install PPSSPP and virtual display
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ppsspp xvfb
+          sudo apt-get install --yes flatpak xvfb
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install --system --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
       - name: Boot EBOOT.PBP in PPSSPP
         shell: bash
         run: |
           set -euo pipefail
           test -s dist/psp/EBOOT.PBP
-          ppsspp --version
+          flatpak run org.ppsspp.PPSSPP --version
           mkdir -p "$HOME/.config/PPSSPP"
           set +e
-          timeout --signal=INT --kill-after=5s 20s xvfb-run -a ppsspp --run dist/psp/EBOOT.PBP 2>&1 | tee ppsspp-smoke.log
+          timeout --signal=INT --kill-after=5s 20s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP --run dist/psp/EBOOT.PBP 2>&1 | tee ppsspp-smoke.log
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 124 ] && [ "$status" -ne 130 ]; then
