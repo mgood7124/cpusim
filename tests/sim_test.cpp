@@ -119,6 +119,29 @@ static void test_widened_custom_chip_binding_pool(){
         loaded.instances[CS_MAX_INSTANCES-1].input_count+
         loaded.instances[CS_MAX_INSTANCES-1].output_count==CS_MAX_BINDINGS);
  remove("cpusim-wide-bindings-test.bin");
+
+ /* Three structurally distinct full-size definitions force template offsets
+    beyond 255 while preserving the 128-gate local template address space. */
+ CsSim many,definition,restored;cs_init(&many);cs_init(&definition);cs_init(&restored);
+ int shared=cs_add_gate(&many,CS_INPUT,0,0,"SHARED");
+ for(int variant=0;variant<3;variant++){
+  cs_init(&definition);
+  for(int pin=0;pin<CS_MAX_GATES-1;pin++)
+   assert(cs_add_gate(&definition,CS_INPUT,0,pin*2,"PIN")>=0);
+  int result=cs_add_gate(&definition,CS_OUTPUT,100,0,"RESULT");
+  assert(result==CS_MAX_GATES-1);
+  assert(cs_connect(&definition,variant,result,0));
+  int sources[CS_MAX_GATES-1],proxy[1];
+  for(int pin=0;pin<CS_MAX_GATES-1;pin++)sources[pin]=shared;
+  assert(cs_add_custom_chip(&many,&definition,200+variant*80,0,"VARIANT",sources,
+                            CS_MAX_GATES-1,proxy,1)==1);
+ }
+ assert(many.template_count==3&&many.template_gate_count==3*CS_MAX_GATES);
+ assert(many.templates[2].gate_offset==2*CS_MAX_GATES);
+ assert(cs_save(&many,"cpusim-wide-template-offset-test.bin"));
+ assert(cs_load(&restored,"cpusim-wide-template-offset-test.bin"));
+ assert(restored.templates[2].gate_offset==2*CS_MAX_GATES);
+ remove("cpusim-wide-template-offset-test.bin");
 }
 static void test_nested_visual_groups() {
     CsSim s,loaded;cs_init(&s);cs_init(&loaded);
