@@ -144,19 +144,60 @@ jobs:
       - name: Build PSP package
         run: |
           make -C platform/psp
+          test -s platform/psp/EBOOT.PBP
           mkdir -p dist/psp
           cp platform/psp/EBOOT.PBP dist/psp/
-          printf 'CPUSim PSP package\nCommit: %s\n' "$GITHUB_SHA" > dist/psp/README.txt
-
+          printf 'CPUSim PSP package\\nCommit: %s\\n' "$GITHUB_SHA" > dist/psp/README.txt
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-psp
           path: dist/psp/
 
+  ppsspp:
+    name: PPSSPP emulator smoke test
+    needs: [psp]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download PSP package
+        uses: actions/download-artifact@v4
+        with:
+          name: cpusim-psp
+          path: dist/psp
+      - name: Install PPSSPP and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ppsspp xvfb
+      - name: Boot EBOOT.PBP in PPSSPP
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/psp/EBOOT.PBP
+          ppsspp --version
+          mkdir -p "$HOME/.config/PPSSPP"
+          set +e
+          timeout --signal=INT --kill-after=5s 20s xvfb-run -a ppsspp --run dist/psp/EBOOT.PBP 2>&1 | tee ppsspp-smoke.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 124 ] && [ "$status" -ne 130 ]; then
+            echo "PPSSPP exited unexpectedly with status $status"
+            exit "$status"
+          fi
+          if grep -Eiq 'fatal error|failed to load executable|could not load.*(pbp|elf)' ppsspp-smoke.log; then
+            echo "PPSSPP reported that the PSP package could not be loaded."
+            exit 1
+          fi
+          echo "PPSSPP remained running for the 20-second boot smoke-test window."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ppsspp-smoke-log
+          path: ppsspp-smoke.log
+          if-no-files-found: ignore
+
   publish:
     name: Publish GitHub release
-    needs: [android, psp, core-tests]
-    if: always() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.psp.result == 'success' && needs.core-tests.result == 'success'
+    needs: [android, psp, ppsspp, core-tests]
+    if: always() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.psp.result == 'success' && needs.ppsspp.result == 'success' && needs.core-tests.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
