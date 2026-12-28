@@ -32,13 +32,14 @@ static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096
 static const char *menu_items[5][20]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
  {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance","Replace chip definition","Remap chip input from selection","Trace selected gate","Trace wire at cursor"},
- {"Toggle breakpoint","Toggle watchpoint","Optimization analysis","Toggle profiling","View profiling counters","Reset profile counters",0},
+ {"Toggle breakpoint","Toggle watchpoint","Optimization analysis","Toggle profiling","View profiling counters","Reset profile counters","Toggle optimization level",0},
  {"Save project","Load project",0,0,0},
  {0}
 };
 
 static const char *menu_summary(void){
  if(menu_page==2&&menu_cursor==16)return "Highlight upstream sources and downstream consumers; choose again to clear.";if(menu_page==2&&menu_cursor==17)return "Find the nearest wire to the cursor and trace its path.";
+ if(menu_page==2&&menu_cursor==6)return "Switch between Minimal and Advanced graph optimization; this invalidates and rebuilds the cached execution plan.";
  if(menu_page==1){static const char *d[]={"Start or pause continuous simulation ticks.","Advance exactly one simulation tick.","Restore the previous recorded state.","Reset signal values and reverse history."};return menu_cursor<4?d[menu_cursor]:"";}
  if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Toggle a selected INPUT gate between zero and one.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates.","Create a reusable combinational chip from selected INPUT/logic/OUTPUT gates; source gates remain editable.","Duplicate the selected chip output proxy using the same shared template.","Replace only the selected instance's template with the selected region, preserving other instances.","Reconnect one selected chip input to the last-selected source gate."};return menu_cursor<16?d[menu_cursor]:"";}
  if(menu_page==3){if(menu_cursor==0)return "Toggle a pause-on-evaluation marker for the selected gate.";if(menu_cursor==1)return "Toggle a pause-on-value-change marker for the selected gate.";if(menu_cursor==2)return "Read-only report of Advanced optimizer rewrites and remaining limitations.";if(menu_cursor==3)return "Toggle optional engine counters; enabled profiling adds small measurement overhead.";return "View or reset measured ticks, gates, operations and optimizer reductions.";}
@@ -402,6 +403,7 @@ int main(void){
      else if(menu_cursor==3){cs_set_profiling(&sim,!sim.profile_enabled);}
      else if(menu_cursor==4){CsProfile v;cs_profile_get(&sim,&v);snprintf(optimizer_text,sizeof(optimizer_text),"SIMULATION PROFILE\nProfiling: %s\nTicks: %llu\nGates evaluated: %llu\nLogic operations: %llu\nCustom-chip executions: %llu\nFused operations: %llu\nPlan rebuilds: %llu\nOptimized nodes: %llu\nConstant folds: %llu\nCoalesced nodes: %llu\nDeduplicated links: %llu\n\nUse Reset profile counters to start a fresh measurement.",sim.profile_enabled?"enabled":"disabled",(unsigned long long)v.ticks,(unsigned long long)v.gates_evaluated,(unsigned long long)v.logic_operations,(unsigned long long)v.instance_executions,(unsigned long long)v.fused_operations,(unsigned long long)v.plan_rebuilds,(unsigned long long)v.optimized_nodes,(unsigned long long)v.constant_folds,(unsigned long long)v.coalesced_nodes,(unsigned long long)v.links_deduplicated);optimizer_scroll=0;optimizer_detail=1;menu=0;}
      else if(menu_cursor==5){cs_profile_reset(&sim);}
+     else if(menu_cursor==6){int level=cs_optimization_level(&sim)==CS_OPTIMIZE_ADVANCED?CS_OPTIMIZE_MINIMAL:CS_OPTIMIZE_ADVANCED;cs_set_optimization_level(&sim,level);pspDebugScreenPrintf("Optimization level: %s",level==CS_OPTIMIZE_ADVANCED?"Advanced":"Minimal");}
     }else if(menu_page==4){
      sceIoMkdir("ms0:/PSP/GAME/CPUSIM",0777);
      if(menu_cursor==0)cs_save(&sim,project_path);
