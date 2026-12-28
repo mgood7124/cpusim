@@ -210,11 +210,37 @@ int cs_custom_chip_input_source(const CsSim*s,int iid,int pin){
  int count=cs_custom_chip_input_count(s,iid);if(count<0||pin<0||pin>=count)return -1;
  const CsInstance*in=&s->instances[iid];return s->bindings[in->binding_offset+pin].gate;
 }
+static int source_depends_on_instance_output(const CsSim*s,int source,int iid){
+ uint8_t seen[CS_MAX_GATES]={0};int stack[CS_MAX_GATES],top=0;
+ if(source<0||source>=s->gate_count)return 1;
+ stack[top++]=source;seen[source]=1;
+ while(top){
+  int id=stack[--top];const CsGate*g=&s->gates[id];
+  if(g->type==CS_CUSTOM){
+   int child=g->instance;if(child==iid)return 1;
+   if(child<0||child>=s->instance_count||!s->instances[child].active)return 1;
+   const CsInstance*ci=&s->instances[child];
+   if(ci->binding_offset+ci->input_count+ci->output_count>s->binding_count)return 1;
+   for(int p=0;p<ci->input_count;p++){
+    int dep=s->bindings[ci->binding_offset+p].gate;
+    if(dep<0||dep>=s->gate_count)return 1;
+    if(!seen[dep]){seen[dep]=1;stack[top++]=dep;}
+   }
+  }else if(g->type!=CS_INPUT&&g->type!=CS_CLOCK){
+   int deps[2]={g->in_a,g->in_b},n=(g->type==CS_AND||g->type==CS_OR||g->type==CS_XOR||g->type==CS_NAND||g->type==CS_NOR)?2:1;
+   for(int p=0;p<n;p++){
+    int dep=deps[p];if(dep<0||dep>=s->gate_count)return 1;
+    if(!seen[dep]){seen[dep]=1;stack[top++]=dep;}
+   }
+  }
+ }
+ return 0;
+}
 int cs_set_custom_chip_input_source(CsSim*s,int iid,int pin,int source){
  int count=cs_custom_chip_input_count(s,iid);
  if(count<0||pin<0||pin>=count||source<0||source>=s->gate_count||!s->gates[source].enabled)return 0;
  const CsInstance*in=&s->instances[iid];
- if(s->gates[source].type==CS_CUSTOM&&s->gates[source].instance==iid)return 0;
+ if(source_depends_on_instance_output(s,source,iid))return 0;
  int offset=(int)in->binding_offset+pin;
  if(offset<0||offset>=s->binding_count)return 0;
  s->bindings[offset].gate=(int8_t)source;
