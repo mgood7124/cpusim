@@ -167,7 +167,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: mgood7123/Rhythm8
-          ref: master
+          ref: 055c90a35e084b94eb4d1a676b49c3a512f4acf6
           path: rhythm8-source
           persist-credentials: false
       - name: Install PPSSPP and virtual display
