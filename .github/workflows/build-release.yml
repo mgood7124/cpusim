@@ -173,7 +173,7 @@ jobs:
       - name: Install PPSSPP and virtual display
         run: |
           sudo apt-get update
-          sudo apt-get install --yes flatpak xvfb
+          sudo apt-get install --yes flatpak xvfb imagemagick
           sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           sudo flatpak install --system --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
       - name: Boot EBOOT.PBP in PPSSPP
@@ -249,11 +249,21 @@ jobs:
               screenshot="$GITHUB_WORKSPACE/rhythm8-$profile-${seconds}s.png"
               echo "Capturing $profile at ${seconds}s after game-ready"
               set +e
-              timeout --signal=INT --kill-after=5s 45s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP -d --log="$log" --pause-menu-exit --memstick="$MEMSTICK" --screenshot-save="$screenshot" --screenshot-delay="$seconds" "$GAME/EBOOT.PBP" 2>&1 | tee -a "rhythm8-$profile-console.log"
+              timeout --signal=INT --kill-after=5s 45s xvfb-run -a bash -c '
+                set -euo pipefail
+                flatpak run --filesystem=host org.ppsspp.PPSSPP -d --log="$1" --pause-menu-exit --memstick="$2" "$3" &
+                emulator_pid=$!
+                sleep "$4"
+                import -window root "$5"
+                test -s "$5"
+                kill -INT "$emulator_pid" 2>/dev/null || true
+                wait "$emulator_pid" || true
+              ' _ "$log" "$MEMSTICK" "$GAME/EBOOT.PBP" "$seconds" "$screenshot" 2>&1 | tee -a "rhythm8-$profile-console.log"
               status=${PIPESTATUS[0]}
               set -e
               if [ ! -s "$screenshot" ]; then
-                echo "::warning::No $profile screenshot produced at ${seconds}s (PPSSPP status $status)."
+                echo "::error::No screenshot was produced for $profile at ${seconds}s."
+                exit 1
               fi
               if ! grep -Eq "^PSPModel[[:space:]]*=[[:space:]]*$model$" "$PPSSPP_CONFIG"; then
                 echo "::error::PPSSPP did not preserve the requested $profile PSPModel=$model setting in its active memory-stick config."
