@@ -140,15 +140,21 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
    Original gates and wires remain as the editable source circuit. */
 static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,CsSim*def,int*input_sources,int*input_count,int output_capacity){
  if(!s||!ids||!def||!input_count||count<=0||count>CS_MAX_GATES)return 0;
- int map[CS_MAX_GATES],nested_ready[CS_MAX_INSTANCES]={0};
+ int map[CS_MAX_GATES],expanded_ids[CS_MAX_GATES],nested_ready[CS_MAX_INSTANCES]={0};
  int nested_outputs[CS_MAX_INSTANCES][CS_MAX_GATES];
+ uint8_t included[CS_MAX_GATES]={0};
+ for(int n=0;n<count;n++){int id=expanded_ids[n];if(id<0||id>=s->gate_count||included[id]||(n&&ids[n-1]>=id))return 0;included[id]=1;}
+ /* Expand a selected output proxy to the complete multi-output instance. */
+ for(int n=0;n<count;n++)if(s->gates[expanded_ids[n]].type==CS_CUSTOM){int iid=cs_gate_instance(s,expanded_ids[n]);if(iid<0)return 0;for(int g=0;g<s->gate_count;g++)if(s->gates[g].type==CS_CUSTOM&&cs_gate_instance(s,g)==iid)included[g]=1;}
+ count=0;for(int g=0;g<s->gate_count;g++)if(included[g])expanded_ids[count++]=g;
+ if(count<=0||count>CS_MAX_GATES)return 0;
  for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;
- for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||map[id]!=-1)return 0;map[id]=-2;if(n&&ids[n-1]>=id)return 0;}
+ for(int n=0;n<count;n++)map[expanded_ids[n]]=-2;
  int minx=32767,miny=32767;
- for(int n=0;n<count;n++){const CsGate*g=&s->gates[ids[n]];if(g->x<minx)minx=g->x;if(g->y<miny)miny=g->y;}
+ for(int n=0;n<count;n++){const CsGate*g=&s->gates[expanded_ids[n]];if(g->x<minx)minx=g->x;if(g->y<miny)miny=g->y;}
  cs_init(def);*input_count=0;
  for(int n=0;n<count;n++){
-  int src=ids[n];const CsGate*g=&s->gates[src];
+  int src=expanded_ids[n];const CsGate*g=&s->gates[src];
   if(!g->enabled||g->type==CS_CLOCK)return 0;
   if(g->type==CS_CUSTOM){
    int iid=cs_gate_instance(s,src);if(iid<0||iid>=CS_MAX_INSTANCES)return 0;
@@ -172,9 +178,9 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
   if(g->type==CS_INPUT){if(!input_sources||*input_count>=CS_MAX_GATES)return 0;input_sources[(*input_count)++]=src;}
  }
  for(int n=0;n<count;n++){
-  const CsGate*g=&s->gates[ids[n]];
+  const CsGate*g=&s->gates[expanded_ids[n]];
   if(g->type==CS_CUSTOM||g->type==CS_INPUT)continue;
-  int qid=map[ids[n]];if(qid<0||qid>=def->gate_count)return 0;
+  int qid=map[expanded_ids[n]];if(qid<0||qid>=def->gate_count)return 0;
   CsGate*q=&def->gates[qid];
   if(g->in_a<0||g->in_a>=s->gate_count||map[g->in_a]<0)return 0;q->in_a=(int16_t)map[g->in_a];
   if(g->type==CS_AND||g->type==CS_OR||g->type==CS_XOR||g->type==CS_NAND||g->type==CS_NOR){

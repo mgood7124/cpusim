@@ -219,6 +219,25 @@ static void test_custom_chip_input_remapping(){
  assert(cs_connect(&s,proxies[0],downstream,0));
  assert(!cs_set_custom_chip_input_source(&s,iid,0,downstream));
 }
+
+static void test_multi_output_nested_chip_selection_expands_siblings(){
+ CsSim s,inner;cs_init(&s);cs_init(&inner);
+ int pin=cs_add_gate(&inner,CS_INPUT,0,0,"IN");
+ int inv=cs_add_gate(&inner,CS_NOT,40,0,"NOT");
+ int out_direct=cs_add_gate(&inner,CS_OUTPUT,80,-20,"DIRECT");
+ int out_inverted=cs_add_gate(&inner,CS_OUTPUT,80,20,"INVERTED");
+ assert(cs_connect(&inner,pin,out_direct,0)&&cs_connect(&inner,pin,inv,0)&&cs_connect(&inner,inv,out_inverted,0));
+ int source=cs_add_gate(&s,CS_INPUT,0,0,"SOURCE"),child[2];
+ assert(cs_add_custom_chip(&s,&inner,100,0,"DUAL",&source,1,child,2)==2);
+ int parent_out=cs_add_gate(&s,CS_OUTPUT,240,20,"PARENT_OUT");
+ assert(cs_connect(&s,child[1],parent_out,0));
+ int region[]={source,child[0],parent_out},parent[1];
+ assert(cs_create_custom_chip_from_selection(&s,region,3,320,0,"PARENT",parent,1)==1);
+ int iid=cs_gate_instance(&s,parent[0]);assert(iid>=0);
+ assert(s.templates[s.instances[iid].template_id].gate_count==5);
+ cs_set_input(&s,source,0);assert(cs_step(&s));assert(cs_gate_value(&s,parent[0])==1);
+ cs_set_input(&s,source,1);assert(cs_step(&s));assert(cs_gate_value(&s,parent[0])==0);
+}
 static void test_nested_chip_selection_authoring(){
  CsSim s;cs_init(&s);
  CsSim inner;cs_init(&inner);
@@ -380,6 +399,7 @@ int main() {
     test_nested_custom_chip_flattening();
     test_chip_authoring_from_selection();
     test_nested_chip_selection_authoring();
+    test_multi_output_nested_chip_selection_expands_siblings();
     test_custom_chip_input_remapping();
     test_chip_instance_copy_on_edit_from_selection();
     test_dependency_trace();
