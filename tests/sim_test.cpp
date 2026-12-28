@@ -405,6 +405,7 @@ int main() {
     test_logic_and_reverse();
     test_full_reverse_history();
     test_nested_visual_groups();
+    test_custom_chip_instance_capacity();
     test_engine_logic_fusion();
     test_compact_coordinate_bounds();
     test_shared_custom_chip_instances();
