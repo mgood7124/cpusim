@@ -82,6 +82,21 @@ static void test_logic_and_reverse() {
     assert(cs_gate_value(&s,o)==1 && cs_ticks(&s)==1);
 }
 
+
+static void test_custom_chip_instance_capacity(){
+ CsSim s,d;cs_init(&s);cs_init(&d);
+ int input=cs_add_gate(&s,CS_INPUT,0,0,"IN");
+ int di=cs_add_gate(&d,CS_INPUT,0,0,"IN"),doo=cs_add_gate(&d,CS_OUTPUT,40,0,"OUT");
+ assert(cs_connect(&d,di,doo,0));
+ int outputs[1];
+ for(int i=0;i<80;i++){
+  int made=cs_add_custom_chip(&s,&d,80+(i%10)*60,(i/10)*40,"REUSE",&input,1,outputs,1);
+  assert(made==1);
+  assert(s.instance_count==i+1);
+  assert(s.template_count==1);
+ }
+ assert(s.gate_count==81&&s.template_gate_count==2&&s.binding_count==160);
+}
 static void test_nested_visual_groups() {
     CsSim s,loaded;cs_init(&s);cs_init(&loaded);
     int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
