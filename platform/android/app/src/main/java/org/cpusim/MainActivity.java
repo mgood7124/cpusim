@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
     private long handle;
     private int pendingChipEditInstance=-1;
     private SimView view;
-    private boolean running = false;
+    private boolean running = false;\n    private boolean profilingEnabled = false;
     private boolean installPromptPending = false;
     private long lastFrame;
     private native static long nativeCreate();
@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private native static void nativeReset(long p);
     private native static void nativeToggleInput(long p, int index);
     private native static void nativeSetGateInput(long p,int gate,int value);
-    private native static String nativeOptimizerReport(long p);
+    private native static String nativeOptimizerReport(long p);\n    private native static void nativeSetProfiling(long p,int enabled);\n    private native static void nativeResetProfile(long p);\n    private native static String nativeProfileReport(long p);
     private native static int nativeGateCount(long p);
     private native static int nativeGateType(long p,int i);
     private native static int nativeGateX(long p,int i);
@@ -457,6 +457,9 @@ public class MainActivity extends Activity {
             project.add("Load project — Replace the current circuit with the saved project.").setOnMenuItemClickListener(item->{loadProject();return true;});
             root.add("Help and feature information").setOnMenuItemClickListener(item->{showHelpCatalog();return true;});
             debug.add("Optimization analysis — Read-only report of graph rewrites and unsupported passes.").setOnMenuItemClickListener(item->{new AlertDialog.Builder(MainActivity.this).setTitle("Optimizer analysis").setMessage(nativeOptimizerReport(handle)).setPositiveButton("Close",null).show();return true;});
+            debug.add("Toggle profiling — Count engine work; adds small measurement overhead.").setOnMenuItemClickListener(item->{nativeSetProfiling(handle,profilingEnabled?0:1);profilingEnabled=!profilingEnabled;Toast.makeText(MainActivity.this,profilingEnabled?"Profiling enabled":"Profiling disabled",Toast.LENGTH_SHORT).show();return true;});
+            debug.add("View profiling counters — Inspect measured simulation and optimizer work.").setOnMenuItemClickListener(item->{new AlertDialog.Builder(MainActivity.this).setTitle("Simulation profile").setMessage(nativeProfileReport(handle)).setPositiveButton("Close",null).setNeutralButton("Reset counters",(d,w)->nativeResetProfile(handle)).show();return true;});
+            debug.add("More info: optimization profiling").setOnMenuItemClickListener(item->{showHelpEntry(10);return true;});
             debug.add("More info: debugger — Breakpoints and watchpoints").setOnMenuItemClickListener(item->{showHelpEntry(3);return true;});
             project.add("More info: project files — Save format and load behaviour").setOnMenuItemClickListener(item->{showHelpEntry(7);return true;});
             android.view.SubMenu simulation=root.addSubMenu("Simulation");

@@ -92,3 +92,12 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeHelpSumm
 extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeHelpDetails(JNIEnv*e,jclass,jint i){return i>=0&&i<CS_HELP_COUNT?e->NewStringUTF(cs_help_entries[i].details):e->NewStringUTF("");}
 extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeHelpAndroid(JNIEnv*e,jclass,jint i){return i>=0&&i<CS_HELP_COUNT?e->NewStringUTF(cs_help_entries[i].android_status):e->NewStringUTF("");}
 extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeHelpPsp(JNIEnv*e,jclass,jint i){return i>=0&&i<CS_HELP_COUNT?e->NewStringUTF(cs_help_entries[i].psp_status):e->NewStringUTF("");}
+
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetProfiling(JNIEnv*,jclass,jlong p,jint enabled){if(p)cs_set_profiling(sim(p),enabled?1:0);}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeResetProfile(JNIEnv*,jclass,jlong p){if(p)cs_profile_reset(sim(p));}
+extern "C" JNIEXPORT jstring JNICALL Java_org_cpusim_MainActivity_nativeProfileReport(JNIEnv*e,jclass,jlong p){
+ if(!p)return e->NewStringUTF("No simulation loaded");CsProfile v;if(!cs_profile_get(sim(p),&v))return e->NewStringUTF("Profiling unavailable");
+ char b[2048];snprintf(b,sizeof(b),"Profiling: %s\\nTicks: %llu\\nGates evaluated: %llu\\nLogic operations: %llu\\nCustom-chip executions: %llu\\nFused operations: %llu\\nExecution-plan rebuilds: %llu\\nOptimized nodes: %llu\\nConstant folds: %llu\\nCoalesced nodes: %llu\\nDeduplicated links: %llu",
+ sim(p)->profile_enabled?"enabled":"disabled",(unsigned long long)v.ticks,(unsigned long long)v.gates_evaluated,(unsigned long long)v.logic_operations,(unsigned long long)v.instance_executions,(unsigned long long)v.fused_operations,(unsigned long long)v.plan_rebuilds,(unsigned long long)v.optimized_nodes,(unsigned long long)v.constant_folds,(unsigned long long)v.coalesced_nodes,(unsigned long long)v.links_deduplicated);
+ return e->NewStringUTF(b);
+}
