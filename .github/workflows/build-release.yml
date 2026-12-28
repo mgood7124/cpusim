@@ -268,10 +268,11 @@ jobs:
           name: ppsspp-smoke-log
           path: |
             ppsspp-smoke.log
-            rhythm8-console.log
-            rhythm8-ppsspp.log
-            rhythm8-ppsspp-*.log
-            rhythm8-*.png
+            rhythm8-*-console.log
+            rhythm8-psp1000-*.log
+            rhythm8-psp2000-*.log
+            rhythm8-psp1000-*.png
+            rhythm8-psp2000-*.png
           if-no-files-found: ignore
 
   publish:
