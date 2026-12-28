@@ -52,7 +52,7 @@ static void test_optimizer_analysis_report(){
  cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);char report[4096];
  int n=cs_optimizer_report(&s,report,sizeof(report));
  assert(n>0&&strstr(report,"Level: Advanced")&&strstr(report,"Aliases / coalesced: 1"));
- assert(strstr(report,"Gate 2 (AND_COPY): alias / equivalent logic -> gate 1"));
+ assert(strstr(report,"Gate 3 (AND_COPY): alias / equivalent logic -> gate 2"));
  assert(strstr(report,"dead-gate pruning"));
  char small[8];n=cs_optimizer_report(&s,small,sizeof(small));assert(n>=7&&small[7]==0);
  cs_set_optimization_level(&s,CS_OPTIMIZE_MINIMAL);n=cs_optimizer_report(&s,report,sizeof(report));

@@ -495,7 +495,7 @@ int cs_remove_gate(CsSim*s,int id){
  int instance=s->gates[id].instance,removed=0;
  if(instance>=0&&instance<s->instance_count&&s->instances[instance].active){
   for(int i=s->gate_count-1;i>=0;i--)if(s->gates[i].instance==instance){remove_gate_raw(s,i);removed++;}
-  s->instances[instance].active=0;compact_bindings(s);return removed>0;
+  memset(&s->instances[instance],0,sizeof(s->instances[instance]));s->instances[instance].template_id=-1;s->instances[instance].binding_offset=0;s->instances[instance].input_count=0;s->instances[instance].output_count=0;compact_bindings(s);compact_templates(s);return removed>0;
  }
  return remove_gate_raw(s,id);
 }
