@@ -3,6 +3,7 @@
 #include "../../../../../../core/help.h"
 #include <new>
 #include <string.h>
+#include <stdio.h>
 static CsSim* sim(jlong p) { return reinterpret_cast<CsSim*>(p); }
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNIEnv*,jclass) {
     CsSim* s = new(std::nothrow) CsSim(); if (!s) return 0;
