@@ -215,6 +215,9 @@ static void test_custom_chip_input_remapping(){
  cs_set_input(&s,a,0);cs_set_input(&s,b,1);assert(cs_step(&s));assert(cs_gate_value(&s,proxies[0])==0);
  assert(!cs_set_custom_chip_input_source(&s,iid,1,a));
  assert(!cs_set_custom_chip_input_source(&s,iid,0,proxies[0]));
+ int downstream=cs_add_gate(&s,CS_NOT,280,0,"DOWNSTREAM");
+ assert(cs_connect(&s,proxies[0],downstream,0));
+ assert(!cs_set_custom_chip_input_source(&s,iid,0,downstream));
 }
 static void test_nested_chip_selection_authoring(){
  CsSim s;cs_init(&s);
