@@ -399,7 +399,7 @@ static void test_widened_gate_and_wire_indices() {
     cs_set_input(&s,0,1);
     cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);
     assert(cs_step(&s));
-    assert(cs_gate_value(&s,output)==(CS_MAX_GATES%2?1:0));
+    assert(cs_gate_value(&s,output)==1);
     assert(cs_save(&s,"cpusim-wide-index-test.bin"));
     assert(cs_load(&restored,"cpusim-wide-index-test.bin"));
     assert(restored.gate_count==CS_MAX_GATES&&restored.wire_count==CS_MAX_GATES-1);

@@ -566,19 +566,19 @@ static void compile_execution_plan(CsSim*s){
    if(ak==2||bk==2){s->optimized_kind[i]=2;continue;}
    if(ak==4){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)b;continue;}
    if(bk==4){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)a;continue;}
-   if(a>=0&&a==b){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+   if(a>=0&&a==b){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)a;continue;}
   }
   if(g->type==CS_OR){
    if(ak==4||bk==4){s->optimized_kind[i]=4;continue;}
-   if(ak==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)b;continue;}
-   if(bk==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
-   if(a>=0&&a==b){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+   if(ak==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)b;continue;}
+   if(bk==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)a;continue;}
+   if(a>=0&&a==b){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)a;continue;}
   }
   if(g->type==CS_XOR){
    if(ak==2&&bk==2){s->optimized_kind[i]=2;continue;}
    if(ak==4&&bk==4){s->optimized_kind[i]=2;continue;}
-   if(ak==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)b;continue;}
-   if(bk==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+   if(ak==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)b;continue;}
+   if(bk==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)a;continue;}
    if(ak==4||bk==4){s->optimized_kind[i]=3;s->optimized_source[i]=(int16_t)(ak==4?b:a);continue;}
    if(a>=0&&a==b){s->optimized_kind[i]=2;continue;}
   }
@@ -586,9 +586,9 @@ static void compile_execution_plan(CsSim*s){
    if(g->type==CS_NAND&&(ak==2||bk==2)){s->optimized_kind[i]=4;continue;}
    if(g->type==CS_NOR&&(ak==4||bk==4)){s->optimized_kind[i]=2;continue;}
    if((g->type==CS_NAND&&(ak==4||bk==4))||(g->type==CS_NOR&&(ak==2||bk==2))){s->optimized_kind[i]=3;s->optimized_source[i]=(int16_t)(ak==2||ak==4?b:a);continue;}
-   if(a>=0&&a==b){s->optimized_kind[i]=3;s->optimized_source[i]=(int8_t)a;continue;}
+   if(a>=0&&a==b){s->optimized_kind[i]=3;s->optimized_source[i]=(int16_t)a;continue;}
   }
-  s->optimized_source[i]=(int8_t)a;
+  s->optimized_source[i]=(int16_t)a;
   if(a<0||a>=i||(g->type!=CS_NOT&&(b<0||b>=i)))continue;
   for(int j=0;j<i;j++){
    CsGate*q=&s->gates[j];if(!q->enabled||q->type!=g->type||s->optimized_kind[j]!=0||!pure_gate(q->type))continue;
