@@ -299,7 +299,7 @@ int main(void){
     }else if(key_selected==41){if(help_search_keyboard){size_t n=strlen(help_query);if(n)help_query[n-1]=0;}else backspace();}
     else if(key_selected==42){
      if(help_search_keyboard){keyboard=0;help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}
-     else if(chip_bind_keyboard){int pin=atoi(edit_name);int ok=cs_set_custom_chip_input_source(&sim,pending_bind_instance,pin,pending_bind_source);pspDebugScreenPrintf(ok?"Chip input reconnected.":"Invalid input pin or source.");keyboard=0;chip_bind_keyboard=0;pending_bind_instance=pending_bind_source=-1;}else if(chip_bind_keyboard){int pin=atoi(edit_name);int ok=cs_set_custom_chip_input_source(&sim,pending_bind_instance,pin,pending_bind_source);pspDebugScreenPrintf(ok?"Chip input reconnected.":"Invalid input pin or source.");keyboard=0;chip_bind_keyboard=0;pending_bind_instance=pending_bind_source=-1;}else if(selected>=0&&selected<sim.gate_count){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
+     else if(chip_bind_keyboard){int pin=atoi(edit_name);int ok=cs_set_custom_chip_input_source(&sim,pending_bind_instance,pin,pending_bind_source);pspDebugScreenPrintf(ok?"Chip input reconnected.":"Invalid input pin or source.");keyboard=0;chip_bind_keyboard=0;pending_bind_instance=pending_bind_source=-1;}else if(selected>=0&&selected<sim.gate_count){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
     }else if(key_selected==43){
      keyboard=0;if(chip_bind_keyboard){chip_bind_keyboard=0;pending_bind_instance=pending_bind_source=-1;}if(help_search_keyboard){help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}
     }
@@ -307,6 +307,7 @@ int main(void){
    if(pressed(bts,PSP_CTRL_CIRCLE)){if(help_search_keyboard){size_t n=strlen(help_query);if(n)help_query[n-1]=0;}else backspace();}
    if(pressed(bts,PSP_CTRL_START)){
     if(help_search_keyboard){keyboard=0;help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}
+    else if(chip_bind_keyboard){int pin=atoi(edit_name);int ok=cs_set_custom_chip_input_source(&sim,pending_bind_instance,pin,pending_bind_source);pspDebugScreenPrintf(ok?"Chip input reconnected.":"Invalid input pin or source.");keyboard=0;chip_bind_keyboard=0;pending_bind_instance=pending_bind_source=-1;}
     else if(selected>=0&&selected<sim.gate_count){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
    }
    if(pressed(bts,PSP_CTRL_TRIANGLE)){keyboard=0;if(chip_bind_keyboard){chip_bind_keyboard=0;pending_bind_instance=pending_bind_source=-1;}if(help_search_keyboard){help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}}
