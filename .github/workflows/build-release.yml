@@ -229,22 +229,26 @@ jobs:
           export SDL_VIDEODRIVER=x11
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          set +e
-          timeout --signal=INT --kill-after=5s 180s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP --log=1 --pause-menu-exit --memstick="$MEMSTICK" "$GAME/EBOOT.PBP" 2>&1 | tee rhythm8-console.log
-          status=${PIPESTATUS[0]}
-          set -e
-          # PPSSPP may keep its UI alive after a guest exception. Inspect its debug
-          # console for PSP-side faults rather than treating host timeout as a crash.
-          if grep -Eiq 'ExceptionHandler|Unhandled exception|Invalid address|Bad VAddr|Memory access.*(failed|invalid)|Crash detected|PSP.*exception|Exception.*PC=' rhythm8-console.log; then
-            echo "Rhythm8 produced a PSP guest exception/crash signature."
-            exit 0
+          # Capture independent boots around the reported ~10-second boot-to-menu failure.
+          # screenshot-delay is measured from when the game is ready.
+          for seconds in 8 10 12 15 20; do
+            echo "Capturing Rhythm8 at ${seconds}s after game-ready"
+            set +e
+            timeout --signal=INT --kill-after=5s 45s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP -d --log="$GITHUB_WORKSPACE/rhythm8-ppsspp-${seconds}s.log" --pause-menu-exit --memstick="$MEMSTICK" --screenshot-save="$GITHUB_WORKSPACE/rhythm8-${seconds}s.png" --screenshot-delay="$seconds" "$GAME/EBOOT.PBP" 2>&1 | tee -a rhythm8-console.log
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ ! -s "rhythm8-${seconds}s.png" ]; then
+              echo "::warning::No screenshot produced at ${seconds}s (PPSSPP status $status)."
+            fi
+          done
+          # A guest exception may be logged without terminating PPSSPP.
+          if grep -Eiq 'ExceptionHandler|Unhandled exception|Invalid address|Bad VAddr|Memory access.*(failed|invalid)|Crash detected|PSP.*exception|Exception.*PC=' rhythm8-console.log rhythm8-ppsspp-*.log; then
+            echo "::warning::A PSP guest exception signature was logged; inspect checkpoint screenshots and logs."
+          else
+            echo "::warning::No recognised guest exception was logged. Checkpoint images are retained for visual inspection; this does not establish compatibility."
           fi
-          if [ "$status" -eq 124 ] || [ "$status" -eq 130 ]; then
-            echo "::warning::Rhythm8 remained active for 180 seconds without a guest exception; the reported crash was not reproduced."
-            exit 0
-          fi
-          echo "::warning::PPSSPP exited with status $status without a recognised guest crash signature; inspect the uploaded logs."
-          exit 0
+          echo "Screenshot checkpoints available:"
+          ls -lh rhythm8-*.png 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -253,6 +257,8 @@ jobs:
             ppsspp-smoke.log
             rhythm8-console.log
             rhythm8-ppsspp.log
+            rhythm8-ppsspp-*.log
+            rhythm8-*.png
           if-no-files-found: ignore
 
   publish:
