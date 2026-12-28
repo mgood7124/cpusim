@@ -202,6 +202,20 @@ static void test_chip_authoring_from_selection() {
  assert(cs_gate_instance(&s,dup[0])==1);
  {int bad[]={a,g,o};assert(cs_create_custom_chip_from_selection(&s,bad,3,0,0,"BAD",dup,4)==0);}
 }
+static void test_custom_chip_input_remapping(){
+ CsSim s,def;cs_init(&s);cs_init(&def);
+ int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B");
+ int di=cs_add_gate(&def,CS_INPUT,0,0,"IN"),dn=cs_add_gate(&def,CS_NOT,40,0,"NOT"),doo=cs_add_gate(&def,CS_OUTPUT,80,0,"OUT");
+ assert(cs_connect(&def,di,dn,0)&&cs_connect(&def,dn,doo,0));
+ int proxies[2];assert(cs_add_custom_chip(&s,&def,200,0,"INV",&a,1,proxies,2)==1);
+ int iid=cs_gate_instance(&s,proxies[0]);assert(iid>=0&&cs_custom_chip_input_count(&s,iid)==1);
+ assert(cs_custom_chip_input_source(&s,iid,0)==a);
+ assert(cs_set_custom_chip_input_source(&s,iid,0,b));
+ assert(cs_custom_chip_input_source(&s,iid,0)==b);
+ cs_set_input(&s,a,0);cs_set_input(&s,b,1);assert(cs_step(&s));assert(cs_gate_value(&s,proxies[0])==0);
+ assert(!cs_set_custom_chip_input_source(&s,iid,1,a));
+ assert(!cs_set_custom_chip_input_source(&s,iid,0,proxies[0]));
+}
 static void test_nested_chip_selection_authoring(){
  CsSim s;cs_init(&s);
  CsSim inner;cs_init(&inner);
@@ -361,6 +375,7 @@ int main() {
     test_nested_custom_chip_flattening();
     test_chip_authoring_from_selection();
     test_nested_chip_selection_authoring();
+    test_custom_chip_input_remapping();
     test_chip_instance_copy_on_edit_from_selection();
     test_debug_stops();
     test_save_load();

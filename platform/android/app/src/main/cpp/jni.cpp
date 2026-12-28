@@ -65,6 +65,9 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeUpdateChipF
  e->GetIntArrayRegion(ids,0,n,values);return cs_update_custom_chip_instance_from_selection(sim(p),iid,values,n);
 }
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateInstance(JNIEnv*,jclass,jlong p,jint gate){return p?cs_gate_instance(sim(p),gate):-1;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeChipInputCount(JNIEnv*,jclass,jlong p,jint iid){return p?cs_custom_chip_input_count(sim(p),iid):-1;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeChipInputSource(JNIEnv*,jclass,jlong p,jint iid,jint pin){return p?cs_custom_chip_input_source(sim(p),iid,pin):-1;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeSetChipInputSource(JNIEnv*,jclass,jlong p,jint iid,jint pin,jint source){return p?cs_set_custom_chip_input_source(sim(p),iid,pin,source):0;}
 extern "C" JNIEXPORT jintArray JNICALL Java_org_cpusim_MainActivity_nativeDuplicateChipInstance(JNIEnv*e,jclass,jlong p,jint iid,jint x,jint y,jstring name){
  if(!p||!name)return 0;const char*label=e->GetStringUTFChars(name,0);if(!label)return 0;jint outputs[CS_MAX_GATES];
  int count=cs_duplicate_custom_chip_instance(sim(p),iid,x,y,label,outputs,CS_MAX_GATES);e->ReleaseStringUTFChars(name,label);

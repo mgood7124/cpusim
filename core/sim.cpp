@@ -200,6 +200,32 @@ int cs_gate_instance(const CsSim*s,int gate){
  if(!s||gate<0||gate>=s->gate_count||s->gates[gate].type!=CS_CUSTOM)return -1;
  int iid=s->gates[gate].instance;return iid>=0&&iid<s->instance_count&&s->instances[iid].active?iid:-1;
 }
+int cs_custom_chip_input_count(const CsSim*s,int iid){
+ if(!s||iid<0||iid>=s->instance_count)return -1;
+ const CsInstance*in=&s->instances[iid];
+ if(!in->active||in->binding_offset+in->input_count+in->output_count>s->binding_count)return -1;
+ return in->input_count;
+}
+int cs_custom_chip_input_source(const CsSim*s,int iid,int pin){
+ int count=cs_custom_chip_input_count(s,iid);if(count<0||pin<0||pin>=count)return -1;
+ const CsInstance*in=&s->instances[iid];return s->bindings[in->binding_offset+pin].gate;
+}
+int cs_set_custom_chip_input_source(CsSim*s,int iid,int pin,int source){
+ int count=cs_custom_chip_input_count(s,iid);
+ if(count<0||pin<0||pin>=count||source<0||source>=s->gate_count||!s->gates[source].enabled)return 0;
+ const CsInstance*in=&s->instances[iid];
+ if(s->gates[source].type==CS_CUSTOM&&s->gates[source].instance==iid)return 0;
+ int offset=(int)in->binding_offset+pin;
+ if(offset<0||offset>=s->binding_count)return 0;
+ s->bindings[offset].gate=(int8_t)source;
+ for(int p=0;p<in->output_count;p++){
+  int b=(int)in->binding_offset+in->input_count+p;
+  if(b>=0&&b<s->binding_count){int proxy=s->bindings[b].gate;if(proxy>=0&&proxy<s->gate_count)s->gates[proxy].value=0;}
+ }
+ s->history_head=s->history_count=0;s->stop_reason=0;s->stop_gate=-1;
+ s->fusion_dirty=1;s->execution_plan_count=0;
+ return 1;
+}
 int cs_duplicate_custom_chip_instance(CsSim*s,int iid,int x,int y,const char*name,int*output_ids,int output_capacity){
  if(!s||iid<0||iid>=s->instance_count||!output_ids||output_capacity<=0)return 0;
  CsSim def;int inputs[CS_MAX_GATES],old_outputs[CS_MAX_GATES];

@@ -57,6 +57,9 @@ public class MainActivity extends Activity {
     private native static void nativeSetGateName(long p,int i,String name);
     private native static int[] nativeCreateChipFromSelection(long p,int[] ids,int x,int y,String name);
     private native static int nativeGateInstance(long p,int gate);
+    private native static int nativeChipInputCount(long p,int instance);
+    private native static int nativeChipInputSource(long p,int instance,int pin);
+    private native static int nativeSetChipInputSource(long p,int instance,int pin,int source);
     private native static int nativeUpdateChipFromSelection(long p,int instance,int[] ids);
     private native static int[] nativeDuplicateChipInstance(long p,int instance,int x,int y,String name);
     private native static int nativeCreateGroup(long p,int[] ids,String name);
@@ -373,6 +376,24 @@ public class MainActivity extends Activity {
                 int iid=pendingChipEditInstance;pendingChipEditInstance=-1;
                 boolean ok=nativeUpdateChipFromSelection(handle,iid,ids)!=0;
                 Toast.makeText(MainActivity.this,ok?"This instance now uses the replacement definition":"Replacement rejected: match ordered pin counts, gate order and dependencies",Toast.LENGTH_LONG).show();invalidate();return true;
+            });
+            edit.add("Remap reusable chip input — Select one chip output proxy and a source gate; choose which input pin to reconnect.").setOnMenuItemClickListener(item->{
+                int proxy=-1;
+                for(int i=0;i<selected.length;i++)if(selected[i]&&nativeGateType(handle,i)==9){proxy=i;break;}
+                int source=selectedSource;
+                if(proxy<0||source<0||source>=selected.length||!selected[source]||source==proxy||(nativeGateType(handle,source)==9&&nativeGateInstance(handle,source)==nativeGateInstance(handle,proxy))){
+                    Toast.makeText(MainActivity.this,"Select a chip output proxy and a different source gate (last selected)",Toast.LENGTH_LONG).show();return true;
+                }
+                int iid=nativeGateInstance(handle,proxy),pins=nativeChipInputCount(handle,iid);
+                if(pins<=0){Toast.makeText(MainActivity.this,"Chip has no remappable input pins",Toast.LENGTH_SHORT).show();return true;}
+                String[] choices=new String[pins];
+                for(int pin=0;pin<pins;pin++)choices[pin]="Input "+(pin+1)+" (currently gate "+nativeChipInputSource(handle,iid,pin)+")";
+                final int chosenSource=source,chosenInstance=iid;
+                new AlertDialog.Builder(MainActivity.this).setTitle("Reconnect chip input").setItems(choices,(dialog,which)->{
+                    boolean ok=nativeSetChipInputSource(handle,chosenInstance,which,chosenSource)!=0;
+                    Toast.makeText(MainActivity.this,ok?"Chip input "+(which+1)+" reconnected":"Input remapping rejected",Toast.LENGTH_SHORT).show();invalidate();
+                }).setNegativeButton("Cancel",null).show();
+                return true;
             });
             edit.add("Duplicate selected chip instance — Reuse the same immutable definition and input bindings at the cursor.").setOnMenuItemClickListener(item->{
                 int iid=selectedSource>=0?nativeGateInstance(handle,selectedSource):-1;

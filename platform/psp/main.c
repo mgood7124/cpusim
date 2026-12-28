@@ -4,6 +4,7 @@
 #include <pspdebug.h>
 #include <pspiofilemgr.h>
 #include <string.h>
+#include <stdlib.h>
 #include "../../core/sim.h"
 #include "../../core/help.h"
 PSP_MODULE_INFO("CPUSim",0,1,0);
@@ -25,10 +26,10 @@ static char help_query[CS_NAME];
 static int help_topic_at_visible(int ordinal);
 static int help_visible_count(void);
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information"};
-static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096];static int pending_chip_edit=-1;
-static const char *menu_items[5][15]={
+static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096];static int pending_chip_edit=-1,pending_bind_instance=-1,pending_bind_source=-1,chip_bind_keyboard=0;
+static const char *menu_items[5][16]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
- {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance","Replace chip definition"},
+ {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance","Replace chip definition","Remap chip input from selection"},
  {"Toggle breakpoint","Toggle watchpoint","Optimization analysis",0,0},
  {"Save project","Load project",0,0,0},
  {0}
@@ -36,7 +37,7 @@ static const char *menu_items[5][15]={
 
 static const char *menu_summary(void){
  if(menu_page==1){static const char *d[]={"Start or pause continuous simulation ticks.","Advance exactly one simulation tick.","Restore the previous recorded state.","Reset signal values and reverse history."};return menu_cursor<4?d[menu_cursor]:"";}
- if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Toggle a selected INPUT gate between zero and one.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates.","Create a reusable combinational chip from selected INPUT/logic/OUTPUT gates; source gates remain editable.","Duplicate the selected chip output proxy using the same shared template.","Replace only the selected instance's template with the selected region, preserving other instances."};return menu_cursor<15?d[menu_cursor]:"";}
+ if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Toggle a selected INPUT gate between zero and one.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates.","Create a reusable combinational chip from selected INPUT/logic/OUTPUT gates; source gates remain editable.","Duplicate the selected chip output proxy using the same shared template.","Replace only the selected instance's template with the selected region, preserving other instances.","Reconnect one selected chip input to the last-selected source gate."};return menu_cursor<16?d[menu_cursor]:"";}
  if(menu_page==3){if(menu_cursor==0)return "Toggle a pause-on-evaluation marker for the selected gate.";if(menu_cursor==1)return "Toggle a pause-on-value-change marker for the selected gate.";return "Read-only report of Advanced optimizer rewrites and remaining limitations.";}
  if(menu_page==4){return menu_cursor==0?"Save the current circuit to the PSP memory-stick project path.":"Load the saved circuit, replacing the current design.";}
 
@@ -125,8 +126,8 @@ static void render(void){
  if(keyboard){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
-  draw_text(1,1,help_search_keyboard?"CPUSim - HELP SEARCH":"CPUSim - CUSTOM NAME KEYBOARD");
-  pspDebugScreenSetXY(1,3);pspDebugScreenPrintf("%s: %s_",help_search_keyboard?"Search":"Name",help_search_keyboard?help_query:edit_name);
+  draw_text(1,1,help_search_keyboard?"CPUSim - HELP SEARCH":chip_bind_keyboard?"CPUSim - CHIP INPUT PIN":"CPUSim - CUSTOM NAME KEYBOARD");
+  pspDebugScreenSetXY(1,3);pspDebugScreenPrintf("%s: %s_",help_search_keyboard?"Search":chip_bind_keyboard?"Input pin":"Name",help_search_keyboard?help_query:edit_name);
   draw_text(1,5,"D-pad moves  CROSS inserts  CIRCLE deletes  START accepts  TRIANGLE cancels");
   for(int r=0;r<4;r++)for(int c=0;c<10;c++){
    int idx=r*10+c,x=12+c*45,y=64+r*34;
@@ -298,7 +299,7 @@ int main(void){
     }else if(key_selected==41){if(help_search_keyboard){size_t n=strlen(help_query);if(n)help_query[n-1]=0;}else backspace();}
     else if(key_selected==42){
      if(help_search_keyboard){keyboard=0;help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}
-     else if(selected>=0&&selected<sim.gate_count){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
+     else if(chip_bind_keyboard){int pin=atoi(edit_name);int ok=cs_set_custom_chip_input_source(&sim,pending_bind_instance,pin,pending_bind_source);pspDebugScreenPrintf(ok?"Chip input reconnected.":"Invalid input pin or source.");keyboard=0;chip_bind_keyboard=0;pending_bind_instance=pending_bind_source=-1;}else if(chip_bind_keyboard){int pin=atoi(edit_name);int ok=cs_set_custom_chip_input_source(&sim,pending_bind_instance,pin,pending_bind_source);pspDebugScreenPrintf(ok?"Chip input reconnected.":"Invalid input pin or source.");keyboard=0;chip_bind_keyboard=0;pending_bind_instance=pending_bind_source=-1;}else if(selected>=0&&selected<sim.gate_count){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
     }else if(key_selected==43){
      keyboard=0;if(help_search_keyboard){help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}
     }
@@ -308,7 +309,7 @@ int main(void){
     if(help_search_keyboard){keyboard=0;help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}
     else if(selected>=0&&selected<sim.gate_count){strncpy(sim.gates[selected].name,edit_name,CS_NAME-1);sim.gates[selected].name[CS_NAME-1]=0;keyboard=0;}
    }
-   if(pressed(bts,PSP_CTRL_TRIANGLE)){keyboard=0;if(help_search_keyboard){help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}}
+   if(pressed(bts,PSP_CTRL_TRIANGLE)){keyboard=0;if(chip_bind_keyboard){chip_bind_keyboard=0;pending_bind_instance=pending_bind_source=-1;}if(help_search_keyboard){help_search_keyboard=0;menu=1;menu_page=5;menu_cursor=0;}}
   }else if(optimizer_detail){
    if(pressed(bts,PSP_CTRL_UP)&&optimizer_scroll>0)optimizer_scroll--;
    if(pressed(bts,PSP_CTRL_DOWN)&&optimizer_scroll<help_wrapped_line_count(optimizer_text)-20)optimizer_scroll++;
@@ -320,7 +321,7 @@ int main(void){
    if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS)){help_detail=-1;help_scroll_line=0;menu=1;menu_page=5;menu_cursor=0;}
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=5;else if(menu_page==5)count=help_visible_count();else while(count<15&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=5;else if(menu_page==5)count=help_visible_count();else while(count<16&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(menu_page==5&&pressed(bts,PSP_CTRL_LTRIGGER)){help_filter=help_filter<0?'Z':(help_filter=='A'?-1:help_filter-1);menu_cursor=0;}
@@ -379,6 +380,13 @@ int main(void){
        pending_chip_edit=-1;
        if(!ok)pspDebugScreenPrintf("Replacement rejected: match interface pin counts and gate order.");
       }
+     }else if(menu_cursor==15){
+      int proxy=-1;
+      for(int i=0;i<sim.gate_count;i++)if(selected_set[i]&&sim.gates[i].type==CS_CUSTOM){proxy=i;break;}
+      int iid=proxy>=0?cs_gate_instance(&sim,proxy):-1;
+      if(iid<0||selected<0||selected>=sim.gate_count||selected==proxy)pspDebugScreenPrintf("Select a chip proxy and a different source gate; last selected is source.");
+      else if(cs_custom_chip_input_count(&sim,iid)<=0)pspDebugScreenPrintf("Chip has no input pins.");
+      else{pending_bind_instance=iid;pending_bind_source=selected;strcpy(edit_name,"0");key_selected=0;chip_bind_keyboard=1;keyboard=1;menu=0;}
      }
     }else if(menu_page==3){
      if(menu_cursor==0&&selected>=0&&selected<sim.gate_count)cs_set_breakpoint(&sim,selected,!sim.breakpoints[selected]);
