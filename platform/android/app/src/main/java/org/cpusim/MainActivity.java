@@ -521,8 +521,7 @@ public class MainActivity extends Activity {
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
                 int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
-                if(a>=0)c.drawLine(nativeGateX(handle,a)+34,nativeGateY(handle,a),x-34,y-(b>=0?7:0),p);
-                if(b>=0)c.drawLine(nativeGateX(handle,b)+34,nativeGateY(handle,b),x-34,y+7,p);
+                // Wires are rendered from the normalized engine wire list above so trace colors remain visible.
             }
             for(int i=0;i<nativeGateCount(handle);i++){
                 int type=nativeGateType(handle,i),x=nativeGateX(handle,i),y=nativeGateY(handle,i),v=nativeGateValue(handle,i);
