@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 static void test_profiling_and_optimization_levels() {
     CsSim s;cs_init(&s);
@@ -407,6 +408,40 @@ static void test_widened_gate_and_wire_indices() {
     remove("cpusim-wide-index-test.bin");
 }
 
+
+/* PSP-1000 has 32 MiB RAM. Keep one core state bounded and exercise its
+   largest fixed pools without placing CsSim objects on the test stack. */
+static void test_psp1000_core_memory_envelope(){
+    assert(sizeof(CsSim)<=160u*1024u);
+    CsSim *s=(CsSim*)malloc(sizeof(CsSim));
+    CsSim *loaded=(CsSim*)malloc(sizeof(CsSim));
+    assert(s&&loaded);
+    cs_init(s);cs_init(loaded);
+    int previous=cs_add_gate(s,CS_INPUT,0,0,"SOURCE");
+    for(int i=1;i<CS_MAX_GATES-1;i++){
+        int gate=cs_add_gate(s,CS_NOT,i*2,0,"STRESS");
+        assert(gate==i&&cs_connect(s,previous,gate,0));
+        previous=gate;
+    }
+    int output=cs_add_gate(s,CS_OUTPUT,600,0,"OUTPUT");
+    assert(output==CS_MAX_GATES-1&&cs_connect(s,previous,output,0));
+    assert(s->gate_count==CS_MAX_GATES&&s->wire_count==CS_MAX_GATES-1);
+    uint8_t gate_flags[CS_MAX_GATES],wire_flags[CS_MAX_WIRES];
+    assert(cs_trace_wire_compute(s,s->wire_count-1,gate_flags,CS_MAX_GATES,
+                                 wire_flags,CS_MAX_WIRES));
+    assert(wire_flags[s->wire_count-1]&4);
+    cs_set_input(s,0,1);
+    cs_set_optimization_level(s,CS_OPTIMIZE_ADVANCED);
+    assert(cs_run_ticks(s,CS_HISTORY+8));
+    assert(cs_gate_value(s,output)==1);
+    assert(cs_save(s,"cpusim-psp1000-capacity.bin"));
+    assert(cs_load(loaded,"cpusim-psp1000-capacity.bin"));
+    assert(loaded->gate_count==CS_MAX_GATES&&loaded->wire_count==CS_MAX_GATES-1);
+    assert(cs_gate_value(loaded,output)==1);
+    remove("cpusim-psp1000-capacity.bin");
+    free(loaded);free(s);
+}
+
 static void test_compact_coordinate_bounds() {
     CsSim s;cs_init(&s);
     assert(cs_add_gate(&s,CS_AND,32768,0,"BAD")==-1);
@@ -484,6 +519,7 @@ int main() {
     test_engine_logic_fusion();
     test_compact_coordinate_bounds();
     test_widened_gate_and_wire_indices();
+    test_psp1000_core_memory_envelope();
     test_shared_custom_chip_instances();
     test_custom_chip_copy_on_edit();
     test_chip_graph_equivalence_ignores_gate_order();
