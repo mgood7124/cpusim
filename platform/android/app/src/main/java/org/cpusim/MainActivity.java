@@ -29,7 +29,8 @@ public class MainActivity extends Activity {
     private long handle;
     private int pendingChipEditInstance=-1;
     private SimView view;
-    private boolean running = false;\n    private boolean profilingEnabled = false;
+    private boolean running = false;
+    private boolean profilingEnabled = false;
     private boolean installPromptPending = false;
     private long lastFrame;
     private native static long nativeCreate();
@@ -40,7 +41,10 @@ public class MainActivity extends Activity {
     private native static void nativeReset(long p);
     private native static void nativeToggleInput(long p, int index);
     private native static void nativeSetGateInput(long p,int gate,int value);
-    private native static String nativeOptimizerReport(long p);\n    private native static void nativeSetProfiling(long p,int enabled);\n    private native static void nativeResetProfile(long p);\n    private native static String nativeProfileReport(long p);
+    private native static String nativeOptimizerReport(long p);
+    private native static void nativeSetProfiling(long p,int enabled);
+    private native static void nativeResetProfile(long p);
+    private native static String nativeProfileReport(long p);
     private native static int nativeGateCount(long p);
     private native static int nativeGateType(long p,int i);
     private native static int nativeGateX(long p,int i);
