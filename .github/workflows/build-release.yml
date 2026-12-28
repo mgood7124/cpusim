@@ -205,14 +205,15 @@ jobs:
             exit 1
           fi
           echo "PPSSPP booted EBOOT.PBP with the PSP-1000 hardware identity for the 20-second smoke-test window."
-      - name: Diagnose the reported Rhythm8 PSP-1000 crash
+      - name: Compare Rhythm8 PSP-1000 and 64 MiB PSP memory profiles
         shell: bash
         run: |
           set -euo pipefail
           SOURCE="$GITHUB_WORKSPACE/rhythm8-source/Rhythm8"
           MEMSTICK="$RUNNER_TEMP/rhythm8-memstick"
           GAME="$MEMSTICK/PSP/GAME/Rhythm8"
-          mkdir -p "$GAME"
+          PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/PPSSPP/PSP/SYSTEM/ppsspp.ini"
+          mkdir -p "$GAME" "$(dirname "$PPSSPP_CONFIG")"
           test -s "$SOURCE/EBOOT.PBP"
           cp -a "$SOURCE/." "$GAME/"
           test -s "$GAME/EBOOT.PBP"
@@ -220,35 +221,47 @@ jobs:
           test -d "$GAME/data"
           test -d "$GAME/samples"
           test -d "$GAME/memory"
-          echo "Rhythm8 fixture: mgood7123/Rhythm8@master"
+          echo "Rhythm8 fixture: mgood7123/Rhythm8@055c90a35e084b94eb4d1a676b49c3a512f4acf6"
           echo "EBOOT SHA-256: $(sha256sum "$GAME/EBOOT.PBP" | cut -d' ' -f1)"
-          echo "PPSSPP profile: PSPModel=0 (PSP-1000)"
-          # Each Actions step gets a fresh environment; configure headless SDL again.
+          # PPSSPP maps PSPModel=0 to the 32 MiB PSP-1000 RAM size and
+          # PSPModel=1 to the 64 MiB later-model RAM size (see PPSSPP Core/MemMap.cpp).
+          # This is a guest RAM-size comparison, not a Linux host-process memory cap.
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime"
           export SDL_AUDIODRIVER=dummy
           export SDL_VIDEODRIVER=x11
           mkdir -p "$XDG_RUNTIME_DIR"
           chmod 700 "$XDG_RUNTIME_DIR"
-          # Capture independent boots around the reported ~10-second boot-to-menu failure.
-          # screenshot-delay is measured from when the game is ready.
-          for seconds in 8 10 12 15 20; do
-            echo "Capturing Rhythm8 at ${seconds}s after game-ready"
-            set +e
-            timeout --signal=INT --kill-after=5s 45s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP -d --log="$GITHUB_WORKSPACE/rhythm8-ppsspp-${seconds}s.log" --pause-menu-exit --memstick="$MEMSTICK" --screenshot-save="$GITHUB_WORKSPACE/rhythm8-${seconds}s.png" --screenshot-delay="$seconds" "$GAME/EBOOT.PBP" 2>&1 | tee -a rhythm8-console.log
-            status=${PIPESTATUS[0]}
-            set -e
-            if [ ! -s "rhythm8-${seconds}s.png" ]; then
-              echo "::warning::No screenshot produced at ${seconds}s (PPSSPP status $status)."
+          for profile in psp1000 psp2000; do
+            if [ "$profile" = psp1000 ]; then
+              model=0
+              ram="32 MiB"
+            else
+              model=1
+              ram="64 MiB"
+            fi
+            printf '[SystemParam]\\nPSPModel = %s\\n' "$model" > "$PPSSPP_CONFIG"
+            grep -Eq "^PSPModel[[:space:]]*=[[:space:]]*$model$" "$PPSSPP_CONFIG"
+            echo "=== Rhythm8 profile: $profile (PSPModel=$model, $ram guest RAM) ==="
+            for seconds in 8 10 12 15 20; do
+              log="$GITHUB_WORKSPACE/rhythm8-$profile-${seconds}s.log"
+              screenshot="$GITHUB_WORKSPACE/rhythm8-$profile-${seconds}s.png"
+              echo "Capturing $profile at ${seconds}s after game-ready"
+              set +e
+              timeout --signal=INT --kill-after=5s 45s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP -d --log="$log" --pause-menu-exit --memstick="$MEMSTICK" --screenshot-save="$screenshot" --screenshot-delay="$seconds" "$GAME/EBOOT.PBP" 2>&1 | tee -a "rhythm8-$profile-console.log"
+              status=${PIPESTATUS[0]}
+              set -e
+              if [ ! -s "$screenshot" ]; then
+                echo "::warning::No $profile screenshot produced at ${seconds}s (PPSSPP status $status)."
+              fi
+            done
+            if grep -Eiq 'Unhandled exception|Invalid address|Bad VAddr|Memory access.*(failed|invalid)|Crash detected|Exception.*PC=' "rhythm8-$profile-console.log" rhythm8-$profile-*.log; then
+              echo "::warning::$profile profile logged a possible guest exception; inspect its logs and screenshots."
+            else
+              echo "::notice::No recognised guest exception in $profile profile. This is not proof of hardware compatibility."
             fi
           done
-          # A guest exception may be logged without terminating PPSSPP.
-          if grep -Eiq 'ExceptionHandler|Unhandled exception|Invalid address|Bad VAddr|Memory access.*(failed|invalid)|Crash detected|PSP.*exception|Exception.*PC=' rhythm8-console.log rhythm8-ppsspp-*.log; then
-            echo "::warning::A PSP guest exception signature was logged; inspect checkpoint screenshots and logs."
-          else
-            echo "::warning::No recognised guest exception was logged. Checkpoint images are retained for visual inspection; this does not establish compatibility."
-          fi
-          echo "Screenshot checkpoints available:"
-          ls -lh rhythm8-*.png 2>/dev/null || true
+          echo "Checkpoint files:"
+          ls -lh rhythm8-psp1000-*.png rhythm8-psp2000-*.png 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
