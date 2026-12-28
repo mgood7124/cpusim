@@ -129,7 +129,7 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
   int gx=x+def->gates[i].x,gy=y+def->gates[i].y;
   int id=cs_add_gate(dst,CS_CUSTOM,gx,gy,label);
   if(id<0)return 0;
-  dst->gates[id].instance=(int8_t)iid;dst->gates[id].pin=(int8_t)out;
+  dst->gates[id].instance=(int16_t)iid;dst->gates[id].pin=(int16_t)out;
   dst->bindings[dst->binding_count++].gate=(int16_t)id;output_ids[out++]=id;
  }
  (void)bind;
@@ -541,7 +541,7 @@ static void compile_fusion(CsSim*s){
   CsGate*g=&s->gates[i];if((g->type!=CS_AND&&g->type!=CS_NAND&&g->type!=CS_OR&&g->type!=CS_NOR)||!g->enabled||consumers[i]!=1)continue;
   int n=only[i];if(n<=i||n>=s->gate_count)continue;CsGate*next=&s->gates[n];
   if(next->type==CS_NOT&&next->enabled&&next->in_a==i&&next->in_b==-1&&g->in_a>=0&&g->in_a<i&&(g->in_b<0||g->in_b<i)){
-   s->fused_consumer[i]=(int8_t)n;s->fusion_skip[n>>3]|=(uint8_t)(1u<<(n&7));
+   s->fused_consumer[i]=(int16_t)n;s->fusion_skip[n>>3]|=(uint8_t)(1u<<(n&7));
   }
  }
  s->fusion_dirty=0;
@@ -564,8 +564,8 @@ static void compile_execution_plan(CsSim*s){
   if(g->type==CS_NOT&&a>=0&&a<i&&s->gates[a].type==CS_NOT&&s->optimized_source[a]>=0){s->optimized_kind[i]=1;s->optimized_alias[i]=s->optimized_source[a];continue;}
   if(g->type==CS_AND){
    if(ak==2||bk==2){s->optimized_kind[i]=2;continue;}
-   if(ak==4){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)b;continue;}
-   if(bk==4){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
+   if(ak==4){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)b;continue;}
+   if(bk==4){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)a;continue;}
    if(a>=0&&a==b){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
   }
   if(g->type==CS_OR){
@@ -579,13 +579,13 @@ static void compile_execution_plan(CsSim*s){
    if(ak==4&&bk==4){s->optimized_kind[i]=2;continue;}
    if(ak==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)b;continue;}
    if(bk==2){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)a;continue;}
-   if(ak==4||bk==4){s->optimized_kind[i]=3;s->optimized_source[i]=(int8_t)(ak==4?b:a);continue;}
+   if(ak==4||bk==4){s->optimized_kind[i]=3;s->optimized_source[i]=(int16_t)(ak==4?b:a);continue;}
    if(a>=0&&a==b){s->optimized_kind[i]=2;continue;}
   }
   if(g->type==CS_NAND||g->type==CS_NOR){
    if(g->type==CS_NAND&&(ak==2||bk==2)){s->optimized_kind[i]=4;continue;}
    if(g->type==CS_NOR&&(ak==4||bk==4)){s->optimized_kind[i]=2;continue;}
-   if((g->type==CS_NAND&&(ak==4||bk==4))||(g->type==CS_NOR&&(ak==2||bk==2))){s->optimized_kind[i]=3;s->optimized_source[i]=(int8_t)(ak==2||ak==4?b:a);continue;}
+   if((g->type==CS_NAND&&(ak==4||bk==4))||(g->type==CS_NOR&&(ak==2||bk==2))){s->optimized_kind[i]=3;s->optimized_source[i]=(int16_t)(ak==2||ak==4?b:a);continue;}
    if(a>=0&&a==b){s->optimized_kind[i]=3;s->optimized_source[i]=(int8_t)a;continue;}
   }
   s->optimized_source[i]=(int8_t)a;
@@ -596,7 +596,7 @@ static void compile_execution_plan(CsSim*s){
    if(qa<0||qa>=j||(g->type!=CS_NOT&&(qb<0||qb>=j)))continue;
    qa=optimized_root(s,qa);if(g->type!=CS_NOT)qb=optimized_root(s,qb);
    if((q->type==CS_AND||q->type==CS_OR||q->type==CS_XOR||q->type==CS_NAND||q->type==CS_NOR)&&qa>qb){int z=qa;qa=qb;qb=z;}
-   if(qa==a&&(g->type==CS_NOT||qb==b)){s->optimized_kind[i]=1;s->optimized_alias[i]=(int8_t)j;break;}
+   if(qa==a&&(g->type==CS_NOT||qb==b)){s->optimized_kind[i]=1;s->optimized_alias[i]=(int16_t)j;break;}
   }
  }
  if(s->profile_enabled){
@@ -639,7 +639,7 @@ static int rd32(FILE*f,int32_t*v){return rd(f,v,sizeof(*v));}
 int cs_save(const CsSim*s,const char*path){
  if(!s||!path||!path[0]||s->gate_count<0||s->gate_count>CS_MAX_GATES||s->wire_count<0||s->wire_count>CS_MAX_WIRES||s->group_count<0||s->group_count>CS_MAX_GROUPS||s->template_count<0||s->template_count>CS_MAX_TEMPLATES||s->template_gate_count<0||s->template_gate_count>CS_MAX_TEMPLATE_GATES||s->instance_count<0||s->instance_count>CS_MAX_INSTANCES||s->binding_count<0||s->binding_count>CS_MAX_BINDINGS)return 0;
  FILE*f=fopen(path,"wb");if(!f)return 0;const char magic[8]={'C','P','U','S','I','M','1',0};
- int ok=wr(f,magic,8)&&wr32(f,4)&&wr32(f,s->group_count)&&wr32(f,s->gate_count)&&wr32(f,s->wire_count)&&wr32(f,s->template_count)&&wr32(f,s->template_gate_count)&&wr32(f,s->instance_count)&&wr32(f,s->binding_count)&&wr(f,&s->ticks,sizeof(s->ticks))&&wr(f,&s->total_steps,sizeof(s->total_steps));
+ int ok=wr(f,magic,8)&&wr32(f,5)&&wr32(f,s->group_count)&&wr32(f,s->gate_count)&&wr32(f,s->wire_count)&&wr32(f,s->template_count)&&wr32(f,s->template_gate_count)&&wr32(f,s->instance_count)&&wr32(f,s->binding_count)&&wr(f,&s->ticks,sizeof(s->ticks))&&wr(f,&s->total_steps,sizeof(s->total_steps));
  for(int i=0;ok&&i<s->gate_count;i++){const CsGate*g=&s->gates[i];ok=wr32(f,g->type)&&wr32(f,g->x)&&wr32(f,g->y)&&wr32(f,g->in_a)&&wr32(f,g->in_b)&&wr32(f,g->group)&&wr32(f,g->instance)&&wr32(f,g->pin)&&wr(f,&g->value,1)&&wr(f,&g->previous,1)&&wr(f,&g->enabled,1)&&wr(f,g->name,CS_NAME)&&wr(f,&s->breakpoints[i],1)&&wr(f,&s->watchpoints[i],1)&&wr(f,&s->watch_values[i],1);}
  for(int i=0;ok&&i<s->group_count;i++)ok=wr(f,&s->groups[i].active,1)&&wr32(f,s->groups[i].parent)&&wr(f,s->groups[i].name,CS_NAME);
  for(int i=0;ok&&i<s->template_count;i++){const CsTemplate*t=&s->templates[i];ok=wr32(f,t->gate_offset)&&wr32(f,t->gate_count)&&wr(f,&t->hash,sizeof(t->hash));}
@@ -652,7 +652,7 @@ int cs_save(const CsSim*s,const char*path){
 int cs_load(CsSim*s,const char*path){
  if(!s||!path||!path[0])return 0;FILE*f=fopen(path,"rb");if(!f)return 0;CsSim tmp;cs_init(&tmp);
  char magic[8],expected[8]={'C','P','U','S','I','M','1',0};int32_t version,gc,wc,groups=0,tc=0,tgc=0,ic=0,bc=0;
- int ok=rd(f,magic,8)&&memcmp(magic,expected,8)==0&&rd32(f,&version)&&(version>=1&&version<=4);
+ int ok=rd(f,magic,8)&&memcmp(magic,expected,8)==0&&rd32(f,&version)&&(version>=1&&version<=5);
  if(ok&&version>=2)ok=rd32(f,&groups)&&groups>=0&&groups<=CS_MAX_GROUPS;
  if(ok)ok=rd32(f,&gc)&&rd32(f,&wc)&&gc>=0&&gc<=CS_MAX_GATES&&wc>=0&&wc<=CS_MAX_WIRES;
  if(ok&&version>=3)ok=rd32(f,&tc)&&rd32(f,&tgc)&&rd32(f,&ic)&&rd32(f,&bc)&&tc>=0&&tc<=CS_MAX_TEMPLATES&&tgc>=0&&tgc<=CS_MAX_TEMPLATE_GATES&&ic>=0&&ic<=CS_MAX_INSTANCES&&bc>=0&&bc<=CS_MAX_BINDINGS;
@@ -665,7 +665,7 @@ int cs_load(CsSim*s,const char*path){
   if(ok&&version>=2)ok=rd32(f,&group_id);if(ok&&version>=3)ok=rd32(f,&instance)&&rd32(f,&pin);
   if(ok)ok=rd(f,&g->value,1)&&rd(f,&g->previous,1)&&rd(f,&g->enabled,1)&&rd(f,g->name,CS_NAME)&&rd(f,&tmp.breakpoints[i],1)&&rd(f,&tmp.watchpoints[i],1)&&rd(f,&tmp.watch_values[i],1);
   if(ok&&(type<CS_INPUT||type>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767||(group_id!=-1&&(group_id<0||group_id>=groups))||(a!=-1&&(a<0||a>=gc))||(b!=-1&&(b<0||b>=gc))||g->value>1||g->previous>1||g->enabled>1||tmp.breakpoints[i]>1||tmp.watchpoints[i]>1||tmp.watch_values[i]>1||g->name[CS_NAME-1]!=0||instance<-1||instance>=ic||pin<-1||pin>=CS_MAX_GATES))ok=0;
-  if(ok){g->type=(int8_t)type;g->x=(int16_t)x;g->y=(int16_t)y;g->in_a=(int16_t)a;g->in_b=(int16_t)b;g->group=(int8_t)group_id;g->instance=(int8_t)instance;g->pin=(int8_t)pin;}
+  if(ok){g->type=(int8_t)type;g->x=(int16_t)x;g->y=(int16_t)y;g->in_a=(int16_t)a;g->in_b=(int16_t)b;g->group=(int8_t)group_id;g->instance=(int16_t)instance;g->pin=(int16_t)pin;}
  }
  for(int i=0;ok&&i<groups;i++){int32_t parent;ok=rd(f,&tmp.groups[i].active,1)&&rd32(f,&parent)&&rd(f,tmp.groups[i].name,CS_NAME);if(ok&&(tmp.groups[i].active>1||(parent!=-1&&(parent<0||parent>=groups||parent==i))||tmp.groups[i].name[CS_NAME-1]!=0))ok=0;if(ok)tmp.groups[i].parent=(int8_t)parent;}
  for(int i=0;ok&&i<groups;i++)if(tmp.groups[i].active){int p=tmp.groups[i].parent,guard=0;while(p>=0&&guard++<CS_MAX_GROUPS){if(p==i||!tmp.groups[p].active){ok=0;break;}p=tmp.groups[p].parent;}if(guard>=CS_MAX_GROUPS)ok=0;}

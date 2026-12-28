@@ -379,6 +379,34 @@ static void test_engine_logic_fusion() {
     assert(cs_gate_value(&s,ag)==0&&cs_gate_value(&s,inv)==1&&cs_gate_value(&s,out)==1);
     assert(cs_reverse(&s));assert(cs_gate_value(&s,ag)==1&&cs_gate_value(&s,inv)==0);
 }
+
+static void test_widened_gate_and_wire_indices() {
+    CsSim s, restored; cs_init(&s); cs_init(&restored);
+    int previous=cs_add_gate(&s,CS_INPUT,0,0,"SOURCE");
+    assert(previous==0);
+    for(int i=1;i<CS_MAX_GATES-1;i++){
+        int gate=cs_add_gate(&s,CS_NOT,i*2,0,"INVERT");
+        assert(gate==i);
+        assert(cs_connect(&s,previous,gate,0));
+        previous=gate;
+    }
+    int output=cs_add_gate(&s,CS_OUTPUT,(CS_MAX_GATES-1)*2,0,"OUTPUT");
+    assert(output==CS_MAX_GATES-1);
+    assert(cs_connect(&s,previous,output,0));
+    assert(s.gate_count==CS_MAX_GATES);
+    assert(s.wire_count==CS_MAX_GATES-1);
+    assert(cs_add_gate(&s,CS_AND,0,0,"OVERFLOW")==-1);
+    cs_set_input(&s,0,1);
+    cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);
+    assert(cs_step(&s));
+    assert(cs_gate_value(&s,output)==(CS_MAX_GATES%2?1:0));
+    assert(cs_save(&s,"cpusim-wide-index-test.bin"));
+    assert(cs_load(&restored,"cpusim-wide-index-test.bin"));
+    assert(restored.gate_count==CS_MAX_GATES&&restored.wire_count==CS_MAX_GATES-1);
+    assert(cs_gate(&restored,output)->in_a==CS_MAX_GATES-2);
+    remove("cpusim-wide-index-test.bin");
+}
+
 static void test_compact_coordinate_bounds() {
     CsSim s;cs_init(&s);
     assert(cs_add_gate(&s,CS_AND,32768,0,"BAD")==-1);
@@ -455,6 +483,7 @@ int main() {
     test_widened_custom_chip_binding_pool();
     test_engine_logic_fusion();
     test_compact_coordinate_bounds();
+    test_widened_gate_and_wire_indices();
     test_shared_custom_chip_instances();
     test_custom_chip_copy_on_edit();
     test_chip_graph_equivalence_ignores_gate_order();

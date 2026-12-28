@@ -3,8 +3,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define CS_MAX_GATES 128
-#define CS_MAX_WIRES 256
+#define CS_MAX_GATES 256
+#define CS_MAX_WIRES 512
 #define CS_HISTORY 256
 #define CS_NAME 24
 #define CS_MAX_GROUPS 32
@@ -18,9 +18,10 @@ extern "C" {
 /* Keep pool capacities representable by their persisted in-memory index types. */
 typedef char CsTemplatePoolOffsetFits[(CS_MAX_TEMPLATE_GATES <= 65535) ? 1 : -1];
 typedef char CsBindingPoolOffsetFits[(CS_MAX_BINDINGS <= 65535) ? 1 : -1];
+typedef char CsExecutionPlanIndexFits[(CS_MAX_GATES <= 256) ? 1 : -1];
 typedef char CsGateReferenceFits[(CS_MAX_GATES <= 32768) ? 1 : -1];
 typedef enum { CS_INPUT=0,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_CUSTOM } CsGateType;
-typedef struct { int16_t x,y,in_a,in_b; int8_t type,group,instance,pin; uint8_t value,previous,enabled; char name[CS_NAME]; } CsGate;
+typedef struct { int16_t x,y,in_a,in_b,instance,pin; int8_t type,group; uint8_t value,previous,enabled; char name[CS_NAME]; } CsGate;
 typedef struct { int8_t parent; uint8_t active; char name[CS_NAME]; } CsGroup;
 typedef struct { int16_t from,to; int8_t input; } CsWire;
 typedef struct { int16_t in_a,in_b; int8_t type; } CsTemplateGate;
@@ -28,7 +29,7 @@ typedef struct { uint16_t gate_offset,gate_count; uint32_t hash; } CsTemplate;
 typedef struct { int16_t template_id; uint8_t active; uint16_t binding_offset,input_count,output_count; } CsInstance;
 typedef struct { int16_t gate; } CsBinding;
 typedef struct { uint64_t ticks,gates_evaluated,logic_operations,instance_executions,fused_operations,plan_rebuilds,optimized_nodes,constant_folds,coalesced_nodes,links_deduplicated; } CsProfile;
-typedef struct { CsGate gates[CS_MAX_GATES]; CsGroup groups[CS_MAX_GROUPS]; int group_count; CsWire wires[CS_MAX_WIRES]; CsTemplate templates[CS_MAX_TEMPLATES]; CsTemplateGate template_gates[CS_MAX_TEMPLATE_GATES]; CsInstance instances[CS_MAX_INSTANCES]; CsBinding bindings[CS_MAX_BINDINGS]; int gate_count,wire_count,template_count,template_gate_count,instance_count,binding_count; int8_t fused_consumer[CS_MAX_GATES]; uint8_t fusion_skip[(CS_MAX_GATES+7)/8],fusion_dirty; unsigned long long ticks,history_ticks[CS_HISTORY]; unsigned char history_values[CS_HISTORY][(CS_MAX_GATES+7)/8]; int history_head,history_count; unsigned long long total_steps; int optimization_level,profile_enabled; CsProfile profile; uint8_t execution_plan[CS_MAX_GATES],execution_plan_count; int8_t optimized_alias[CS_MAX_GATES],optimized_source[CS_MAX_GATES]; uint8_t optimized_kind[CS_MAX_GATES]; unsigned char breakpoints[CS_MAX_GATES],watchpoints[CS_MAX_GATES],watch_values[CS_MAX_GATES]; int stop_reason,stop_gate; } CsSim;
+typedef struct { CsGate gates[CS_MAX_GATES]; CsGroup groups[CS_MAX_GROUPS]; int group_count; CsWire wires[CS_MAX_WIRES]; CsTemplate templates[CS_MAX_TEMPLATES]; CsTemplateGate template_gates[CS_MAX_TEMPLATE_GATES]; CsInstance instances[CS_MAX_INSTANCES]; CsBinding bindings[CS_MAX_BINDINGS]; int gate_count,wire_count,template_count,template_gate_count,instance_count,binding_count; int16_t fused_consumer[CS_MAX_GATES]; uint8_t fusion_skip[(CS_MAX_GATES+7)/8],fusion_dirty; unsigned long long ticks,history_ticks[CS_HISTORY]; unsigned char history_values[CS_HISTORY][(CS_MAX_GATES+7)/8]; int history_head,history_count; unsigned long long total_steps; int optimization_level,profile_enabled; CsProfile profile; uint8_t execution_plan[CS_MAX_GATES]; uint16_t execution_plan_count; int16_t optimized_alias[CS_MAX_GATES],optimized_source[CS_MAX_GATES]; uint8_t optimized_kind[CS_MAX_GATES]; unsigned char breakpoints[CS_MAX_GATES],watchpoints[CS_MAX_GATES],watch_values[CS_MAX_GATES]; int stop_reason,stop_gate; } CsSim;
 void cs_init(CsSim*); void cs_set_optimization_level(CsSim*,int); int cs_optimization_level(const CsSim*); void cs_set_profiling(CsSim*,int); void cs_profile_reset(CsSim*); int cs_profile_get(const CsSim*,CsProfile*); int cs_optimizer_report(CsSim*,char*,int); int cs_run_ticks(CsSim*,unsigned int); int cs_create_group(CsSim*,const int*,int,const char*); int cs_ungroup(CsSim*,int); int cs_gate_group(const CsSim*,int); int cs_group_count(const CsSim*); int cs_group_active(const CsSim*,int); int cs_group_parent(const CsSim*,int); const char* cs_group_name(const CsSim*,int); int cs_group_bounds(const CsSim*,int,int*,int*,int*,int*); /* Creates a shared immutable acyclic-combinational template instance. Inputs map in definition gate order; output IDs are proxy gates in output gate order. */ int cs_add_custom_chip(CsSim*,const CsSim*,int,int,const char*,const int*,int,int*,int); /* Create a reusable chip from selected combinational gates. */ int cs_create_custom_chip_from_selection(CsSim*,const int*,int,int,int,const char*,int*,int); int cs_update_custom_chip_instance_from_selection(CsSim*,int,const int*,int); int cs_gate_instance(const CsSim*,int);
 int cs_custom_chip_input_count(const CsSim*,int);
 int cs_custom_chip_input_source(const CsSim*,int,int);
