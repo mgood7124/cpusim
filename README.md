@@ -108,3 +108,10 @@ PSP help detail pages wrap long paragraphs to the display width instead of clipp
 ### Gate reference pages
 
 The shared help catalog contains a dedicated reference page for every gate type (INPUT, OUTPUT, AND, OR, XOR, NOT, NAND, NOR, CLOCK and CUSTOM). Each page explains its Boolean or stateful behaviour, input requirements, practical use, simulation effects and current platform/API limitations. The portable test suite checks that all ten pages remain present and retain their required sections.
+
+
+### PSP-1000 emulator validation
+
+The GitHub Actions PPSSPP smoke test explicitly configures `PSPModel = 0`, which makes PPSSPP report the PSP-1000 model and use its 32 MiB main-RAM configuration instead of PPSSPP's default PSP-2000/3000 64 MiB model. The test launches the EBOOT as a positional game path (the current PPSSPP CLI does not accept the obsolete `--run` option), uses a dummy audio backend for headless CI, and records the emulator log as an artifact.
+
+This improves memory-limit and model-compatibility coverage, but PPSSPP remains an emulator: it does not reproduce real PSP-1000 CPU timing, physical bus contention, flash/storage latency, display hardware, or every hardware quirk. The smoke test is not a substitute for testing on a physical PSP-1000. PPSSPP's model setting and PSP memory sizes are documented in the [PPSSPP system settings](https://www.ppsspp.org/docs/settings/system/) and [memory reference](https://www.ppsspp.org/docs/psp-hardware/cpu/memory/).
