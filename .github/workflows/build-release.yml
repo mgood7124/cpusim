@@ -176,8 +176,7 @@ jobs:
           test -s dist/psp/EBOOT.PBP
           flatpak run org.ppsspp.PPSSPP --version
           # Flatpak stores PPSSPP settings in its per-app XDG config directory.
-          # PSPModel=0 selects the PSP-1000 (32 MiB RAM) rather than the
-          # default PSP-2000/3000 (64 MiB RAM).
+          # PSPModel=0 selects the PSP-1000 (32 MiB RAM), not the default 64 MiB model.
           PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/PPSSPP/PSP/SYSTEM/ppsspp.ini"
           mkdir -p "$(dirname "$PPSSPP_CONFIG")" "$RUNNER_TEMP/ppsspp-runtime"
           chmod 700 "$RUNNER_TEMP/ppsspp-runtime"
@@ -185,7 +184,14 @@ jobs:
           [SystemParam]
           PSPModel = 0
           EOF
-          grep -Eq '^PSPModel[[:space:]]*=[[:space:]]*0
+          grep -Eq '^PSPModel[[:space:]]*=[[:space:]]*0$' "$PPSSPP_CONFIG"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime"
+          export SDL_AUDIODRIVER=dummy
+          export SDL_VIDEODRIVER=x11
+          set +e
+          timeout --signal=INT --kill-after=5s 20s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP dist/psp/EBOOT.PBP 2>&1 | tee ppsspp-smoke.log
+          status=${PIPESTATUS[0]}
+          set -e
           if [ "$status" -ne 124 ] && [ "$status" -ne 130 ]; then
             echo "PPSSPP exited unexpectedly with status $status"
             exit "$status"
