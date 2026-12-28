@@ -182,11 +182,11 @@ public class MainActivity extends Activity {
     private final class SimView extends View {
         private final Paint p=new Paint(3);
         private int dragGate=-1,selectedSource=-1,traceRoot=-1,selectedWire=-1,selectedWireFrom=-1,selectedWireTo=-1,selectedWirePin=-1;
-        private boolean[] selected=new boolean[128];
+        private boolean[] selected=new boolean[256];
         private boolean areaSelecting=false,areaDragging=false;
         private float areaX,areaY,areaNowX,areaNowY;
-        private int[] clipType=new int[128],clipX=new int[128],clipY=new int[128],clipValue=new int[128],clipFrom=new int[256],clipTo=new int[256],clipPin=new int[256],clipBreak=new int[128],clipWatch=new int[128];
-        private String[] clipName=new String[128];
+        private int[] clipType=new int[256],clipX=new int[256],clipY=new int[256],clipValue=new int[256],clipFrom=new int[512],clipTo=new int[512],clipPin=new int[512],clipBreak=new int[256],clipWatch=new int[256];
+        private String[] clipName=new String[256];
         private int clipGates=0,clipWires=0;
         private int cursorX=200,cursorY=140;
         private boolean placementValid=true;
@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         void clearSelection(){selectedSource=-1;java.util.Arrays.fill(selected,false);}
 
         private boolean canPlace(int x,int y){
-            if(nativeGateCount(handle)>=128)return false;
+            if(nativeGateCount(handle)>=256)return false;
             for(int i=0;i<nativeGateCount(handle);i++){
                 int gx=nativeGateX(handle,i),gy=nativeGateY(handle,i);
                 if(x<gx+34&&x+34>gx&&y<gy+24&&y+24>gy)return false;
@@ -242,7 +242,7 @@ public class MainActivity extends Activity {
             invalidate();
         }
         private void copySelection(){
-            clipGates=clipWires=0;int[] map=new int[128];java.util.Arrays.fill(map,-1);int minX=Integer.MAX_VALUE,minY=Integer.MAX_VALUE;
+            clipGates=clipWires=0;int[] map=new int[256];java.util.Arrays.fill(map,-1);int minX=Integer.MAX_VALUE,minY=Integer.MAX_VALUE;
             for(int i=0;i<nativeGateCount(handle);i++)if(selected[i]){map[i]=clipGates++;minX=Math.min(minX,nativeGateX(handle,i));minY=Math.min(minY,nativeGateY(handle,i));}
             if(clipGates==0&&selectedSource>=0){selected[selectedSource]=true;copySelection();return;}
             for(int i=0;i<nativeGateCount(handle);i++)if(map[i]>=0){int k=map[i];clipType[k]=nativeGateType(handle,i);clipX[k]=nativeGateX(handle,i)-minX;clipY[k]=nativeGateY(handle,i)-minY;clipValue[k]=nativeGateValue(handle,i);clipName[k]=nativeGateName(handle,i);clipBreak[k]=nativeIsBreakpoint(handle,i);clipWatch[k]=nativeIsWatchpoint(handle,i);}
@@ -252,8 +252,8 @@ public class MainActivity extends Activity {
         private void removeSelection(){for(int i=nativeGateCount(handle)-1;i>=0;i--)if(selected[i])nativeRemoveGate(handle,i);clearSelection();invalidate();}
         private void pasteClipboard(){
             if(clipGates==0){Toast.makeText(MainActivity.this,"Clipboard is empty",Toast.LENGTH_SHORT).show();return;}
-            int[] map=new int[128];int ox=cursorX,oy=cursorY;
-            if(nativeGateCount(handle)+clipGates>128){Toast.makeText(MainActivity.this,"Paste blocked: gate capacity",Toast.LENGTH_SHORT).show();return;}
+            int[] map=new int[256];int ox=cursorX,oy=cursorY;
+            if(nativeGateCount(handle)+clipGates>256){Toast.makeText(MainActivity.this,"Paste blocked: gate capacity",Toast.LENGTH_SHORT).show();return;}
             for(int i=0;i<clipGates;i++)if(!canPlace(ox+clipX[i],oy+clipY[i])){Toast.makeText(MainActivity.this,"Paste blocked: overlap or capacity",Toast.LENGTH_SHORT).show();return;}
             clearSelection();
             for(int i=0;i<clipGates;i++){map[i]=nativeAddGate(handle,clipType[i],ox+clipX[i],oy+clipY[i]);if(map[i]<0)return;nativeSetGateValue(handle,map[i],clipValue[i]);nativeSetGateName(handle,map[i],clipName[i]);nativeSetBreakpoint(handle,map[i],clipBreak[i]);nativeSetWatchpoint(handle,map[i],clipWatch[i],clipValue[i]);selected[map[i]]=true;selectedSource=map[i];}
