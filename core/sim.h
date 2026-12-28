@@ -15,6 +15,10 @@ extern "C" {
 #define CS_OPTIMIZE_MINIMAL 1
 #define CS_OPTIMIZE_ADVANCED 2
 #include <stdint.h>
+/* Keep pool capacities representable by their persisted in-memory index types. */
+typedef char CsTemplatePoolOffsetFits[(CS_MAX_TEMPLATE_GATES <= 65535) ? 1 : -1];
+typedef char CsBindingPoolOffsetFits[(CS_MAX_BINDINGS <= 65535) ? 1 : -1];
+typedef char CsGateReferenceFits[(CS_MAX_GATES <= 32768) ? 1 : -1];
 typedef enum { CS_INPUT=0,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_CUSTOM } CsGateType;
 typedef struct { int16_t x,y,in_a,in_b; int8_t type,group,instance,pin; uint8_t value,previous,enabled; char name[CS_NAME]; } CsGate;
 typedef struct { int8_t parent; uint8_t active; char name[CS_NAME]; } CsGroup;
