@@ -548,6 +548,7 @@ public class MainActivity extends Activity {
             }
             c.restore();
             text(c,"ZOOM "+Math.round(zoom*100)+"%   Grid 20px",340,24,9,Color.LTGRAY);
+            if(trace!=null){text(c,"TRACE LEGEND",14,119,9,Color.WHITE);text(c,"PURPLE: selected wire / trace origin",14,132,8,Color.rgb(235,70,220));text(c,"BLUE: upstream sources    ORANGE: downstream consumers",14,144,8,Color.rgb(160,190,215));}
             String[] buttons={"A","B","ADD","STEP","REV","RUN","RST","SAVE","LOAD"};
             for(int i=0;i<buttons.length;i++){int bx=4+i*53;p.setColor(Color.rgb(42,58,78));c.drawRoundRect(bx,226,bx+49,260,6,6,p);text(c,buttons[i],bx+5,248,10,Color.WHITE);}
             c.restore();

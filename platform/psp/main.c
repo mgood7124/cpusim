@@ -201,6 +201,7 @@ static void render(void){
   draw_text(0,8,area_anchor?"Area select: move cursor to opposite corner":"D-pad movement snaps to 20-unit grid");
   pspDebugScreenSetXY(0,9);pspDebugScreenPrintf("Add: %d | Cursor: %d,%d | %s",add_type,cursor_x,cursor_y,placement_valid?"PLACE OK":"BLOCKED");
   pspDebugScreenSetXY(0,10);pspDebugScreenPrintf("Ticks: %llu | Running: %s | Stop: %d",cs_ticks(&sim),running?"yes":"no",cs_stop_reason(&sim));
+  if(selected_wire>=0||trace_root>=0){draw_text(0,12,"TRACE: purple=origin | blue=upstream");draw_text(0,13,"orange=downstream consumers");}
  }else if(menu){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
