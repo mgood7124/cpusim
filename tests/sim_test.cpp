@@ -97,6 +97,29 @@ static void test_custom_chip_instance_capacity(){
  }
  assert(s.gate_count==81&&s.template_gate_count==2&&s.binding_count==160);
 }
+static void test_widened_custom_chip_binding_pool(){
+ CsSim s,d,loaded;cs_init(&s);cs_init(&d);cs_init(&loaded);
+ int source=cs_add_gate(&s,CS_INPUT,0,0,"SOURCE");
+ int inputs[CS_MAX_GATES],outputs[1];
+ for(int i=0;i<CS_MAX_GATES-1;i++)inputs[i]=cs_add_gate(&d,CS_INPUT,0,i*2,"PIN");
+ int out=cs_add_gate(&d,CS_OUTPUT,100,0,"OUT");
+ assert(out==CS_MAX_GATES-1);
+ assert(cs_connect(&d,0,out,0));
+ for(int i=0;i<CS_MAX_GATES-1;i++)inputs[i]=source;
+ for(int i=0;i<CS_MAX_INSTANCES;i++){
+  assert(cs_add_custom_chip(&s,&d,200+(i%8)*40,(i/8)*40,"WIDE",inputs,CS_MAX_GATES-1,outputs,1)==1);
+ }
+ assert(s.instance_count==CS_MAX_INSTANCES);
+ assert(s.template_gate_count==CS_MAX_GATES);
+ assert(s.binding_count==CS_MAX_BINDINGS);
+ assert(cs_save(&s,"cpusim-wide-bindings-test.bin"));
+ assert(cs_load(&loaded,"cpusim-wide-bindings-test.bin"));
+ assert(loaded.binding_count==CS_MAX_BINDINGS);
+ assert(loaded.instances[CS_MAX_INSTANCES-1].binding_offset+
+        loaded.instances[CS_MAX_INSTANCES-1].input_count+
+        loaded.instances[CS_MAX_INSTANCES-1].output_count==CS_MAX_BINDINGS);
+ remove("cpusim-wide-bindings-test.bin");
+}
 static void test_nested_visual_groups() {
     CsSim s,loaded;cs_init(&s);cs_init(&loaded);
     int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
@@ -406,6 +429,7 @@ int main() {
     test_full_reverse_history();
     test_nested_visual_groups();
     test_custom_chip_instance_capacity();
+    test_widened_custom_chip_binding_pool();
     test_engine_logic_fusion();
     test_compact_coordinate_bounds();
     test_shared_custom_chip_instances();
