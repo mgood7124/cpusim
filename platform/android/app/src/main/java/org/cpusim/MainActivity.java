@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private native static int nativeWirePin(long p,int i);
     private native static int nativeTraceGateFlags(long p,int root,int gate);
     private native static int[] nativeTraceSnapshot(long p,int root);
+    private native static int[] nativeTraceWireSnapshot(long p,int wire);
     private native static int nativeTraceWireFlags(long p,int root,int wire);
     private native static int nativeRemoveGate(long p,int i);
     private native static String nativeGateName(long p,int i);
@@ -173,7 +174,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){ running=false; super.onPause(); }
     private final class SimView extends View {
         private final Paint p=new Paint(3);
-        private int dragGate=-1,selectedSource=-1,traceRoot=-1;
+        private int dragGate=-1,selectedSource=-1,traceRoot=-1,selectedWire=-1;
         private boolean[] selected=new boolean[128];
         private boolean areaSelecting=false,areaDragging=false;
         private float areaX,areaY,areaNowX,areaNowY;
@@ -340,7 +341,8 @@ public class MainActivity extends Activity {
             android.view.SubMenu edit=root.addSubMenu("Edit circuit");
             edit.add("Select gate at cursor — Select the gate beneath the placement cursor.").setOnMenuItemClickListener(item->{selectGateAtCursor();return true;});
             edit.add("Clear selection — Deselect all gates.").setOnMenuItemClickListener(item->{clearSelection();invalidate();return true;});
-            edit.add("Trace selected gate — Highlight upstream sources and downstream consumers; choose again to clear.").setOnMenuItemClickListener(item->{if(selectedSource<0)Toast.makeText(MainActivity.this,"Select a gate to trace",Toast.LENGTH_SHORT).show();else{traceRoot=traceRoot==selectedSource?-1:selectedSource;Toast.makeText(MainActivity.this,traceRoot<0?"Trace cleared":"Tracing "+nativeGateName(handle,traceRoot),Toast.LENGTH_SHORT).show();}invalidate();return true;});
+            edit.add("Trace selected gate — Highlight upstream sources and downstream consumers; choose again to clear.").setOnMenuItemClickListener(item->{if(selectedSource<0)Toast.makeText(MainActivity.this,"Select a gate to trace",Toast.LENGTH_SHORT).show();else{selectedWire=-1;traceRoot=traceRoot==selectedSource?-1:selectedSource;Toast.makeText(MainActivity.this,traceRoot<0?"Trace cleared":"Tracing "+nativeGateName(handle,traceRoot),Toast.LENGTH_SHORT).show();}invalidate();return true;});
+            edit.add("Trace selected wire path — Tap a wire, then trace its source-to-destination path.").setOnMenuItemClickListener(item->{if(selectedWire<0)Toast.makeText(MainActivity.this,"Tap a wire first",Toast.LENGTH_SHORT).show();else{traceRoot=-1;Toast.makeText(MainActivity.this,"Tracing wire "+selectedWire,Toast.LENGTH_SHORT).show();}invalidate();return true;});
             edit.add("Select area — Drag a rectangle around gates to select them.").setOnMenuItemClickListener(item->{areaSelecting=true;Toast.makeText(MainActivity.this,"Drag across the workspace to select gates",Toast.LENGTH_SHORT).show();return true;});
             edit.add("Copy selection — Copy selected gates and internal wires.").setOnMenuItemClickListener(item->{copySelection();return true;});
             edit.add("Cut selection — Copy, then remove selected gates.").setOnMenuItemClickListener(item->{copySelection();removeSelection();return true;});
@@ -518,8 +520,8 @@ public class MainActivity extends Activity {
                 c.drawRoundRect(gb[0],gb[1],gb[2],gb[3],12,12,p);p.setStyle(Paint.Style.FILL);
                 p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(nativeGroupName(handle,gi),gb[0]+5,gb[1]+11,p);
             }
-            int gateCount=nativeGateCount(handle);int[] trace=traceRoot>=0?nativeTraceSnapshot(handle,traceRoot):null;
-            for(int w=0;w<nativeWireCount(handle);w++){int a=nativeWireFrom(handle,w),b=nativeWireTo(handle,w),f=trace!=null&&gateCount+w<trace.length?trace[gateCount+w]:0;if(a<0||b<0)continue;p.setStrokeWidth(f!=0?5:2);p.setColor((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105)));c.drawLine(nativeGateX(handle,a)+34,nativeGateY(handle,a),nativeGateX(handle,b)-34,nativeGateY(handle,b),p);}
+            int gateCount=nativeGateCount(handle);int[] trace=selectedWire>=0?nativeTraceWireSnapshot(handle,selectedWire):(traceRoot>=0?nativeTraceSnapshot(handle,traceRoot):null);
+            for(int w=0;w<nativeWireCount(handle);w++){int a=nativeWireFrom(handle,w),b=nativeWireTo(handle,w),f=trace!=null&&gateCount+w<trace.length?trace[gateCount+w]:0;if(a<0||b<0)continue;p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105))));c.drawLine(nativeGateX(handle,a)+34,nativeGateY(handle,a),nativeGateX(handle,b)-34,nativeGateY(handle,b),p);}
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
                 int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
@@ -557,6 +559,7 @@ public class MainActivity extends Activity {
                 dragGate=-1;dragMoved=false;panning=false;downX=x;downY=y;lastTouchX=x;lastTouchY=y;
                 float wx=(x-panX)/zoom,wy=(y-panY)/zoom;
                 if(y<215)for(int i=0;i<nativeGateCount(handle);i++){float dx=wx-nativeGateX(handle,i),dy=wy-nativeGateY(handle,i);if(dx*dx+dy*dy<42*42){dragGate=i;break;}}
+                if(y<215&&dragGate<0){float best=10f/zoom;int hit=-1;for(int w=0;w<nativeWireCount(handle);w++){int a=nativeWireFrom(handle,w),b=nativeWireTo(handle,w);if(a<0||b<0)continue;float ax=nativeGateX(handle,a)+34,ay=nativeGateY(handle,a),bx=nativeGateX(handle,b)-34,by=nativeGateY(handle,b),dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy,t=len>0?Math.max(0,Math.min(1,((wx-ax)*dx+(wy-ay)*dy)/len)):0,ex=ax+t*dx,ey=ay+t*dy,dist=(float)Math.hypot(wx-ex,wy-ey);if(dist<best){best=dist;hit=w;}}if(hit>=0){selectedWire=hit;traceRoot=-1;invalidate();Toast.makeText(MainActivity.this,"Selected wire "+hit,Toast.LENGTH_SHORT).show();return true;}}
                 if(areaSelecting&&dragGate<0&&y<215){areaDragging=true;areaX=(x-panX)/zoom;areaY=(y-panY)/zoom;areaNowX=areaX;areaNowY=areaY;panning=false;}else panning=dragGate<0&&y<215;
                 return true;
             }
