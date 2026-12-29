@@ -474,6 +474,17 @@ static void test_debug_stops() {
 }
 
 
+static void test_memory_allocation_overflow() {
+    CsMemoryStats before,after;
+    cs_memory_stats_get(&before);
+    void *memory=cs_memory_alloc((size_t)-1);
+    assert(memory==0);
+    cs_memory_stats_get(&after);
+    assert(after.current_bytes==before.current_bytes);
+    assert(after.failed_allocations==before.failed_allocations+1);
+    assert(after.limit_rejections==before.limit_rejections);
+}
+
 static void test_memory_allocator_accounting() {
     CsMemoryStats before, allocated, released;
     cs_memory_stats_get(&before);
@@ -598,6 +609,7 @@ int main() {
     test_dependency_trace();
     test_wire_path_trace();
     test_debug_stops();
+    test_memory_allocation_overflow();
     test_memory_allocator_accounting();
     test_memory_static_accounting();
     test_memory_limit();
