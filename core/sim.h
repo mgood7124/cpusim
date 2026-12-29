@@ -18,6 +18,7 @@ extern "C" {
 #define CS_OPTIMIZE_MINIMAL 1
 #define CS_OPTIMIZE_ADVANCED 2
 #include <stdint.h>
+#include <stddef.h>
 /* Keep pool capacities representable by their persisted in-memory index types. */
 typedef char CsTemplatePoolOffsetFits[(CS_MAX_TEMPLATE_GATES <= 65535) ? 1 : -1];
 typedef char CsBindingPoolOffsetFits[(CS_MAX_BINDINGS <= 65535) ? 1 : -1];
