@@ -25,7 +25,6 @@ typedef char CsBindingPoolOffsetFits[(CS_MAX_BINDINGS <= 65535) ? 1 : -1];
 typedef char CsExecutionPlanIndexFits[(CS_MAX_GATES <= 256) ? 1 : -1];
 typedef char CsGateReferenceFits[(CS_MAX_GATES <= 32768) ? 1 : -1];
 /* Guard every compact field against accidental capacity growth without widening. */
-typedef char CsGateTypeFits[(CS_CUSTOM <= 127) ? 1 : -1];
 typedef char CsGroupIndexFits[(CS_MAX_GROUPS <= 127) ? 1 : -1];
 typedef char CsTemplateIndexFits[(CS_MAX_TEMPLATES <= 32767) ? 1 : -1];
 typedef char CsInstanceIndexFits[(CS_MAX_INSTANCES <= 32767) ? 1 : -1];
@@ -33,6 +32,7 @@ typedef char CsTemplateGateIndexFits[(CS_MAX_TEMPLATE_GATES <= 32767) ? 1 : -1];
 typedef char CsPinIndexFits[(CS_MAX_GATES <= 32767) ? 1 : -1];
 typedef char CsWireInputFits[(2 <= 127) ? 1 : -1];
 typedef enum { CS_INPUT=0,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_CUSTOM } CsGateType;
+typedef char CsGateTypeFits[(CS_CUSTOM <= 127) ? 1 : -1];
 typedef struct { int16_t x,y,in_a,in_b,instance,pin; int8_t type,group; uint8_t value,previous,enabled; char name[CS_NAME]; } CsGate;
 typedef struct { int8_t parent; uint8_t active; char name[CS_NAME]; } CsGroup;
 typedef struct { int16_t from,to; int8_t input; } CsWire;
