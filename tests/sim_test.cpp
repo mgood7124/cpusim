@@ -484,7 +484,8 @@ static void test_memory_allocator_accounting() {
     assert(allocated.allocation_count==before.allocation_count+1);
     assert(allocated.peak_bytes>=allocated.current_bytes);
     assert(allocated.failed_allocations==before.failed_allocations);
-    cs_memory_free(memory,64);
+    /* A wrong caller-supplied size must not corrupt tracked usage. */
+    cs_memory_free(memory,1);
     cs_memory_stats_get(&released);
     assert(released.current_bytes==before.current_bytes);
     assert(released.allocation_count==allocated.allocation_count);

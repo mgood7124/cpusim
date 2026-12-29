@@ -503,7 +503,8 @@ public class MainActivity extends Activity {
             long now=System.nanoTime(),ticks=nativeTicks(handle);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
-            float usedMiB=Debug.getPss()/1024f;\n            float coreMiB=nativeCoreMemoryBytes(handle)/(1024f*1024f);
+            float usedMiB=Debug.getPss()/1024f;
+            float coreMiB=nativeCoreMemoryBytes(handle)/(1024f*1024f);
             int memoryColor=coreMiB>=24f?Color.rgb(255,105,105):(coreMiB>=20f?Color.rgb(255,190,90):Color.rgb(130,230,150));
             text(c,String.format(java.util.Locale.US,"PSS %.1f MiB | CORE %.2f MiB tracked",usedMiB,coreMiB),14,59,10,memoryColor);
             text(c,"Android: touch editor | PSP: controller-driven hierarchical menu",14,78,8,Color.rgb(255,190,90));

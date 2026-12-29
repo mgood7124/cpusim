@@ -11,19 +11,29 @@ static CsMemoryStats cs_memory_stats={0,0,0,0};
 static uint32_t cs_memory_counter_add(uint32_t value,uint64_t amount){
  return amount>(uint64_t)(UINT32_MAX-value)?UINT32_MAX:value+(uint32_t)amount;
 }
+/* Store the requested size beside each allocation so a mismatched free
+   argument cannot corrupt accounting. The union preserves malloc alignment. */
+typedef union { size_t bytes; long double align_long_double; void *align_pointer; } CsMemoryHeader;
 void *cs_memory_alloc(size_t bytes){
- void *p=malloc(bytes);
- if(!p){cs_memory_stats.failed_allocations=cs_memory_counter_add(cs_memory_stats.failed_allocations,1);return 0;}
+ if(bytes>(size_t)-1-sizeof(CsMemoryHeader)){
+  cs_memory_stats.failed_allocations=cs_memory_counter_add(cs_memory_stats.failed_allocations,1);return 0;
+ }
+ CsMemoryHeader *header=(CsMemoryHeader*)malloc(sizeof(CsMemoryHeader)+bytes);
+ if(!header){cs_memory_stats.failed_allocations=cs_memory_counter_add(cs_memory_stats.failed_allocations,1);return 0;}
+ header->bytes=bytes;
  cs_memory_stats.current_bytes=cs_memory_counter_add(cs_memory_stats.current_bytes,(uint64_t)bytes);
  if(cs_memory_stats.current_bytes>cs_memory_stats.peak_bytes)cs_memory_stats.peak_bytes=cs_memory_stats.current_bytes;
  cs_memory_stats.allocation_count=cs_memory_counter_add(cs_memory_stats.allocation_count,1);
- return p;
+ return (void*)(header+1);
 }
 void cs_memory_free(void *p,size_t bytes){
+ (void)bytes;
  if(!p)return;
- if((uint64_t)bytes>=cs_memory_stats.current_bytes)cs_memory_stats.current_bytes=0;
- else cs_memory_stats.current_bytes-=(uint32_t)bytes;
- free(p);
+ CsMemoryHeader *header=((CsMemoryHeader*)p)-1;
+ size_t actual=header->bytes;
+ if((uint64_t)actual>=cs_memory_stats.current_bytes)cs_memory_stats.current_bytes=0;
+ else cs_memory_stats.current_bytes-=(uint32_t)actual;
+ free(header);
 }
 void cs_memory_account_static(size_t bytes){
  cs_memory_stats.current_bytes=cs_memory_counter_add(cs_memory_stats.current_bytes,(uint64_t)bytes);
