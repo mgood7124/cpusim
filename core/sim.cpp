@@ -25,7 +25,7 @@ void cs_memory_free(void *p,size_t bytes){
  else cs_memory_stats.current_bytes-=(uint32_t)bytes;
  free(p);
 }
-void cs_memory_stats_get(CsMemoryStats*out){if(out)*out=cs_memory_stats;}
+void cs_memory_account_static(size_t bytes){\n cs_memory_stats.current_bytes=cs_memory_counter_add(cs_memory_stats.current_bytes,(uint64_t)bytes);\n if(cs_memory_stats.current_bytes>cs_memory_stats.peak_bytes)cs_memory_stats.peak_bytes=cs_memory_stats.current_bytes;\n cs_memory_stats.allocation_count=cs_memory_counter_add(cs_memory_stats.allocation_count,1);\n}\nvoid cs_memory_stats_get(CsMemoryStats*out){if(out)*out=cs_memory_stats;}
 void cs_memory_stats_reset_peak(void){cs_memory_stats.peak_bytes=cs_memory_stats.current_bytes;}
 struct CsSimWorkspace {
  CsSim *value;
