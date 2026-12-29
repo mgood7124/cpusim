@@ -11,7 +11,7 @@ static CsMemoryStats cs_memory_stats={0,0,0,0};
 static uint32_t cs_memory_counter_add(uint32_t value,uint64_t amount){
  return amount>(uint64_t)(UINT32_MAX-value)?UINT32_MAX:value+(uint32_t)amount;
 }
-static void *cs_workspace_alloc(size_t bytes){
+void *cs_memory_alloc(size_t bytes){
  void *p=malloc(bytes);
  if(!p){cs_memory_stats.failed_allocations=cs_memory_counter_add(cs_memory_stats.failed_allocations,1);return 0;}
  cs_memory_stats.current_bytes=cs_memory_counter_add(cs_memory_stats.current_bytes,(uint64_t)bytes);
@@ -19,7 +19,7 @@ static void *cs_workspace_alloc(size_t bytes){
  cs_memory_stats.allocation_count=cs_memory_counter_add(cs_memory_stats.allocation_count,1);
  return p;
 }
-static void cs_workspace_free(void *p,size_t bytes){
+void cs_memory_free(void *p,size_t bytes){
  if(!p)return;
  if((uint64_t)bytes>=cs_memory_stats.current_bytes)cs_memory_stats.current_bytes=0;
  else cs_memory_stats.current_bytes-=(uint32_t)bytes;
@@ -29,8 +29,8 @@ void cs_memory_stats_get(CsMemoryStats*out){if(out)*out=cs_memory_stats;}
 void cs_memory_stats_reset_peak(void){cs_memory_stats.peak_bytes=cs_memory_stats.current_bytes;}
 struct CsSimWorkspace {
  CsSim *value;
- CsSimWorkspace():value((CsSim*)cs_workspace_alloc(sizeof(CsSim))){}
- ~CsSimWorkspace(){cs_workspace_free(value,sizeof(CsSim));}
+ CsSimWorkspace():value((CsSim*)cs_memory_alloc(sizeof(CsSim))){}
+ ~CsSimWorkspace(){cs_memory_free(value,sizeof(CsSim));}
  CsSim *get() const{return value;}
  CsSim *operator->() const{return value;}
  operator bool() const{return value!=0;}
