@@ -550,7 +550,7 @@ static void compact_templates(CsSim*s){
   int used=0;for(int i=0;i<s->instance_count;i++)if(s->instances[i].active&&s->instances[i].template_id==old){used=1;break;}
   if(!used)continue;
   CsTemplate t=s->templates[old];
-  if(t.gate_offset<0||t.gate_count<0||t.gate_offset>s->template_gate_count||t.gate_count>s->template_gate_count-t.gate_offset)continue;
+  if(t.gate_offset>s->template_gate_count||t.gate_count>s->template_gate_count-t.gate_offset)continue;
   s->templates[tc]=t;s->templates[tc].gate_offset=(uint16_t)gc;map[old]=tc;
   memmove(&s->template_gates[gc],&s->template_gates[t.gate_offset],(size_t)t.gate_count*sizeof(CsTemplateGate));
   gc+=t.gate_count;tc++;

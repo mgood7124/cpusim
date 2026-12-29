@@ -395,11 +395,11 @@ static void test_template_compaction_is_allocation_free() {
     assert(s.instance_count==2 && s.template_count==1);
     CsMemoryStats stats; cs_memory_stats_get(&stats);
     cs_memory_set_limit(stats.current_bytes);
-    /* Removing one instance must succeed even if optional pool compaction
-       cannot obtain its temporary buffer. The surviving instance stays valid. */
+    /* In-place compaction requires no heap allocation, even at the limit. */
     assert(cs_remove_gate(&s,proxy[0]));
-    cs_memory_stats_get(&stats);
-    assert(stats.limit_rejections>0);
+    CsMemoryStats after; cs_memory_stats_get(&after);
+    assert(after.limit_rejections==stats.limit_rejections);
+    assert(after.current_bytes==stats.current_bytes);
     cs_memory_set_limit(0);
     assert(s.instances[1].active);
     cs_set_input(&s,other_source,0);assert(cs_step(&s));
