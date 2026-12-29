@@ -578,7 +578,7 @@ static void eval_instance(CsSim*s,int iid){
  if(s->profile_enabled)s->profile.instance_executions++;
  if(iid<0||iid>=s->instance_count)return;
  CsInstance*in=&s->instances[iid];if(!in->active||in->template_id<0||in->template_id>=s->template_count)return;
- CsTemplate*t=&s->templates[in->template_id];uint8_t values[CS_MAX_TEMPLATE_GATES];memset(values,0,sizeof(values));int input_pin=0;
+ CsTemplate*t=&s->templates[in->template_id];uint8_t*values=s->template_eval_values;memset(values,0,t->gate_count);int input_pin=0;
  for(int i=0;i<t->gate_count;i++){
   CsTemplateGate*g=&s->template_gates[t->gate_offset+i];
   if(s->profile_enabled)s->profile.gates_evaluated++;
