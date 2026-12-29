@@ -474,6 +474,23 @@ static void test_debug_stops() {
 }
 
 
+static void test_memory_allocator_accounting() {
+    CsMemoryStats before, allocated, released;
+    cs_memory_stats_get(&before);
+    void *memory=cs_memory_alloc(64);
+    assert(memory!=0);
+    cs_memory_stats_get(&allocated);
+    assert(allocated.current_bytes==before.current_bytes+64);
+    assert(allocated.allocation_count==before.allocation_count+1);
+    assert(allocated.peak_bytes>=allocated.current_bytes);
+    assert(allocated.failed_allocations==before.failed_allocations);
+    cs_memory_free(memory,64);
+    cs_memory_stats_get(&released);
+    assert(released.current_bytes==before.current_bytes);
+    assert(released.allocation_count==allocated.allocation_count);
+    assert(released.failed_allocations==allocated.failed_allocations);
+}
+
 static void test_save_load() {
     const char *path="cpusim-test-project.bin";
     CsSim original, restored; cs_init(&original); cs_init(&restored);
@@ -552,6 +569,7 @@ int main() {
     test_dependency_trace();
     test_wire_path_trace();
     test_debug_stops();
+    test_memory_allocator_accounting();
     test_save_load();
     test_help_registry_is_complete();
     return 0;
