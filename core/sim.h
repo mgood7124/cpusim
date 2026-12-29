@@ -3,6 +3,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#define CS_MEMORY_BUDGET_BYTES (24u * 1024u * 1024u)
+#define CS_MEMORY_TARGET_BYTES (20u * 1024u * 1024u)
+#define CS_MEMORY_WARNING_BYTES (22u * 1024u * 1024u)
 #define CS_MAX_GATES 256
 #define CS_MAX_WIRES 512
 #define CS_HISTORY 256

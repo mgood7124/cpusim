@@ -412,6 +412,9 @@ static void test_widened_gate_and_wire_indices() {
 /* PSP-1000 has 32 MiB RAM. Keep one core state bounded and exercise its
    largest fixed pools without placing CsSim objects on the test stack. */
 static void test_psp1000_core_memory_envelope(){
+    assert(CS_MEMORY_BUDGET_BYTES==24u*1024u*1024u);
+    assert(CS_MEMORY_TARGET_BYTES<CS_MEMORY_WARNING_BYTES);
+    assert(CS_MEMORY_WARNING_BYTES<CS_MEMORY_BUDGET_BYTES);
     assert(sizeof(CsSim)<=160u*1024u);
     CsSim *s=(CsSim*)malloc(sizeof(CsSim));
     CsSim *loaded=(CsSim*)malloc(sizeof(CsSim));

@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
     private long handle;
     private int pendingChipEditInstance=-1;
     private SimView view;
+    private static final float SIM_MEMORY_BUDGET_MIB=24f;
     private boolean running = false;
     private boolean profilingEnabled = false;
     private boolean installPromptPending = false;
