@@ -36,7 +36,8 @@ public class MainActivity extends Activity {
     private boolean installPromptPending = false;
     private long lastFrame;
     private native static long nativeCreate();
-    private native static void nativeDestroy(long p);\n    private native static long nativeCoreMemoryBytes(long p);
+    private native static void nativeDestroy(long p);
+    private native static long nativeCoreMemoryBytes(long p);
     private native static long nativeCoreMemoryLimitBytes(long p);
     private native static long nativeCoreMemoryLimitRejections(long p);
 
