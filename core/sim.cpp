@@ -81,10 +81,15 @@ static int graph_candidate(const CsGraphView*a,const CsGraphView*b,const int*map
   int j=map[i];
   if(graph_edge(a,x,i)!=graph_edge(b,y,j)||graph_edge(a,i,x)!=graph_edge(b,j,y))return 0;
  }
- int ap[CS_MAX_GATES]={0},bp[CS_MAX_GATES]={0},as[CS_MAX_GATES]={0},bs[CS_MAX_GATES]={0};
- for(int i=0;i<a->gate_count;i++)if(map[i]<0){int e=graph_edge(a,i,x);if(e)ap[(uint8_t)a->gates[i].type]+=e;e=graph_edge(a,x,i);if(e)as[(uint8_t)a->gates[i].type]+=e;}
- for(int i=0;i<b->gate_count;i++)if(reverse[i]<0){int e=graph_edge(b,i,y);if(e)bp[(uint8_t)b->gates[i].type]+=e;e=graph_edge(b,y,i);if(e)bs[(uint8_t)b->gates[i].type]+=e;}
- for(int i=0;i<CS_CUSTOM+1;i++)if(ap[i]!=bp[i]||as[i]!=bs[i])return 0;
+ /* Compare unmatched typed fan-in/fan-out signatures with scalar
+    counters. Per-recursion 256-entry arrays used to consume ~4 KiB of PSP
+    stack at every graph-isomorphism search depth. */
+ for(int type=0;type<=CS_CUSTOM;type++){
+  int ap=0,bp=0,as=0,bs=0;
+  for(int i=0;i<a->gate_count;i++)if(map[i]<0&&(uint8_t)a->gates[i].type==type){ap+=graph_edge(a,i,x);as+=graph_edge(a,x,i);}
+  for(int i=0;i<b->gate_count;i++)if(reverse[i]<0&&(uint8_t)b->gates[i].type==type){bp+=graph_edge(b,i,y);bs+=graph_edge(b,y,i);}
+  if(ap!=bp||as!=bs)return 0;
+ }
  return 1;
 }
 static int graph_match_search(const CsGraphView*a,const CsGraphView*b,int*map,int*reverse,int mapped){
