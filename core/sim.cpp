@@ -4,12 +4,29 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-/* PSP toolchains may omit the C++ nothrow-new runtime. Use the C allocator
-   for large temporary simulator workspaces and release them deterministically. */
+/* Account for large temporary simulator workspaces. This reports only
+   allocations routed through this core allocator, not total process memory. */
+static CsMemoryStats cs_memory_stats={0,0,0,0};
+static void *cs_workspace_alloc(size_t bytes){
+ void *p=malloc(bytes);
+ if(!p){cs_memory_stats.failed_allocations++;return 0;}
+ cs_memory_stats.current_bytes+=(uint32_t)bytes;
+ if(cs_memory_stats.current_bytes>cs_memory_stats.peak_bytes)cs_memory_stats.peak_bytes=cs_memory_stats.current_bytes;
+ cs_memory_stats.allocation_count++;
+ return p;
+}
+static void cs_workspace_free(void *p,size_t bytes){
+ if(!p)return;
+ if(cs_memory_stats.current_bytes>=(uint32_t)bytes)cs_memory_stats.current_bytes-=(uint32_t)bytes;
+ else cs_memory_stats.current_bytes=0;
+ free(p);
+}
+void cs_memory_stats_get(CsMemoryStats*out){if(out)*out=cs_memory_stats;}
+void cs_memory_stats_reset_peak(void){cs_memory_stats.peak_bytes=cs_memory_stats.current_bytes;}
 struct CsSimWorkspace {
  CsSim *value;
- CsSimWorkspace():value((CsSim*)malloc(sizeof(CsSim))){}
- ~CsSimWorkspace(){free(value);}
+ CsSimWorkspace():value((CsSim*)cs_workspace_alloc(sizeof(CsSim))){}
+ ~CsSimWorkspace(){cs_workspace_free(value,sizeof(CsSim));}
  CsSim *get() const{return value;}
  CsSim *operator->() const{return value;}
  operator bool() const{return value!=0;}
