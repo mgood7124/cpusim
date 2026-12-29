@@ -670,7 +670,7 @@ int cs_save(const CsSim*s,const char*path){
  if(fclose(f)!=0)ok=0;return ok;
 }
 int cs_load(CsSim*s,const char*path){
- if(!s||!path||!path[0])return 0;FILE*f=fopen(path,"rb");if(!f)return 0;CsSim tmp;cs_init(&tmp);
+ if(!s||!path||!path[0])return 0;FILE*f=fopen(path,"rb");if(!f)return 0;CsSimWorkspace workspace;if(!workspace){fclose(f);return 0;}CsSim*tmp_ptr=workspace.get();cs_init(tmp_ptr);CsSim&tmp=*tmp_ptr;
  char magic[8],expected[8]={'C','P','U','S','I','M','1',0};int32_t version,gc,wc,groups=0,tc=0,tgc=0,ic=0,bc=0;
  int ok=rd(f,magic,8)&&memcmp(magic,expected,8)==0&&rd32(f,&version)&&(version>=1&&version<=5);
  if(ok&&version>=2)ok=rd32(f,&groups)&&groups>=0&&groups<=CS_MAX_GROUPS;
