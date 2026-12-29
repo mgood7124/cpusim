@@ -580,7 +580,8 @@ int main() {
     test_dependency_trace();
     test_wire_path_trace();
     test_debug_stops();
-    test_memory_allocator_accounting();\n    test_memory_static_accounting();
+    test_memory_allocator_accounting();
+    test_memory_static_accounting();
     test_save_load();
     test_help_registry_is_complete();
     return 0;
