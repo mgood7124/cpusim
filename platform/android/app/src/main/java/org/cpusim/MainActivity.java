@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
     private boolean installPromptPending = false;
     private long lastFrame;
     private native static long nativeCreate();
-    private native static void nativeDestroy(long p);
+    private native static void nativeDestroy(long p);\n    private native static long nativeCoreMemoryBytes(long p);
 
     private native static void nativeStep(long p);
     private native static void nativeReverse(long p);
@@ -503,9 +503,9 @@ public class MainActivity extends Activity {
             long now=System.nanoTime(),ticks=nativeTicks(handle);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
-            float usedMiB=Debug.getPss()/1024f;
-            int memoryColor=usedMiB>=22f?Color.rgb(255,105,105):(usedMiB>=20f?Color.rgb(255,190,90):Color.rgb(130,230,150));
-            text(c,String.format(java.util.Locale.US,"MEM %.1f / %.0f MiB (process PSS)",usedMiB,SIM_MEMORY_BUDGET_MIB),14,59,10,memoryColor);
+            float usedMiB=Debug.getPss()/1024f;\n            float coreMiB=nativeCoreMemoryBytes(handle)/(1024f*1024f);
+            int memoryColor=coreMiB>=24f?Color.rgb(255,105,105):(coreMiB>=20f?Color.rgb(255,190,90):Color.rgb(130,230,150));
+            text(c,String.format(java.util.Locale.US,"PSS %.1f MiB | CORE %.2f MiB tracked",usedMiB,coreMiB),14,59,10,memoryColor);
             text(c,"Android: touch editor | PSP: controller-driven hierarchical menu",14,78,8,Color.rgb(255,190,90));
             text(c,"Both share simulation, save format and debugger markers",14,90,8,Color.LTGRAY);
             text(c,"Visual groups: select gates, then Edit > Group selected gates",14,102,8,Color.LTGRAY);

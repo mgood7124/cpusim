@@ -15,7 +15,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNI
     return reinterpret_cast<jlong>(s);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong p){if(p){CsSim*s=sim(p);s->~CsSim();cs_memory_free(s,sizeof(CsSim));}}
-extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeStep(JNIEnv*,jclass,jlong p){if(p)cs_step(sim(p));}
+extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCoreMemoryBytes(JNIEnv*,jclass,jlong){CsMemoryStats stats;cs_memory_stats_get(&stats);return (jlong)stats.current_bytes;}\nextern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeStep(JNIEnv*,jclass,jlong p){if(p)cs_step(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReverse(JNIEnv*,jclass,jlong p){if(p)cs_reverse(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReset(JNIEnv*,jclass,jlong p){if(p)cs_reset(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeToggleInput(JNIEnv*,jclass,jlong p,jint index){if(!p)return;CsSim*s=sim(p);for(int i=0;i<s->gate_count;i++)if(s->gates[i].type==CS_INPUT){if(index--==0){cs_set_input(s,i,!s->gates[i].value);return;}}}
