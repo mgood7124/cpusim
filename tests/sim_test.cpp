@@ -390,9 +390,17 @@ static void test_template_compaction_is_allocation_free() {
     assert(cs_connect(&definition,in,inv,0)&&cs_connect(&definition,inv,out,0));
     int source=cs_add_gate(&s,CS_INPUT,0,0,"SOURCE"),proxy[1];
     assert(cs_add_custom_chip(&s,&definition,100,0,"CHIP",&source,1,proxy,1)==1);
+    CsSim second_definition; cs_init(&second_definition);
+    int second_in=cs_add_gate(&second_definition,CS_INPUT,0,0,"IN");
+    int first_not=cs_add_gate(&second_definition,CS_NOT,40,0,"NOT1");
+    int second_not=cs_add_gate(&second_definition,CS_NOT,80,0,"NOT2");
+    int second_out=cs_add_gate(&second_definition,CS_OUTPUT,120,0,"OUT");
+    assert(cs_connect(&second_definition,second_in,first_not,0));
+    assert(cs_connect(&second_definition,first_not,second_not,0));
+    assert(cs_connect(&second_definition,second_not,second_out,0));
     int other_source=cs_add_gate(&s,CS_INPUT,0,40,"OTHER"),other_proxy[1];
-    assert(cs_add_custom_chip(&s,&definition,100,40,"CHIP2",&other_source,1,other_proxy,1)==1);
-    assert(s.instance_count==2 && s.template_count==1);
+    assert(cs_add_custom_chip(&s,&second_definition,100,40,"CHIP2",&other_source,1,other_proxy,1)==1);
+    assert(s.instance_count==2 && s.template_count==2);
     CsMemoryStats stats; cs_memory_stats_get(&stats);
     cs_memory_set_limit(stats.current_bytes);
     /* In-place compaction requires no heap allocation, even at the limit. */
@@ -401,9 +409,10 @@ static void test_template_compaction_is_allocation_free() {
     assert(after.limit_rejections==stats.limit_rejections);
     assert(after.current_bytes==stats.current_bytes);
     cs_memory_set_limit(0);
-    assert(s.instances[1].active);
+    assert(s.instances[1].active && s.template_count==1);
+    assert(s.instances[1].template_id==0 && s.template_gate_count==4);
     cs_set_input(&s,other_source,0);assert(cs_step(&s));
-    assert(cs_gate_value(&s,other_proxy[0])==1);
+    assert(cs_gate_value(&s,other_proxy[0])==0);
 }
 
 static void test_compact_capacity_field_guards() {
