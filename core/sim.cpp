@@ -624,13 +624,16 @@ static void compile_fusion(CsSim*s){
   int duplicate=0;for(int j=0;j<i&&!duplicate;j++)if(s->wires[j].from==w->from&&s->wires[j].to==w->to&&s->wires[j].input==w->input)duplicate=1;
   if(!live||duplicate){if(s->profile_enabled)s->profile.links_deduplicated++;for(int j=i+1;j<s->wire_count;j++)s->wires[j-1]=s->wires[j];s->wire_count--;continue;}i++;
  }
- int consumers[CS_MAX_GATES]={0},only[CS_MAX_GATES];
- memset(s->fused_consumer,0xff,sizeof(s->fused_consumer));memset(s->fusion_skip,0,sizeof(s->fusion_skip));
- for(int i=0;i<CS_MAX_GATES;i++)only[i]=-1;
- for(int i=0;i<s->wire_count;i++){int from=s->wires[i].from;if(from>=0&&from<s->gate_count){consumers[from]++;only[from]=s->wires[i].to;}}
+ /* Reuse compile-time arrays already owned by CsSim rather than placing
+    two 256-entry integer tables on the PSP stack. optimized_source is
+    scratch here and is reset by compile_execution_plan immediately after. */
+ memset(s->fused_consumer,0,sizeof(s->fused_consumer));
+ memset(s->optimized_source,0xff,sizeof(s->optimized_source));
+ memset(s->fusion_skip,0,sizeof(s->fusion_skip));
+ for(int i=0;i<s->wire_count;i++){int from=s->wires[i].from;if(from>=0&&from<s->gate_count){s->fused_consumer[from]++;s->optimized_source[from]=s->wires[i].to;}}
  for(int i=0;i<s->gate_count;i++){
-  CsGate*g=&s->gates[i];if((g->type!=CS_AND&&g->type!=CS_NAND&&g->type!=CS_OR&&g->type!=CS_NOR)||!g->enabled||consumers[i]!=1)continue;
-  int n=only[i];if(n<=i||n>=s->gate_count)continue;CsGate*next=&s->gates[n];
+  CsGate*g=&s->gates[i];if((g->type!=CS_AND&&g->type!=CS_NAND&&g->type!=CS_OR&&g->type!=CS_NOR)||!g->enabled||s->fused_consumer[i]!=1)continue;
+  int n=s->optimized_source[i];if(n<=i||n>=s->gate_count)continue;CsGate*next=&s->gates[n];
   if(next->type==CS_NOT&&next->enabled&&next->in_a==i&&next->in_b==-1&&g->in_a>=0&&g->in_a<i&&(g->in_b<0||g->in_b<i)){
    s->fused_consumer[i]=(int16_t)n;s->fusion_skip[n>>3]|=(uint8_t)(1u<<(n&7));
   }
