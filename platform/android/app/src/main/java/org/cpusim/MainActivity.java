@@ -37,6 +37,8 @@ public class MainActivity extends Activity {
     private long lastFrame;
     private native static long nativeCreate();
     private native static void nativeDestroy(long p);\n    private native static long nativeCoreMemoryBytes(long p);
+    private native static long nativeCoreMemoryLimitBytes(long p);
+    private native static long nativeCoreMemoryLimitRejections(long p);
 
     private native static void nativeStep(long p);
     private native static void nativeReverse(long p);
@@ -505,8 +507,10 @@ public class MainActivity extends Activity {
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
             float usedMiB=Debug.getPss()/1024f;
             float coreMiB=nativeCoreMemoryBytes(handle)/(1024f*1024f);
+            float coreLimitMiB=nativeCoreMemoryLimitBytes(handle)/(1024f*1024f);
+            long memoryRejections=nativeCoreMemoryLimitRejections(handle);
             int memoryColor=coreMiB>=24f?Color.rgb(255,105,105):(coreMiB>=20f?Color.rgb(255,190,90):Color.rgb(130,230,150));
-            text(c,String.format(java.util.Locale.US,"PSS %.1f MiB | CORE %.2f MiB tracked",usedMiB,coreMiB),14,59,10,memoryColor);
+            text(c,String.format(java.util.Locale.US,"PSS %.1f MiB | CORE %.2f/%.0f MiB tracked%s",usedMiB,coreMiB,coreLimitMiB,memoryRejections>0?" LIMIT REJECTIONS "+memoryRejections:""),14,59,10,memoryColor);
             text(c,"Android: touch editor | PSP: controller-driven hierarchical menu",14,78,8,Color.rgb(255,190,90));
             text(c,"Both share simulation, save format and debugger markers",14,90,8,Color.LTGRAY);
             text(c,"Visual groups: select gates, then Edit > Group selected gates",14,102,8,Color.LTGRAY);

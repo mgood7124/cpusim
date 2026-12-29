@@ -7,6 +7,7 @@
 #include <time.h>
 static CsSim* sim(jlong p) { return reinterpret_cast<CsSim*>(p); }
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNIEnv*,jclass) {
+    cs_memory_set_limit(CS_MEMORY_BUDGET_BYTES);
     CsSim* s = static_cast<CsSim*>(cs_memory_alloc(sizeof(CsSim))); if (!s) return 0;\n    new(s) CsSim();
     cs_init(s);
     int a=cs_add_gate(s,CS_INPUT,40,90,"A"), b=cs_add_gate(s,CS_INPUT,40,190,"B");
@@ -15,7 +16,9 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNI
     return reinterpret_cast<jlong>(s);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong p){if(p){CsSim*s=sim(p);s->~CsSim();cs_memory_free(s,sizeof(CsSim));}}
-extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCoreMemoryBytes(JNIEnv*,jclass,jlong){CsMemoryStats stats;cs_memory_stats_get(&stats);return (jlong)stats.current_bytes;}\nextern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeStep(JNIEnv*,jclass,jlong p){if(p)cs_step(sim(p));}
+extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCoreMemoryBytes(JNIEnv*,jclass,jlong){CsMemoryStats stats;cs_memory_stats_get(&stats);return (jlong)stats.current_bytes;}\nextern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCoreMemoryLimitBytes(JNIEnv*,jclass,jlong){CsMemoryStats stats;cs_memory_stats_get(&stats);return (jlong)stats.limit_bytes;}
+extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCoreMemoryLimitRejections(JNIEnv*,jclass,jlong){CsMemoryStats stats;cs_memory_stats_get(&stats);return (jlong)stats.limit_rejections;}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeStep(JNIEnv*,jclass,jlong p){if(p)cs_step(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReverse(JNIEnv*,jclass,jlong p){if(p)cs_reverse(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReset(JNIEnv*,jclass,jlong p){if(p)cs_reset(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeToggleInput(JNIEnv*,jclass,jlong p,jint index){if(!p)return;CsSim*s=sim(p);for(int i=0;i<s->gate_count;i++)if(s->gates[i].type==CS_INPUT){if(index--==0){cs_set_input(s,i,!s->gates[i].value);return;}}}
