@@ -47,6 +47,19 @@ void cs_memory_account_static(size_t bytes){
 }
 void cs_memory_stats_get(CsMemoryStats*out){if(out)*out=cs_memory_stats;}
 void cs_memory_stats_reset_peak(void){cs_memory_stats.peak_bytes=cs_memory_stats.current_bytes;}
+struct CsChipBuildScratch {
+ int map[CS_MAX_GATES],expanded_ids[CS_MAX_GATES],nested_ready[CS_MAX_INSTANCES];
+ int nested_outputs[CS_MAX_GATES];
+ uint8_t included[CS_MAX_GATES];
+ int child_inputs[CS_MAX_GATES],child_old_outputs[CS_MAX_GATES],mapped_inputs[CS_MAX_GATES],child_map[CS_MAX_GATES];
+};
+struct CsChipBuildWorkspace {
+ CsChipBuildScratch *value;
+ CsChipBuildWorkspace():value((CsChipBuildScratch*)cs_memory_alloc(sizeof(CsChipBuildScratch))){}
+ ~CsChipBuildWorkspace(){cs_memory_free(value,sizeof(CsChipBuildScratch));}
+ CsChipBuildScratch *get() const{return value;}
+ operator bool() const{return value!=0;}
+};
 struct CsSimWorkspace {
  CsSim *value;
  CsSimWorkspace():value((CsSim*)cs_memory_alloc(sizeof(CsSim))){}
@@ -200,9 +213,13 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
    Original gates and wires remain as the editable source circuit. */
 static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,CsSim*def,int*input_sources,int*input_count,int output_capacity){
  if(!s||!ids||!def||!input_count||count<=0||count>CS_MAX_GATES)return 0;
- int map[CS_MAX_GATES],expanded_ids[CS_MAX_GATES],nested_ready[CS_MAX_INSTANCES]={0};
- int nested_outputs[CS_MAX_GATES];
- uint8_t included[CS_MAX_GATES]={0};
+ CsChipBuildWorkspace workspace;if(!workspace)return 0;
+ CsChipBuildScratch*scratch=workspace.get();
+ int*map=scratch->map,*expanded_ids=scratch->expanded_ids,*nested_ready=scratch->nested_ready;
+ int*nested_outputs=scratch->nested_outputs,*child_inputs=scratch->child_inputs;
+ int*child_old_outputs=scratch->child_old_outputs,*mapped_inputs=scratch->mapped_inputs,*child_map=scratch->child_map;
+ uint8_t*included=scratch->included;
+ memset(nested_ready,0,sizeof(scratch->nested_ready));memset(included,0,sizeof(scratch->included));
  for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||included[id]||(n&&ids[n-1]>=id))return 0;included[id]=1;}
  /* Expand a selected output proxy to the complete multi-output instance. */
  for(int n=0;n<count;n++)if(s->gates[ids[n]].type==CS_CUSTOM){int iid=cs_gate_instance(s,ids[n]);if(iid<0)return 0;for(int g=0;g<s->gate_count;g++)if(s->gates[g].type==CS_CUSTOM&&cs_gate_instance(s,g)==iid)included[g]=1;}
