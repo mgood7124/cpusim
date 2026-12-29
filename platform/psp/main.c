@@ -291,6 +291,10 @@ int main(void){
  psp_memory_baseline_free=(unsigned int)sceKernelTotalFreeMemSize();
  pspDebugScreenInitEx(fb,PSP_DISPLAY_PIXEL_FORMAT_565,1);
  cs_init(&sim);
+ cs_memory_account_static(sizeof(sim)+sizeof(fb));
+ /* Keep tracked core allocations below 20 MiB, reserving 4 MiB of the
+    PSP-1000 working-memory budget for untracked platform/runtime use. */
+ cs_memory_set_limit(CS_MEMORY_TARGET_BYTES);
  int a=cs_add_gate(&sim,CS_INPUT,35,90,"A"),b=cs_add_gate(&sim,CS_INPUT,35,150,"B"),g=cs_add_gate(&sim,CS_AND,190,120,"AND"),o=cs_add_gate(&sim,CS_OUTPUT,365,120,"OUT");
  cs_connect(&sim,a,g,0);cs_connect(&sim,b,g,1);cs_connect(&sim,g,o,0);
  while(1){

@@ -492,6 +492,23 @@ static void test_memory_allocator_accounting() {
     assert(released.failed_allocations==allocated.failed_allocations);
 }
 
+static void test_memory_limit() {
+    CsMemoryStats before,limited,after;
+    cs_memory_stats_get(&before);
+    cs_memory_set_limit(before.current_bytes+64);
+    void *allowed=cs_memory_alloc(64);
+    assert(allowed!=0);
+    void *rejected=cs_memory_alloc(1);
+    assert(rejected==0);
+    cs_memory_stats_get(&limited);
+    assert(limited.current_bytes==before.current_bytes+64);
+    assert(limited.limit_rejections==before.limit_rejections+1);
+    cs_memory_free(allowed,999);
+    cs_memory_set_limit(0);
+    cs_memory_stats_get(&after);
+    assert(after.current_bytes==before.current_bytes);
+    assert(after.limit_bytes==0);
+}
 static void test_memory_static_accounting() {
     CsMemoryStats before, after;
     cs_memory_stats_get(&before);
@@ -583,6 +600,7 @@ int main() {
     test_debug_stops();
     test_memory_allocator_accounting();
     test_memory_static_accounting();
+    test_memory_limit();
     test_save_load();
     test_help_registry_is_complete();
     return 0;
