@@ -77,30 +77,24 @@ static unsigned char history_get(const unsigned char*row,int gate){return (unsig
    recomputed each tick, so reverse history only needs the visible proxies. */
 /* Graph equivalence ignores gate-array order, coordinates and names while
    preserving gate types, connectivity, interface pin order and fan-out. */
-typedef struct { const CsGate *gates; int gate_count; } CsGraphView;
+typedef struct { const CsGate *gates; const CsTemplateGate *template_gates; int gate_count; } CsGraphView;
+static int graph_type(const CsGraphView*a,int id){return a->gates?a->gates[id].type:a->template_gates[id].type;}
+static int graph_in_a(const CsGraphView*a,int id){return a->gates?a->gates[id].in_a:a->template_gates[id].in_a;}
+static int graph_in_b(const CsGraphView*a,int id){return a->gates?a->gates[id].in_b:a->template_gates[id].in_b;}
 static int graph_edge(const CsGraphView*a,int from,int to){
- const CsGate*g=&a->gates[to];return (g->in_a==from)+(g->in_b==from);
+ int t=graph_type(a,to);(void)t;
+ return (graph_in_a(a,to)==from)+(graph_in_b(a,to)==from);
 }
-static int graph_indegree(const CsGraphView*a,int id){
- const CsGate*g=&a->gates[id];return (g->in_a>=0)+(g->in_b>=0);
-}
-static int graph_outdegree(const CsGraphView*a,int id){
- int n=0;for(int i=0;i<a->gate_count;i++)n+=graph_edge(a,id,i);return n;
-}
+static int graph_indegree(const CsGraphView*a,int id){return (graph_in_a(a,id)>=0)+(graph_in_b(a,id)>=0);}
+static int graph_outdegree(const CsGraphView*a,int id){int n=0;for(int i=0;i<a->gate_count;i++)n+=graph_edge(a,id,i);return n;}
 static int graph_candidate(const CsGraphView*a,const CsGraphView*b,const int*map,const int*reverse,int x,int y){
- const CsGate*gx=&a->gates[x],*gy=&b->gates[y];
- if(gx->type!=gy->type||graph_indegree(a,x)!=graph_indegree(b,y)||graph_outdegree(a,x)!=graph_outdegree(b,y))return 0;
- for(int i=0;i<a->gate_count;i++)if(map[i]>=0){
-  int j=map[i];
-  if(graph_edge(a,x,i)!=graph_edge(b,y,j)||graph_edge(a,i,x)!=graph_edge(b,j,y))return 0;
- }
- /* Compare unmatched typed fan-in/fan-out signatures with scalar
-    counters. Per-recursion 256-entry arrays used to consume ~4 KiB of PSP
-    stack at every graph-isomorphism search depth. */
+ if(graph_type(a,x)!=graph_type(b,y)||graph_indegree(a,x)!=graph_indegree(b,y)||graph_outdegree(a,x)!=graph_outdegree(b,y))return 0;
+ for(int i=0;i<a->gate_count;i++)if(map[i]>=0){int j=map[i];if(graph_edge(a,x,i)!=graph_edge(b,y,j)||graph_edge(a,i,x)!=graph_edge(b,j,y))return 0;}
+ /* Compare unmatched typed fan-in/fan-out signatures with scalar counters. */
  for(int type=0;type<=CS_CUSTOM;type++){
   int ap=0,bp=0,as=0,bs=0;
-  for(int i=0;i<a->gate_count;i++)if(map[i]<0&&(uint8_t)a->gates[i].type==type){ap+=graph_edge(a,i,x);as+=graph_edge(a,x,i);}
-  for(int i=0;i<b->gate_count;i++)if(reverse[i]<0&&(uint8_t)b->gates[i].type==type){bp+=graph_edge(b,i,y);bs+=graph_edge(b,y,i);}
+  for(int i=0;i<a->gate_count;i++)if(map[i]<0&&graph_type(a,i)==type){ap+=graph_edge(a,i,x);as+=graph_edge(a,x,i);}
+  for(int i=0;i<b->gate_count;i++)if(reverse[i]<0&&graph_type(b,i)==type){bp+=graph_edge(b,i,y);bs+=graph_edge(b,y,i);}
   if(ap!=bp||as!=bs)return 0;
  }
  return 1;
@@ -108,55 +102,37 @@ static int graph_candidate(const CsGraphView*a,const CsGraphView*b,const int*map
 static int graph_match_search(const CsGraphView*a,const CsGraphView*b,int*map,int*reverse,int mapped){
  if(mapped==a->gate_count)return 1;
  int best=-1,best_count=CS_MAX_GATES+1;
- for(int x=0;x<a->gate_count;x++)if(map[x]<0){
-  int count=0;
-  for(int y=0;y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,x,y))count++;
-  if(count<best_count){best=x;best_count=count;if(count<=1)break;}
- }
+ for(int x=0;x<a->gate_count;x++)if(map[x]<0){int count=0;for(int y=0;y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,x,y))count++;if(count<best_count){best=x;best_count=count;if(count<=1)break;}}
  if(best<0||best_count==0)return 0;
- for(int y=0;y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,best,y)){
-  map[best]=y;reverse[y]=best;
-  if(graph_match_search(a,b,map,reverse,mapped+1))return 1;
-  map[best]=-1;reverse[y]=-1;
- }
+ for(int y=0;y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,best,y)){map[best]=y;reverse[y]=best;if(graph_match_search(a,b,map,reverse,mapped+1))return 1;map[best]=-1;reverse[y]=-1;}
  return 0;
 }
 static int graph_equivalent_views(const CsGraphView*a,const CsGraphView*b){
  if(!a||!b||a->gate_count!=b->gate_count)return 0;
  int ac[CS_CUSTOM+1]={0},bc[CS_CUSTOM+1]={0},map[CS_MAX_GATES],reverse[CS_MAX_GATES];
- for(int i=0;i<a->gate_count;i++){int t=(uint8_t)a->gates[i].type;if(t>CS_CUSTOM)return 0;ac[t]++;map[i]=-1;reverse[i]=-1;}
- for(int i=0;i<b->gate_count;i++){int t=(uint8_t)b->gates[i].type;if(t>CS_CUSTOM)return 0;bc[t]++;}
+ for(int i=0;i<a->gate_count;i++){int t=graph_type(a,i);if(t<0||t>CS_CUSTOM)return 0;ac[t]++;map[i]=-1;reverse[i]=-1;}
+ for(int i=0;i<b->gate_count;i++){int t=graph_type(b,i);if(t<0||t>CS_CUSTOM)return 0;bc[t]++;}
  for(int i=0;i<=CS_CUSTOM;i++)if(ac[i]!=bc[i])return 0;
  int bi=0,ao=0;
- for(int i=0;i<a->gate_count;i++)if(a->gates[i].type==CS_INPUT){while(bi<b->gate_count&&b->gates[bi].type!=CS_INPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;bi++;}
+ for(int i=0;i<a->gate_count;i++)if(graph_type(a,i)==CS_INPUT){while(bi<b->gate_count&&graph_type(b,bi)!=CS_INPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;bi++;}
  bi=0;
- for(int i=0;i<a->gate_count;i++)if(a->gates[i].type==CS_OUTPUT){while(bi<b->gate_count&&b->gates[bi].type!=CS_OUTPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;ao++;bi++;}
- for(int i=0;i<a->gate_count;i++)if(map[i]>=0){
-  int j=map[i];if(graph_indegree(a,i)!=graph_indegree(b,j)||graph_outdegree(a,i)!=graph_outdegree(b,j))return 0;
-  for(int q=0;q<a->gate_count;q++)if(map[q]>=0&&(graph_edge(a,i,q)!=graph_edge(b,j,map[q])||graph_edge(a,q,i)!=graph_edge(b,map[q],j)))return 0;
- }
+ for(int i=0;i<a->gate_count;i++)if(graph_type(a,i)==CS_OUTPUT){while(bi<b->gate_count&&graph_type(b,bi)!=CS_OUTPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;ao++;bi++;}
+ for(int i=0;i<a->gate_count;i++)if(map[i]>=0){int j=map[i];if(graph_indegree(a,i)!=graph_indegree(b,j)||graph_outdegree(a,i)!=graph_outdegree(b,j))return 0;for(int q=0;q<a->gate_count;q++)if(map[q]>=0&&(graph_edge(a,i,q)!=graph_edge(b,j,map[q])||graph_edge(a,q,i)!=graph_edge(b,map[q],j)))return 0;}
  return graph_match_search(a,b,map,reverse,ao+ac[CS_INPUT]);
 }
 static int graph_equivalent(const CsSim*a,const CsSim*b){
  if(!a||!b)return 0;
- CsGraphView av={a->gates,a->gate_count},bv={b->gates,b->gate_count};
+ CsGraphView av={a->gates,0,a->gate_count},bv={b->gates,0,b->gate_count};
  return graph_equivalent_views(&av,&bv);
 }
 static uint32_t template_hash(const CsSim*d){
- /* Deliberately coarse but isomorphism-invariant; full graph comparison
-    resolves collisions. */
  uint32_t h=2166136261u;
  for(int i=0;i<=CS_CUSTOM;i++){uint32_t v=0;for(int q=0;q<d->gate_count;q++)v+=(uint8_t)d->gates[q].type==i;h=(h^v)*16777619u;}
  h=(h^(uint32_t)d->gate_count)*16777619u;return h;
 }
 static int template_equal(const CsSim*s,const CsSim*d,const CsTemplate*t){
- if(t->gate_count!=d->gate_count)return 0;
- CsGate stored_gates[CS_MAX_GATES];memset(stored_gates,0,sizeof(stored_gates));
- for(int i=0;i<t->gate_count;i++){
-  const CsTemplateGate*g=&s->template_gates[t->gate_offset+i];CsGate*q=&stored_gates[i];
-  q->type=g->type;q->in_a=g->in_a;q->in_b=g->in_b;
- }
- CsGraphView stored={stored_gates,t->gate_count},definition={d->gates,d->gate_count};
+ if(t->gate_count!=d->gate_count||t->gate_offset>s->template_gate_count||t->gate_count>s->template_gate_count-t->gate_offset)return 0;
+ CsGraphView stored={0,&s->template_gates[t->gate_offset],t->gate_count},definition={d->gates,0,d->gate_count};
  return graph_equivalent_views(&stored,&definition);
 }
 static int validate_template(const CsSim*d,int*inputs,int*outputs){
