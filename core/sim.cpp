@@ -233,9 +233,10 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
       continue;
      }
      int gx=g->x-minx+cg->x,gy=g->y-miny+cg->y;
+     int old_proxy=-1;
      if(cg->type==CS_OUTPUT){
       if(output_pin>=s->instances[iid].output_count)return 0;
-      int old_proxy=child_old_outputs[output_pin];
+      old_proxy=child_old_outputs[output_pin];
       if(old_proxy<0||old_proxy>=s->gate_count)return 0;
       gx=s->gates[old_proxy].x-minx;gy=s->gates[old_proxy].y-miny;
      }
