@@ -409,7 +409,8 @@ static void test_widened_gate_and_wire_indices() {
 }
 
 
-/* PSP-1000 has 32 MiB RAM. Keep one core state bounded and exercise its
+/* PSP-1000 has 32 MiB physical RAM; reserve 24 MiB for the simulator working set.
+   Keep one core state bounded and exercise its
    largest fixed pools without placing CsSim objects on the test stack. */
 static void test_psp1000_core_memory_envelope(){
     assert(CS_MEMORY_BUDGET_BYTES==24u*1024u*1024u);

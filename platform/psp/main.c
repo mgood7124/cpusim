@@ -14,7 +14,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define W 480
 #define H 272
 static unsigned short __attribute__((aligned(64))) fb[W*H];
-static CsSim sim; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
+static CsSim sim; static unsigned int psp_memory_baseline_free=0; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
 static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root=-1,selected_wire=-1,selected_wire_from=-1,selected_wire_to=-1,selected_wire_pin=-1;static unsigned char trace_gates[CS_MAX_GATES],trace_wires[CS_MAX_WIRES];
 static CsGate clip_gates[CS_MAX_GATES];static unsigned char clip_break[CS_MAX_GATES],clip_watch[CS_MAX_GATES],clip_watch_value[CS_MAX_GATES];static int clip_from[CS_MAX_WIRES],clip_to[CS_MAX_WIRES],clip_pin[CS_MAX_WIRES],clip_count=0,clip_wires=0;
@@ -126,6 +126,7 @@ static int help_wrapped_line_count(const char *details){
  while(help_next_wrapped_line(&p,row,sizeof(row)))count++;
  return count;
 }
+static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;return heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(fb);}
 static void render(void){
  memset(fb,0,sizeof(fb));
  if(keyboard){
@@ -204,6 +205,7 @@ static void render(void){
   draw_text(0,8,area_anchor?"Area select: move cursor to opposite corner":"D-pad movement snaps to 20-unit grid");
   pspDebugScreenSetXY(0,9);pspDebugScreenPrintf("Add: %d | Cursor: %d,%d | %s",add_type,cursor_x,cursor_y,placement_valid?"PLACE OK":"BLOCKED");
   pspDebugScreenSetXY(0,10);pspDebugScreenPrintf("Ticks: %llu | Running: %s | Stop: %d",cs_ticks(&sim),running?"yes":"no",cs_stop_reason(&sim));
+  {unsigned int used=psp_memory_used_estimate(),budget=CS_MEMORY_BUDGET_BYTES;pspDebugScreenSetXY(0,11);pspDebugScreenSetTextColor(used>=CS_MEMORY_WARNING_BYTES?0xff8080ff:(used>=CS_MEMORY_TARGET_BYTES?0xff80c0ff:0xff80ff80));pspDebugScreenPrintf("MEM ~%u.%02u/%u MiB (heap+core+FB estimate)",used/(1024u*1024u),(used%(1024u*1024u))*100u/(1024u*1024u),budget/(1024u*1024u));pspDebugScreenSetTextColor(0xffffffff);}
   if(selected_wire>=0||trace_root>=0){draw_text(0,12,"TRACE: purple=origin | blue=upstream");draw_text(0,13,"orange=downstream consumers");}
  }else if(menu){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
@@ -286,6 +288,7 @@ static void paste_selection(void){
 }
 int main(void){
  sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
+ psp_memory_baseline_free=(unsigned int)sceKernelTotalFreeMemSize();
  pspDebugScreenInitEx(fb,PSP_DISPLAY_PIXEL_FORMAT_565,1);
  cs_init(&sim);
  int a=cs_add_gate(&sim,CS_INPUT,35,90,"A"),b=cs_add_gate(&sim,CS_INPUT,35,150,"B"),g=cs_add_gate(&sim,CS_AND,190,120,"AND"),o=cs_add_gate(&sim,CS_OUTPUT,365,120,"OUT");
