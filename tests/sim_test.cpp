@@ -494,6 +494,13 @@ static void test_save_load() {
     assert(memory_after.peak_bytes>=sizeof(CsSim));
     assert(memory_after.allocation_count==memory_before.allocation_count+1);
     assert(memory_after.failed_allocations==memory_before.failed_allocations);
+    /* Peak reset is non-destructive: current usage remains unchanged and the
+       next peak starts at the live allocation baseline. */
+    cs_memory_stats_reset_peak();
+    CsMemoryStats memory_reset;
+    cs_memory_stats_get(&memory_reset);
+    assert(memory_reset.current_bytes==memory_after.current_bytes);
+    assert(memory_reset.peak_bytes==memory_reset.current_bytes);
     assert(cs_gate_count(&restored)==3 && cs_wire_count(&restored)==2);
     assert(cs_ticks(&restored)==1 && cs_gate_value(&restored,out)==0);
     assert(cs_gate(&restored,gate)->x==120 && cs_gate(&restored,gate)->y==80);

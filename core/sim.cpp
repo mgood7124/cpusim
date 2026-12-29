@@ -5,20 +5,24 @@
 #include <stdlib.h>
 
 /* Account for large temporary simulator workspaces. This reports only
-   allocations routed through this core allocator, not total process memory. */
+   allocations routed through this core allocator, not total process memory.
+   Counters saturate instead of wrapping on long-running or unusual workloads. */
 static CsMemoryStats cs_memory_stats={0,0,0,0};
+static uint32_t cs_memory_counter_add(uint32_t value,uint64_t amount){
+ return amount>(uint64_t)(UINT32_MAX-value)?UINT32_MAX:value+(uint32_t)amount;
+}
 static void *cs_workspace_alloc(size_t bytes){
  void *p=malloc(bytes);
- if(!p){cs_memory_stats.failed_allocations++;return 0;}
- cs_memory_stats.current_bytes+=(uint32_t)bytes;
+ if(!p){cs_memory_stats.failed_allocations=cs_memory_counter_add(cs_memory_stats.failed_allocations,1);return 0;}
+ cs_memory_stats.current_bytes=cs_memory_counter_add(cs_memory_stats.current_bytes,(uint64_t)bytes);
  if(cs_memory_stats.current_bytes>cs_memory_stats.peak_bytes)cs_memory_stats.peak_bytes=cs_memory_stats.current_bytes;
- cs_memory_stats.allocation_count++;
+ cs_memory_stats.allocation_count=cs_memory_counter_add(cs_memory_stats.allocation_count,1);
  return p;
 }
 static void cs_workspace_free(void *p,size_t bytes){
  if(!p)return;
- if(cs_memory_stats.current_bytes>=(uint32_t)bytes)cs_memory_stats.current_bytes-=(uint32_t)bytes;
- else cs_memory_stats.current_bytes=0;
+ if((uint64_t)bytes>=cs_memory_stats.current_bytes)cs_memory_stats.current_bytes=0;
+ else cs_memory_stats.current_bytes-=(uint32_t)bytes;
  free(p);
 }
 void cs_memory_stats_get(CsMemoryStats*out){if(out)*out=cs_memory_stats;}
