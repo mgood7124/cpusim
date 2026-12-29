@@ -239,7 +239,7 @@ int cs_create_custom_chip_from_selection(CsSim*s,const int*ids,int count,int x,i
 }
 int cs_update_custom_chip_instance_from_selection(CsSim*s,int iid,const int*ids,int count){
  if(!s||iid<0||iid>=s->instance_count)return 0;
- std::unique_ptr<CsSim> def(new(std::nothrow) CsSim);
+ CsSimWorkspace def;
  if(!def)return 0;
  int ignored_inputs[CS_MAX_GATES],inputs=0;
  if(!build_chip_definition_from_selection(s,ids,count,def.get(),ignored_inputs,&inputs,CS_MAX_GATES))return 0;
@@ -309,7 +309,7 @@ int cs_trace_wire_flags(const CsSim*s,int root,int wire){if(!s||wire<0||wire>=s-
 
 int cs_duplicate_custom_chip_instance(CsSim*s,int iid,int x,int y,const char*name,int*output_ids,int output_capacity){
  if(!s||iid<0||iid>=s->instance_count||!output_ids||output_capacity<=0)return 0;
- std::unique_ptr<CsSim> def(new(std::nothrow) CsSim);
+ CsSimWorkspace def;
  if(!def)return 0;
  int inputs[CS_MAX_GATES],old_outputs[CS_MAX_GATES];
  int n=cs_copy_custom_chip_definition(s,iid,def.get(),inputs,CS_MAX_GATES,old_outputs,CS_MAX_GATES);
@@ -339,7 +339,7 @@ int cs_copy_custom_chip_definition(const CsSim*s,int iid,CsSim*out,int*input_sou
  }
  for(int i=0;i<in->input_count;i++)input_sources[i]=s->bindings[in->binding_offset+i].gate;
  if(outputs!=in->output_count)return 0;
- *out=*tmp;return tmp->gate_count;
+ *out=*tmp.get();return tmp->gate_count;
 }
 static void compact_templates(CsSim*s);
 
