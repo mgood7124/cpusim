@@ -308,3 +308,22 @@ When blocked, explain the specific blocker and the smallest next action needed. 
 ## 15. First action on a new session
 
 Fetch the current branch head and working tree, inspect recent commits, verify CI for the latest commit, and inspect the capacity-related source and tests. Then continue the highest-priority unfinished implementation task. Do not assume this document's snapshot is newer than the repository.
+
+
+## 13. Memory accounting and platform budgets
+
+The portable core exposes tracked-allocation telemetry through `CsMemoryStats` and the `cs_memory_*` API. Tracked allocations store their requested size in an aligned header; the size argument to `cs_memory_free` is retained for source compatibility but is not trusted for accounting.
+
+Current policy:
+- PSP-1000 physical memory is 32 MiB; the engineering working-memory envelope is 24 MiB, reserving approximately 8 MiB for firmware and other system use.
+- PSP sets the tracked-core allocation ceiling to 20 MiB. Its startup accounting registers the persistent `CsSim` and framebuffer as static core usage.
+- Android sets a 24 MiB tracked-core allocation ceiling and displays tracked core usage, the configured limit, process PSS, and limit-rejection count separately.
+- Allocation attempts that would exceed the configured tracked-core limit fail cleanly and increment both failed-allocation and limit-rejection counters.
+- PSP also displays an approximate process-memory estimate derived from free-memory delta plus static simulator/framebuffer sizes. This estimate is not exact total-process accounting.
+
+Do not describe either platform's tracked-core ceiling as a strict whole-process or physical-RAM guarantee. Platform runtimes, system libraries, UI resources, thread stacks, and allocations not routed through `cs_memory_alloc` remain outside the core counter. Before tightening the budget or claiming a whole-process hard limit:
+1. Audit every platform and core allocation path, including library and runtime allocations that can be intercepted safely.
+2. Distinguish heap usage from static/BSS, stacks, framebuffer, executable mappings, and firmware-owned memory; avoid double-counting.
+3. Validate allocation failure handling at every call site. A failed temporary workspace must abort the operation without mutating the active simulation.
+4. Keep the PSP's 20 MiB core ceiling conservative until real PSP-1000 and PPSSPP memory measurements validate a larger envelope.
+5. Add boundary tests for limit acceptance/rejection, overflow, mismatched frees, and restoration after failed operations.
