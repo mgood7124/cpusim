@@ -196,14 +196,14 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
 static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,CsSim*def,int*input_sources,int*input_count,int output_capacity){
  if(!s||!ids||!def||!input_count||count<=0||count>CS_MAX_GATES)return 0;
  int map[CS_MAX_GATES],expanded_ids[CS_MAX_GATES],nested_ready[CS_MAX_INSTANCES]={0};
- int nested_outputs[CS_MAX_INSTANCES][CS_MAX_GATES];
+ int nested_outputs[CS_MAX_GATES];
  uint8_t included[CS_MAX_GATES]={0};
  for(int n=0;n<count;n++){int id=ids[n];if(id<0||id>=s->gate_count||included[id]||(n&&ids[n-1]>=id))return 0;included[id]=1;}
  /* Expand a selected output proxy to the complete multi-output instance. */
  for(int n=0;n<count;n++)if(s->gates[ids[n]].type==CS_CUSTOM){int iid=cs_gate_instance(s,ids[n]);if(iid<0)return 0;for(int g=0;g<s->gate_count;g++)if(s->gates[g].type==CS_CUSTOM&&cs_gate_instance(s,g)==iid)included[g]=1;}
  count=0;for(int g=0;g<s->gate_count;g++)if(included[g])expanded_ids[count++]=g;
  if(count<=0||count>CS_MAX_GATES)return 0;
- for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;
+ for(int i=0;i<CS_MAX_GATES;i++){map[i]=-1;nested_outputs[i]=-1;}
  for(int n=0;n<count;n++)map[expanded_ids[n]]=-2;
  int minx=32767,miny=32767;
  for(int n=0;n<count;n++){const CsGate*g=&s->gates[expanded_ids[n]];if(g->x<minx)minx=g->x;if(g->y<miny)miny=g->y;}
@@ -242,7 +242,7 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
      int made=cs_add_gate(def,(CsGateType)cg->type,gx,gy,cg->name);
      if(made<0)return 0;
      child_map[q]=made;
-     if(cg->type==CS_OUTPUT)nested_outputs[iid][output_pin++]=made;
+     if(cg->type==CS_OUTPUT)nested_outputs[old_proxy]=made;
      CsGate*dst=&def->gates[made];
      if(cg->in_a>=0){if(cg->in_a>=q||child_map[cg->in_a]<0)return 0;dst->in_a=(int16_t)child_map[cg->in_a];}
      if(cg->in_b>=0){if(cg->in_b>=q||child_map[cg->in_b]<0)return 0;dst->in_b=(int16_t)child_map[cg->in_b];}
@@ -251,7 +251,7 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
     nested_ready[iid]=1;
    }
    int pin=(int)g->pin;if(pin<0||pin>=s->instances[iid].output_count)return 0;
-   map[src]=nested_outputs[iid][pin];continue;
+   map[src]=nested_outputs[src];if(map[src]<0)return 0;continue;
   }
   int id=cs_add_gate(def,(CsGateType)g->type,g->x-minx,g->y-miny,g->name);
   if(id<0)return 0;map[src]=id;
