@@ -542,8 +542,19 @@ static void test_save_load() {
     assert(cs_set_breakpoint(&original,gate,1));
     assert(cs_set_watchpoint(&original,out,1,0));
     assert(cs_save(&original,path));
-    CsMemoryStats memory_before,memory_after;
+    CsMemoryStats memory_before,memory_after,rejected_load;
     cs_memory_stats_get(&memory_before);
+    /* A load must fail atomically when its temporary workspace cannot fit:
+       preserve the live design and report the memory-limit rejection. */
+    int sentinel=cs_add_gate(&restored,CS_INPUT,7,9,"KEEP");
+    assert(sentinel==0);
+    cs_memory_set_limit(memory_before.current_bytes);
+    assert(!cs_load(&restored,path));
+    cs_memory_stats_get(&rejected_load);
+    assert(cs_gate_count(&restored)==1 && cs_gate(&restored,sentinel)->x==7);
+    assert(rejected_load.current_bytes==memory_before.current_bytes);
+    assert(rejected_load.limit_rejections==memory_before.limit_rejections+1);
+    cs_memory_set_limit(0);
     cs_memory_stats_reset_peak();
     assert(cs_load(&restored,path));
     cs_memory_stats_get(&memory_after);
