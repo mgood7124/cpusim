@@ -176,9 +176,12 @@ public class MainActivity extends Activity {
     }
     private void loadProject(){
         running=false;
+        long rejectedBefore=nativeCoreMemoryLimitRejections(handle);
         boolean ok=nativeLoad(handle,projectFile().getAbsolutePath())!=0;
+        long rejectedAfter=nativeCoreMemoryLimitRejections(handle);
         if(ok && view!=null)view.clearSelection();
-        Toast.makeText(this,ok?"Circuit loaded":"No saved project or invalid file",Toast.LENGTH_SHORT).show();
+        String message=ok?"Circuit loaded":(rejectedAfter>rejectedBefore?"Memory limit reached: project was not loaded; current circuit is unchanged":"No saved project or invalid file");
+        Toast.makeText(this,message,Toast.LENGTH_LONG).show();
         if(view!=null)view.invalidate();
     }
 
@@ -375,8 +378,10 @@ public class MainActivity extends Activity {
                 final android.widget.EditText input=new android.widget.EditText(MainActivity.this);input.setSingleLine(true);input.setText("CHIP");
                 new AlertDialog.Builder(MainActivity.this).setTitle("Create reusable chip").setMessage("Selected INPUT gates become ordered input pins; selected OUTPUT gates become ordered output pins. Every logic dependency must be selected and precede its consumer. CLOCK and feedback are not supported. Existing reusable chips are flattened into the new definition. The original circuit is retained.").setView(input)
                     .setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{
+                        long rejectedBefore=nativeCoreMemoryLimitRejections(handle);
                         int[] outputs=nativeCreateChipFromSelection(handle,ids,cursorX,cursorY,input.getText().toString());
-                        if(outputs==null)Toast.makeText(MainActivity.this,"Could not create chip: check interface gates, dependency order and capacity",Toast.LENGTH_LONG).show();
+                        long rejectedAfter=nativeCoreMemoryLimitRejections(handle);
+                        if(outputs==null)Toast.makeText(MainActivity.this,rejectedAfter>rejectedBefore?"Memory limit reached: chip was not created":"Could not create chip: check interface gates, dependency order and capacity",Toast.LENGTH_LONG).show();
                         else{clearSelection();for(int id:outputs)if(id>=0&&id<selected.length){selected[id]=true;selectedSource=id;}Toast.makeText(MainActivity.this,"Reusable chip instance created ("+outputs.length+" output pin(s))",Toast.LENGTH_SHORT).show();}
                         invalidate();
                     }).show();return true;
@@ -392,8 +397,10 @@ public class MainActivity extends Activity {
                 if(count==0){Toast.makeText(MainActivity.this,"Select the replacement region first",Toast.LENGTH_SHORT).show();return true;}
                 final int[] ids=new int[count];int k=0;for(int i=0;i<selected.length;i++)if(selected[i])ids[k++]=i;
                 int iid=pendingChipEditInstance;pendingChipEditInstance=-1;
+                long rejectedBefore=nativeCoreMemoryLimitRejections(handle);
                 boolean ok=nativeUpdateChipFromSelection(handle,iid,ids)!=0;
-                Toast.makeText(MainActivity.this,ok?"This instance now uses the replacement definition":"Replacement rejected: match ordered pin counts, gate order and dependencies",Toast.LENGTH_LONG).show();invalidate();return true;
+                long rejectedAfter=nativeCoreMemoryLimitRejections(handle);
+                Toast.makeText(MainActivity.this,ok?"This instance now uses the replacement definition":(rejectedAfter>rejectedBefore?"Memory limit reached: chip definition was not changed":"Replacement rejected: match ordered pin counts, gate order and dependencies"),Toast.LENGTH_LONG).show();invalidate();return true;
             });
             edit.add("Remap reusable chip input — Select one chip output proxy and a source gate; choose which input pin to reconnect.").setOnMenuItemClickListener(item->{
                 int proxy=-1;
@@ -416,8 +423,10 @@ public class MainActivity extends Activity {
             edit.add("Duplicate selected chip instance — Reuse the same immutable definition and input bindings at the cursor.").setOnMenuItemClickListener(item->{
                 int iid=selectedSource>=0?nativeGateInstance(handle,selectedSource):-1;
                 if(iid<0){Toast.makeText(MainActivity.this,"Select an output proxy of a reusable chip first",Toast.LENGTH_SHORT).show();return true;}
+                long rejectedBefore=nativeCoreMemoryLimitRejections(handle);
                 int[] outputs=nativeDuplicateChipInstance(handle,iid,cursorX,cursorY,"CHIP");
-                if(outputs==null)Toast.makeText(MainActivity.this,"Could not duplicate chip: instance or template capacity reached",Toast.LENGTH_SHORT).show();
+                long rejectedAfter=nativeCoreMemoryLimitRejections(handle);
+                if(outputs==null)Toast.makeText(MainActivity.this,rejectedAfter>rejectedBefore?"Memory limit reached: chip was not duplicated":"Could not duplicate chip: instance or template capacity reached",Toast.LENGTH_LONG).show();
                 else{clearSelection();for(int id:outputs)if(id>=0&&id<selected.length){selected[id]=true;selectedSource=id;}Toast.makeText(MainActivity.this,"Shared chip instance duplicated",Toast.LENGTH_SHORT).show();}
                 invalidate();return true;
             });

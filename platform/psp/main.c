@@ -376,14 +376,17 @@ int main(void){
      else if(menu_cursor==12){
       int ids[CS_MAX_GATES],n=0,outs[CS_MAX_GATES];
       for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;
+      CsMemoryStats before,after;cs_memory_stats_get(&before);
       int made=cs_create_custom_chip_from_selection(&sim,ids,n,cursor_x,cursor_y,"CHIP",outs,CS_MAX_GATES);
+      cs_memory_stats_get(&after);
       if(made>0){memset(selected_set,0,sizeof(selected_set));for(int i=0;i<made;i++)selected_set[outs[i]]=1;selected=outs[0];}
-      else pspDebugScreenPrintf("Chip creation rejected: select ordered INPUT/logic/OUTPUT gates and include every child-chip input source.");
+      else pspDebugScreenPrintf(after.limit_rejections>before.limit_rejections?"Memory limit reached: chip was not created.":"Chip creation rejected: select ordered INPUT/logic/OUTPUT gates and include every child-chip input source.");
      }else if(menu_cursor==13){
-      int iid=cs_gate_instance(&sim,selected),outs[CS_MAX_GATES];
+      int iid=cs_gate_instance(&sim,selected),outs[CS_MAX_GATES];CsMemoryStats before,after;cs_memory_stats_get(&before);
       int made=iid>=0?cs_duplicate_custom_chip_instance(&sim,iid,cursor_x,cursor_y,"CHIP",outs,CS_MAX_GATES):0;
+      cs_memory_stats_get(&after);
       if(made>0){memset(selected_set,0,sizeof(selected_set));for(int i=0;i<made;i++)selected_set[outs[i]]=1;selected=outs[0];}
-      else pspDebugScreenPrintf("Select a reusable chip output proxy first.");
+      else pspDebugScreenPrintf(after.limit_rejections>before.limit_rejections?"Memory limit reached: chip was not duplicated.":"Select a reusable chip output proxy first.");
      }else if(menu_cursor==14){
       if(pending_chip_edit<0){
        pending_chip_edit=cs_gate_instance(&sim,selected);
@@ -392,9 +395,10 @@ int main(void){
       }else{
        int ids[CS_MAX_GATES],n=0;
        for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;
+       CsMemoryStats before,after;cs_memory_stats_get(&before);
        int ok=cs_update_custom_chip_instance_from_selection(&sim,pending_chip_edit,ids,n);
-       pending_chip_edit=-1;
-       if(!ok)pspDebugScreenPrintf("Replacement rejected: match interface pin counts and gate order.");
+       cs_memory_stats_get(&after);pending_chip_edit=-1;
+       if(!ok)pspDebugScreenPrintf(after.limit_rejections>before.limit_rejections?"Memory limit reached: chip definition was not changed.":"Replacement rejected: match interface pin counts and gate order.");
       }
      }else if(menu_cursor==15){
       int proxy=-1;
@@ -419,8 +423,8 @@ int main(void){
      }
     }else if(menu_page==4){
      sceIoMkdir("ms0:/PSP/GAME/CPUSIM",0777);
-     if(menu_cursor==0)cs_save(&sim,project_path);
-     else if(menu_cursor==1&&cs_load(&sim,project_path)){selected=0;running=0;view_x=view_y=0;view_zoom=1.0f;}
+     if(menu_cursor==0){if(!cs_save(&sim,project_path))pspDebugScreenPrintf("Save failed: check memory-stick space and file access.");}
+     else if(menu_cursor==1){CsMemoryStats before,after;cs_memory_stats_get(&before);int ok=cs_load(&sim,project_path);cs_memory_stats_get(&after);if(ok){selected=0;running=0;view_x=view_y=0;view_zoom=1.0f;}else pspDebugScreenPrintf(after.limit_rejections>before.limit_rejections?"Memory limit reached: project was not loaded; current circuit is unchanged.":"Load failed: missing/invalid project or file access error.");}
     }else if(menu_page==5){
      {int topic=help_topic_at_visible(menu_cursor);if(topic>=0){help_detail=topic;help_scroll_line=0;menu=0;menu_page=0;menu_cursor=0;}}
     }
