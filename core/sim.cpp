@@ -542,17 +542,23 @@ static void compact_bindings(CsSim*s){
 }
 static void compact_templates(CsSim*s){
  int map[CS_MAX_TEMPLATES];for(int i=0;i<CS_MAX_TEMPLATES;i++)map[i]=-1;
- CsTemplate nt[CS_MAX_TEMPLATES];CsTemplateGate ng[CS_MAX_TEMPLATE_GATES];int tc=0,gc=0;
+ CsTemplate nt[CS_MAX_TEMPLATES];
+ /* The template-gate pool is the largest temporary on this path. Keep it
+    off the PSP call stack and make compaction safely optional on OOM. */
+ CsTemplateGate *ng=(CsTemplateGate*)cs_memory_alloc(sizeof(CsTemplateGate)*CS_MAX_TEMPLATE_GATES);
+ if(!ng)return;
+ int tc=0,gc=0;
  for(int old=0;old<s->template_count;old++){
   int used=0;for(int i=0;i<s->instance_count;i++)if(s->instances[i].active&&s->instances[i].template_id==old){used=1;break;}
   if(!used)continue;
-  nt[tc]=s->templates[old];nt[tc].gate_offset=(int16_t)gc;map[old]=tc;
+  nt[tc]=s->templates[old];nt[tc].gate_offset=(uint16_t)gc;map[old]=tc;
   for(int q=0;q<s->templates[old].gate_count;q++)ng[gc++]=s->template_gates[s->templates[old].gate_offset+q];
   tc++;
  }
  for(int i=0;i<s->instance_count;i++)if(s->instances[i].active)s->instances[i].template_id=(int16_t)map[s->instances[i].template_id];
  memcpy(s->templates,nt,(size_t)tc*sizeof(CsTemplate));memcpy(s->template_gates,ng,(size_t)gc*sizeof(CsTemplateGate));
  s->template_count=tc;s->template_gate_count=gc;
+ cs_memory_free(ng,sizeof(CsTemplateGate)*CS_MAX_TEMPLATE_GATES);
 }
 int cs_remove_gate(CsSim*s,int id){
  if(!s||id<0||id>=s->gate_count)return 0;

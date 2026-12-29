@@ -381,6 +381,31 @@ static void test_engine_logic_fusion() {
     assert(cs_reverse(&s));assert(cs_gate_value(&s,ag)==1&&cs_gate_value(&s,inv)==0);
 }
 
+static void test_template_compaction_allocation_failure_is_safe() {
+    CsSim s, definition;
+    cs_init(&s); cs_init(&definition);
+    int in=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
+    int inv=cs_add_gate(&definition,CS_NOT,40,0,"NOT");
+    int out=cs_add_gate(&definition,CS_OUTPUT,80,0,"OUT");
+    assert(cs_connect(&definition,in,inv,0)&&cs_connect(&definition,inv,out,0));
+    int source=cs_add_gate(&s,CS_INPUT,0,0,"SOURCE"),proxy[1];
+    assert(cs_add_custom_chip(&s,&definition,100,0,"CHIP",&source,1,proxy,1)==1);
+    int other_source=cs_add_gate(&s,CS_INPUT,0,40,"OTHER"),other_proxy[1];
+    assert(cs_add_custom_chip(&s,&definition,100,40,"CHIP2",&other_source,1,other_proxy,1)==1);
+    assert(s.instance_count==2 && s.template_count==1);
+    CsMemoryStats stats; cs_memory_stats_get(&stats);
+    cs_memory_set_limit(stats.current_bytes);
+    /* Removing one instance must succeed even if optional pool compaction
+       cannot obtain its temporary buffer. The surviving instance stays valid. */
+    assert(cs_remove_gate(&s,proxy[0]));
+    cs_memory_stats_get(&stats);
+    assert(stats.limit_rejections>0);
+    cs_memory_set_limit(0);
+    assert(s.instances[1].active);
+    cs_set_input(&s,other_source,0);assert(cs_step(&s));
+    assert(cs_gate_value(&s,other_proxy[0])==1);
+}
+
 static void test_compact_capacity_field_guards() {
     /* These runtime boundaries complement the compile-time typedef guards:
        all persisted gate references and template offsets must fit their
@@ -1037,6 +1062,7 @@ int main() {
     test_engine_logic_fusion();
     test_compact_coordinate_bounds();
     test_compact_capacity_field_guards();
+    test_template_compaction_allocation_failure_is_safe();
     test_widened_gate_and_wire_indices();
     test_psp1000_core_memory_envelope();
     test_shared_custom_chip_instances();
