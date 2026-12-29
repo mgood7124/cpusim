@@ -485,7 +485,15 @@ static void test_save_load() {
     assert(cs_set_breakpoint(&original,gate,1));
     assert(cs_set_watchpoint(&original,out,1,0));
     assert(cs_save(&original,path));
+    CsMemoryStats memory_before,memory_after;
+    cs_memory_stats_get(&memory_before);
+    cs_memory_stats_reset_peak();
     assert(cs_load(&restored,path));
+    cs_memory_stats_get(&memory_after);
+    assert(memory_after.current_bytes==memory_before.current_bytes);
+    assert(memory_after.peak_bytes>=sizeof(CsSim));
+    assert(memory_after.allocation_count==memory_before.allocation_count+1);
+    assert(memory_after.failed_allocations==memory_before.failed_allocations);
     assert(cs_gate_count(&restored)==3 && cs_wire_count(&restored)==2);
     assert(cs_ticks(&restored)==1 && cs_gate_value(&restored,out)==0);
     assert(cs_gate(&restored,gate)->x==120 && cs_gate(&restored,gate)->y==80);
