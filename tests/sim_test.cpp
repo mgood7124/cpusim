@@ -503,6 +503,41 @@ static void test_memory_allocator_accounting() {
     assert(released.failed_allocations==allocated.failed_allocations);
 }
 
+static void test_chip_authoring_memory_limit_atomicity() {
+    CsSim s, before;
+    cs_init(&s);
+    int a=cs_add_gate(&s,CS_INPUT,0,0,"A"), b=cs_add_gate(&s,CS_INPUT,0,40,"B");
+    int andg=cs_add_gate(&s,CS_AND,60,20,"AND"), out=cs_add_gate(&s,CS_OUTPUT,120,20,"OUT");
+    assert(cs_connect(&s,a,andg,0)&&cs_connect(&s,b,andg,1)&&cs_connect(&s,andg,out,0));
+    int region[]={a,b,andg,out},proxies[4];
+    assert(cs_create_custom_chip_from_selection(&s,region,4,240,20,"PAIR",proxies,4)==1);
+    int c=cs_add_gate(&s,CS_INPUT,0,100,"C"), d=cs_add_gate(&s,CS_INPUT,0,140,"D");
+    int org=cs_add_gate(&s,CS_OR,60,120,"OR"), oo=cs_add_gate(&s,CS_OUTPUT,120,120,"OUT2");
+    assert(cs_connect(&s,c,org,0)&&cs_connect(&s,d,org,1)&&cs_connect(&s,org,oo,0));
+    int replacement[]={c,d,org,oo};
+    CsMemoryStats before_stats,after_stats;
+    cs_memory_stats_get(&before_stats); before=s;
+    cs_memory_set_limit(before_stats.current_bytes);
+    assert(cs_create_custom_chip_from_selection(&s,replacement,4,360,20,"NEW",proxies,4)==0);
+    cs_memory_stats_get(&after_stats);
+    assert(memcmp(&s,&before,sizeof(s))==0 && after_stats.current_bytes==before_stats.current_bytes);
+    assert(after_stats.limit_rejections==before_stats.limit_rejections+1);
+    cs_memory_set_limit(0);
+    cs_memory_stats_get(&before_stats); before=s;
+    cs_memory_set_limit(before_stats.current_bytes);
+    assert(cs_duplicate_custom_chip_instance(&s,0,420,20,"COPY",proxies,4)==0);
+    cs_memory_stats_get(&after_stats);
+    assert(memcmp(&s,&before,sizeof(s))==0 && after_stats.current_bytes==before_stats.current_bytes);
+    assert(after_stats.limit_rejections==before_stats.limit_rejections+1);
+    cs_memory_set_limit(0);
+    cs_memory_stats_get(&before_stats); before=s;
+    cs_memory_set_limit(before_stats.current_bytes);
+    assert(!cs_update_custom_chip_instance_from_selection(&s,0,replacement,4));
+    cs_memory_stats_get(&after_stats);
+    assert(memcmp(&s,&before,sizeof(s))==0 && after_stats.current_bytes==before_stats.current_bytes);
+    assert(after_stats.limit_rejections==before_stats.limit_rejections+1);
+    cs_memory_set_limit(0);
+}
 static void test_memory_limit() {
     CsMemoryStats before,limited,after;
     cs_memory_stats_get(&before);
@@ -623,6 +658,7 @@ int main() {
     test_memory_allocation_overflow();
     test_memory_allocator_accounting();
     test_memory_static_accounting();
+    test_chip_authoring_memory_limit_atomicity();
     test_memory_limit();
     test_save_load();
     test_help_registry_is_complete();
