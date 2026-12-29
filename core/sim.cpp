@@ -2,8 +2,18 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdint.h>
-#include <memory>
-#include <new>
+#include <stdlib.h>
+
+/* PSP toolchains may omit the C++ nothrow-new runtime. Use the C allocator
+   for large temporary simulator workspaces and release them deterministically. */
+struct CsSimWorkspace {
+ CsSim *value;
+ CsSimWorkspace():value((CsSim*)malloc(sizeof(CsSim))){}
+ ~CsSimWorkspace(){free(value);}
+ CsSim *get() const{return value;}
+ CsSim *operator->() const{return value;}
+ operator bool() const{return value!=0;}
+};
 static int bit(int v){return v?1:0;}
 static void history_set(unsigned char*row,int gate,unsigned char value){unsigned char mask=(unsigned char)(1u<<(gate&7));if(value)row[gate>>3]|=mask;else row[gate>>3]&=(unsigned char)~mask;}
 static unsigned char history_get(const unsigned char*row,int gate){return (unsigned char)((row[gate>>3]>>(gate&7))&1u);}
@@ -163,7 +173,7 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
   if(g->type==CS_CUSTOM){
    int iid=cs_gate_instance(s,src);if(iid<0||iid>=CS_MAX_INSTANCES)return 0;
    if(!nested_ready[iid]){
-    std::unique_ptr<CsSim> child(new(std::nothrow) CsSim);
+    CsSimWorkspace child;
     if(!child)return 0;
     int child_inputs[CS_MAX_GATES],child_old_outputs[CS_MAX_GATES],mapped_inputs[CS_MAX_GATES];
     int child_gates=cs_copy_custom_chip_definition(s,iid,child.get(),child_inputs,CS_MAX_GATES,child_old_outputs,CS_MAX_GATES);
@@ -221,7 +231,7 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
 }
 int cs_create_custom_chip_from_selection(CsSim*s,const int*ids,int count,int x,int y,const char*name,int*output_ids,int output_capacity){
  if(!s||!output_ids||output_capacity<=0)return 0;
- std::unique_ptr<CsSim> def(new(std::nothrow) CsSim);
+ CsSimWorkspace def;
  if(!def)return 0;
  int input_sources[CS_MAX_GATES],inputs=0;
  if(!build_chip_definition_from_selection(s,ids,count,def.get(),input_sources,&inputs,output_capacity))return 0;
@@ -316,7 +326,7 @@ int cs_copy_custom_chip_definition(const CsSim*s,int iid,CsSim*out,int*input_sou
  if(in->input_count>input_capacity||in->output_count>output_capacity||
     (in->input_count&&!input_sources)||(in->output_count&&!output_ids))return 0;
  const CsTemplate*t=&s->templates[in->template_id];
- std::unique_ptr<CsSim> tmp(new(std::nothrow) CsSim);
+ CsSimWorkspace tmp;
  if(!tmp)return 0;
  cs_init(tmp.get());
  int outputs=0;
