@@ -516,7 +516,13 @@ public class MainActivity extends Activity {
             super.onDraw(c);c.drawColor(Color.rgb(17,23,34));
             float sx=getWidth()/480f,sy=getHeight()/272f;c.save();c.scale(sx,sy);
             text(c,"CPUSim | 2D logic lab",14,24,16,Color.WHITE);
-            long now=System.nanoTime(),ticks=nativeTicks(handle);
+            long now=System.nanoTime();
+            // One immutable native snapshot per frame avoids dozens of JNI crossings
+            // and keeps gate/wire geometry internally consistent while rendering.
+            int[] frame=nativeRenderSnapshot(handle);
+            if(frame==null||frame.length<5){postInvalidateDelayed(16);return;}
+            int frameGates=frame[0],frameWires=frame[1];
+            long ticks=((long)frame[4]<<32)|(frame[3]&0xffffffffL);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
             float usedMiB=Debug.getPss()/1024f;
@@ -556,15 +562,23 @@ public class MainActivity extends Activity {
                 c.drawRoundRect(gb[0],gb[1],gb[2],gb[3],12,12,p);p.setStyle(Paint.Style.FILL);
                 p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(nativeGroupName(handle,gi),gb[0]+5,gb[1]+11,p);
             }
-            int gateCount=nativeGateCount(handle);if(selectedWire>=0&&(selectedWire>=nativeWireCount(handle)||nativeWireFrom(handle,selectedWire)!=selectedWireFrom||nativeWireTo(handle,selectedWire)!=selectedWireTo||nativeWirePin(handle,selectedWire)!=selectedWirePin)){selectedWire=-1;selectedWireFrom=selectedWireTo=selectedWirePin=-1;}int[] trace=selectedWire>=0?nativeTraceWireSnapshot(handle,selectedWire):(traceRoot>=0?nativeTraceSnapshot(handle,traceRoot):null);
-            for(int w=0;w<nativeWireCount(handle);w++){int a=nativeWireFrom(handle,w),b=nativeWireTo(handle,w),f=trace!=null&&gateCount+w<trace.length?trace[gateCount+w]:0;if(a<0||b<0)continue;p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105))));c.drawLine(nativeGateX(handle,a)+34,nativeGateY(handle,a),nativeGateX(handle,b)-34,nativeGateY(handle,b),p);}
+            int gateCount=frameGates;
+            if(selectedWire>=0&&(selectedWire>=frameWires||frame[5+gateCount*6+selectedWire*3]!=selectedWireFrom||frame[6+gateCount*6+selectedWire*3]!=selectedWireTo||frame[7+gateCount*6+selectedWire*3]!=selectedWirePin)){selectedWire=-1;selectedWireFrom=selectedWireTo=selectedWirePin=-1;}
+            int[] trace=selectedWire>=0?nativeTraceWireSnapshot(handle,selectedWire):(traceRoot>=0?nativeTraceSnapshot(handle,traceRoot):null);
+            for(int w=0;w<frameWires;w++){
+                int wi=5+gateCount*6+w*3,a=frame[wi],b=frame[wi+1],f=trace!=null&&gateCount+w<trace.length?trace[gateCount+w]:0;
+                if(a<0||a>=gateCount||b<0||b>=gateCount)continue;
+                int ga=5+a*6,gb=5+b*6;
+                p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105))));
+                c.drawLine(frame[ga]+34,frame[ga+1],frame[gb]-34,frame[gb+1],p);
+            }
             p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
             for(int i=0;i<nativeGateCount(handle);i++){
                 int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
                 // Wires are rendered from the normalized engine wire list above so trace colors remain visible.
             }
-            for(int i=0;i<nativeGateCount(handle);i++){
-                int type=nativeGateType(handle,i),x=nativeGateX(handle,i),y=nativeGateY(handle,i),v=nativeGateValue(handle,i);
+            for(int i=0;i<gateCount;i++){
+                int gi=5+i*6,type=frame[gi+2],x=frame[gi],y=frame[gi+1],v=frame[gi+3];
                 int tf=trace!=null&&i<trace.length?trace[i]:0;p.setColor(selected[i]?Color.rgb(220,150,45):((tf&4)!=0?Color.rgb(185,90,220):((tf&1)!=0?Color.rgb(35,115,175):((tf&2)!=0?Color.rgb(165,105,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92))))));
                 c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
