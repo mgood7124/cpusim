@@ -264,6 +264,43 @@ static void test_chip_authoring_from_selection() {
  assert(cs_gate_instance(&s,dup[0])==1);
  {int bad[]={a,g,o};assert(cs_create_custom_chip_from_selection(&s,bad,3,0,0,"BAD",dup,4)==0);}
 }
+static void test_chip_graph_equivalence_backtracking_stress(){
+    CsSim definition,permuted,machine;cs_init(&definition);cs_init(&permuted);cs_init(&machine);
+    int da=cs_add_gate(&definition,CS_INPUT,0,0,"A");
+    int db=cs_add_gate(&definition,CS_INPUT,0,40,"B");
+    int left=cs_add_gate(&definition,CS_AND,60,0,"LEFT");
+    int right=cs_add_gate(&definition,CS_AND,60,40,"RIGHT");
+    int join=cs_add_gate(&definition,CS_XOR,120,20,"JOIN");
+    int output=cs_add_gate(&definition,CS_OUTPUT,180,20,"OUT");
+    assert(cs_connect(&definition,da,left,0)&&cs_connect(&definition,db,left,1));
+    assert(cs_connect(&definition,da,right,0)&&cs_connect(&definition,db,right,1));
+    assert(cs_connect(&definition,left,join,0)&&cs_connect(&definition,right,join,1));
+    assert(cs_connect(&definition,join,output,0));
+
+    int pa=cs_add_gate(&permuted,CS_INPUT,0,0,"INPUT_A");
+    int pb=cs_add_gate(&permuted,CS_INPUT,0,40,"INPUT_B");
+    int r=cs_add_gate(&permuted,CS_AND,60,40,"R");
+    int l=cs_add_gate(&permuted,CS_AND,60,0,"L");
+    int j=cs_add_gate(&permuted,CS_XOR,120,20,"J");
+    int o=cs_add_gate(&permuted,CS_OUTPUT,180,20,"O");
+    assert(cs_connect(&permuted,pb,r,1)&&cs_connect(&permuted,pa,r,0));
+    assert(cs_connect(&permuted,pb,l,1)&&cs_connect(&permuted,pa,l,0));
+    assert(cs_connect(&permuted,l,j,1)&&cs_connect(&permuted,r,j,0));
+    assert(cs_connect(&permuted,j,o,0));
+
+    int sources[2]={cs_add_gate(&machine,CS_INPUT,0,0,"SRC_A"),
+                    cs_add_gate(&machine,CS_INPUT,0,40,"SRC_B")};
+    int first[1],second[1];
+    assert(cs_add_custom_chip(&machine,&definition,100,0,"ORIGINAL",sources,2,first,1)==1);
+    assert(cs_add_custom_chip(&machine,&permuted,200,0,"PERMUTED",sources,2,second,1)==1);
+    assert(machine.template_count==1);
+    assert(machine.template_gate_count==definition.gate_count);
+
+    /* A changed edge must not be accepted as an equivalent template. */
+    permuted.gates[j].in_b=pa;
+    assert(cs_add_custom_chip(&machine,&permuted,300,0,"DIFFERENT",sources,2,second,1)==1);
+    assert(machine.template_count==2);
+}
 static void test_custom_chip_input_remapping(){
  CsSim s,def;cs_init(&s);cs_init(&def);
  int a=cs_add_gate(&s,CS_INPUT,0,0,"A"),b=cs_add_gate(&s,CS_INPUT,0,40,"B");
@@ -701,6 +738,7 @@ int main() {
     test_shared_custom_chip_instances();
     test_custom_chip_copy_on_edit();
     test_chip_graph_equivalence_ignores_gate_order();
+    test_chip_graph_equivalence_backtracking_stress();
     test_instance_rejects_stateful_or_feedback_logic();
     test_nested_custom_chip_flattening();
     test_chip_authoring_from_selection();

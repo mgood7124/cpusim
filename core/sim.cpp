@@ -100,7 +100,6 @@ static int graph_candidate(const CsGraphView*a,const CsGraphView*b,const int*map
  return 1;
 }
 /* Iterative backtracking avoids up to CS_MAX_GATES recursive frames on the PSP stack. */
-/* Iterative backtracking avoids up to CS_MAX_GATES recursive frames on the PSP stack. */
 static int graph_match_search(const CsGraphView*a,const CsGraphView*b,int*map,int*reverse,int mapped){
  int frame_x[CS_MAX_GATES],frame_next[CS_MAX_GATES],frame_choice[CS_MAX_GATES];
  int depth=mapped;
