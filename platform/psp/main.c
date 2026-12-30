@@ -287,6 +287,22 @@ static void paste_selection(void){
  for(int i=0;i<clip_wires;i++)cs_connect(&sim,map[clip_from[i]],map[clip_to[i]],clip_pin[i]);
  cursor_x=snap20(cursor_x+60);cursor_y=snap20(cursor_y+60);
 }
+static void psp_boot_failure(const char*reason){
+ pspDebugScreenSetTextColor(0xffffffff);
+ pspDebugScreenSetXY(1,2);pspDebugScreenPrintf("CPUSim failed to initialize");
+ pspDebugScreenSetXY(1,4);pspDebugScreenPrintf("%s",reason?reason:"Unknown startup error");
+ pspDebugScreenSetXY(1,7);pspDebugScreenPrintf("Press CROSS to exit.");
+ for(;;){SceCtrlData p;sceCtrlReadBufferPositive(&p,1);if(p.Buttons&PSP_CTRL_CROSS)break;sceDisplayWaitVblankStart();}
+ sceKernelExitGame();
+}
+static int psp_initialize_demo_circuit(void){
+ int a=cs_add_gate(&sim,CS_INPUT,35,90,"A");
+ int b=cs_add_gate(&sim,CS_INPUT,35,150,"B");
+ int g=cs_add_gate(&sim,CS_AND,190,120,"AND");
+ int o=cs_add_gate(&sim,CS_OUTPUT,365,120,"OUT");
+ if(a<0||b<0||g<0||o<0)return 0;
+ return cs_connect(&sim,a,g,0)&&cs_connect(&sim,b,g,1)&&cs_connect(&sim,g,o,0);
+}
 int main(void){
  sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
  psp_memory_baseline_free=(unsigned int)sceKernelTotalFreeMemSize();
@@ -296,8 +312,7 @@ int main(void){
  /* Keep tracked core allocations below 20 MiB, reserving 4 MiB of the
     PSP-1000 working-memory budget for untracked platform/runtime use. */
  cs_memory_set_limit(CS_MEMORY_TARGET_BYTES);
- int a=cs_add_gate(&sim,CS_INPUT,35,90,"A"),b=cs_add_gate(&sim,CS_INPUT,35,150,"B"),g=cs_add_gate(&sim,CS_AND,190,120,"AND"),o=cs_add_gate(&sim,CS_OUTPUT,365,120,"OUT");
- cs_connect(&sim,a,g,0);cs_connect(&sim,b,g,1);cs_connect(&sim,g,o,0);
+ if(!psp_initialize_demo_circuit())psp_boot_failure("The initial circuit could not be created.");
  while(1){
   SceCtrlData p;sceCtrlReadBufferPositive(&p,1);unsigned int bts=p.Buttons;
   if(keyboard){
