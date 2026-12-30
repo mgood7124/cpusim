@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
     private native static int nativeAddGate(long p,int type,int x,int y);
     private native static int nativeConnect(long p,int from,int to,int pin);
     private native static long nativeTicks(long p);
-    private native static int[] nativeRenderSnapshot(long p);
+    private native static int nativeRenderSnapshot(long p,int[] output);
     private native static void nativeSetBreakpoint(long p,int gate,int enabled);
     private native static int nativeIsBreakpoint(long p,int gate);
     private native static void nativeSetWatchpoint(long p,int gate,int enabled,int value);
@@ -190,6 +190,8 @@ public class MainActivity extends Activity {
     @Override protected void onPause(){ running=false; super.onPause(); }
     private final class SimView extends View {
         private final Paint p=new Paint(3);
+        // Reused packed frame storage avoids allocating a Java array on every draw.
+        private final int[] renderFrame=new int[5+256*6+512*3];
         private int dragGate=-1,selectedSource=-1,traceRoot=-1,selectedWire=-1,selectedWireFrom=-1,selectedWireTo=-1,selectedWirePin=-1;
         private boolean[] selected=new boolean[256];
         private boolean areaSelecting=false,areaDragging=false;
@@ -519,11 +521,12 @@ public class MainActivity extends Activity {
             long now=System.nanoTime();
             // One immutable native snapshot per frame avoids dozens of JNI crossings
             // and keeps gate/wire geometry internally consistent while rendering.
-            int[] frame=nativeRenderSnapshot(handle);
-            if(frame==null||frame.length<5){c.restore();postInvalidateDelayed(16);return;}
+            int frameLength=nativeRenderSnapshot(handle,renderFrame);
+            if(frameLength<5||frameLength>renderFrame.length){c.restore();postInvalidateDelayed(16);return;}
+            int[] frame=renderFrame;
             int frameGates=frame[0],frameWires=frame[1];
             int expectedFrameLength=5+frameGates*6+frameWires*3;
-            if(frameGates<0||frameGates>256||frameWires<0||frameWires>512||frame.length<expectedFrameLength){c.restore();postInvalidateDelayed(16);return;}
+            if(frameGates<0||frameGates>256||frameWires<0||frameWires>512||frameLength<expectedFrameLength){c.restore();postInvalidateDelayed(16);return;}
             long ticks=((long)frame[4]<<32)|(frame[3]&0xffffffffL);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
