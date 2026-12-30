@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
     private final class SimView extends View {
         private final Paint p=new Paint(3);
         // Reused packed frame storage avoids allocating a Java array on every draw.
-        private final int[] renderFrame=new int[5+256*6+512*3];
+        private final int[] renderFrame=new int[7+256*8+512*3];
         private int dragGate=-1,selectedSource=-1,traceRoot=-1,selectedWire=-1,selectedWireFrom=-1,selectedWireTo=-1,selectedWirePin=-1;
         private boolean[] selected=new boolean[256];
         private boolean areaSelecting=false,areaDragging=false;
@@ -522,10 +522,10 @@ public class MainActivity extends Activity {
             // One immutable native snapshot per frame avoids dozens of JNI crossings
             // and keeps gate/wire geometry internally consistent while rendering.
             int frameLength=nativeRenderSnapshot(handle,renderFrame);
-            if(frameLength<5||frameLength>renderFrame.length){c.restore();postInvalidateDelayed(16);return;}
+            if(frameLength<7||frameLength>renderFrame.length){c.restore();postInvalidateDelayed(16);return;}
             int[] frame=renderFrame;
             int frameGates=frame[0],frameWires=frame[1];
-            int expectedFrameLength=5+frameGates*6+frameWires*3;
+            int expectedFrameLength=7+frameGates*8+frameWires*3;
             if(frameGates<0||frameGates>256||frameWires<0||frameWires>512||frameLength<expectedFrameLength){c.restore();postInvalidateDelayed(16);return;}
             long ticks=((long)frame[4]<<32)|(frame[3]&0xffffffffL);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
@@ -539,7 +539,7 @@ public class MainActivity extends Activity {
             text(c,"Android: touch editor | PSP: controller-driven hierarchical menu",14,78,8,Color.rgb(255,190,90));
             text(c,"Both share simulation, save format and debugger markers",14,90,8,Color.LTGRAY);
             text(c,"Visual groups: select gates, then Edit > Group selected gates",14,102,8,Color.LTGRAY);
-            int stop=nativeStopReason(handle),stopGate=nativeStopGate(handle);
+            int stop=frame[5],stopGate=frame[6];
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
             else text(c,"D-pad: 20px grid | drag gates/pan | pinch zoom",14,62,9,Color.LTGRAY);
             c.save();c.translate(panX,panY);c.scale(zoom,zoom);
@@ -568,25 +568,25 @@ public class MainActivity extends Activity {
                 p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(nativeGroupName(handle,gi),gb[0]+5,gb[1]+11,p);
             }
             int gateCount=frameGates;
-            if(selectedWire>=0&&(selectedWire>=frameWires||frame[5+gateCount*6+selectedWire*3]!=selectedWireFrom||frame[6+gateCount*6+selectedWire*3]!=selectedWireTo||frame[7+gateCount*6+selectedWire*3]!=selectedWirePin)){selectedWire=-1;selectedWireFrom=selectedWireTo=selectedWirePin=-1;}
+            if(selectedWire>=0&&(selectedWire>=frameWires||frame[7+gateCount*8+selectedWire*3]!=selectedWireFrom||frame[8+gateCount*8+selectedWire*3]!=selectedWireTo||frame[9+gateCount*8+selectedWire*3]!=selectedWirePin)){selectedWire=-1;selectedWireFrom=selectedWireTo=selectedWirePin=-1;}
             int[] trace=selectedWire>=0?nativeTraceWireSnapshot(handle,selectedWire):(traceRoot>=0?nativeTraceSnapshot(handle,traceRoot):null);
             for(int w=0;w<frameWires;w++){
-                int wi=5+gateCount*6+w*3,a=frame[wi],b=frame[wi+1],f=trace!=null&&gateCount+w<trace.length?trace[gateCount+w]:0;
+                int wi=7+gateCount*8+w*3,a=frame[wi],b=frame[wi+1],f=trace!=null&&gateCount+w<trace.length?trace[gateCount+w]:0;
                 if(a<0||a>=gateCount||b<0||b>=gateCount)continue;
-                int gateAOffset=5+a*6,gateBOffset=5+b*6;
+                int gateAOffset=7+a*8,gateBOffset=7+b*8;
                 p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105))));
                 c.drawLine(frame[gateAOffset]+34,frame[gateAOffset+1],frame[gateBOffset]-34,frame[gateBOffset+1],p);
             }
             // Gate and wire geometry comes from the same packed frame snapshot above.
             for(int i=0;i<gateCount;i++){
-                int gi=5+i*6,type=frame[gi+2],x=frame[gi],y=frame[gi+1],v=frame[gi+3];
+                int gi=7+i*8,type=frame[gi+2],x=frame[gi],y=frame[gi+1],v=frame[gi+3];
                 int tf=trace!=null&&i<trace.length?trace[i]:0;p.setColor(selected[i]?Color.rgb(220,150,45):((tf&4)!=0?Color.rgb(185,90,220):((tf&1)!=0?Color.rgb(35,115,175):((tf&2)!=0?Color.rgb(165,105,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92))))));
                 c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
                 c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
-                if(nativeIsBreakpoint(handle,i)!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
-                if(nativeIsWatchpoint(handle,i)!=0){p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
+                if(frame[gi+6]!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
+                if(frame[gi+7]!=0){p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
             }
             if(areaDragging){p.setColor(Color.argb(65,60,170,255));c.drawRect(Math.min(areaX,areaNowX),Math.min(areaY,areaNowY),Math.max(areaX,areaNowX),Math.max(areaY,areaNowY),p);p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);c.drawRect(Math.min(areaX,areaNowX),Math.min(areaY,areaNowY),Math.max(areaX,areaNowX),Math.max(areaY,areaNowY),p);p.setStyle(Paint.Style.FILL);}
             placementValid=selectedSource<0&&canPlace(cursorX,cursorY);

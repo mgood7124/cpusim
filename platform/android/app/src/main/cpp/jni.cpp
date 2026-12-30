@@ -59,14 +59,14 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateValue(J
    ints per gate (x,y,type,value,in_a,in_b), then three per wire (from,to,pin). */
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeRenderSnapshot(JNIEnv*e,jclass,jlong p,jintArray output){
  if(!p||!output)return 0;CsRenderSnapshot snapshot;if(!cs_render_snapshot_capture(sim(p),&snapshot))return 0;
- const int header=5,gate_stride=6,wire_stride=3;
+ const int header=7,gate_stride=8,wire_stride=3;
  const int count=header+snapshot.gate_count*gate_stride+snapshot.wire_count*wire_stride;
  if(e->GetArrayLength(output)<count)return 0;
- jint values[5+CS_MAX_GATES*6+CS_MAX_WIRES*3];
+ jint values[7+CS_MAX_GATES*8+CS_MAX_WIRES*3];
  values[0]=snapshot.gate_count;values[1]=snapshot.wire_count;values[2]=snapshot.group_count;
- values[3]=(jint)(uint32_t)snapshot.ticks;values[4]=(jint)(uint32_t)(snapshot.ticks>>32);
+ values[3]=(jint)(uint32_t)snapshot.ticks;values[4]=(jint)(uint32_t)(snapshot.ticks>>32);values[5]=snapshot.stop_reason;values[6]=snapshot.stop_gate;
  int at=header;
- for(int i=0;i<snapshot.gate_count;i++){const CsGate&g=snapshot.gates[i];values[at++]=g.x;values[at++]=g.y;values[at++]=g.type;values[at++]=g.value;values[at++]=g.in_a;values[at++]=g.in_b;}
+ for(int i=0;i<snapshot.gate_count;i++){const CsGate&g=snapshot.gates[i];values[at++]=g.x;values[at++]=g.y;values[at++]=g.type;values[at++]=g.value;values[at++]=g.in_a;values[at++]=g.in_b;values[at++]=snapshot.breakpoints[i];values[at++]=snapshot.watchpoints[i];}
  for(int i=0;i<snapshot.wire_count;i++){const CsWire&w=snapshot.wires[i];values[at++]=w.from;values[at++]=w.to;values[at++]=w.input;}
  e->SetIntArrayRegion(output,0,count,values);return e->ExceptionCheck()?0:count;
 }
