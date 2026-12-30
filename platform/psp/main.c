@@ -130,7 +130,7 @@ static int help_wrapped_line_count(const char *details){
  while(help_next_wrapped_line(&p,row,sizeof(row)))count++;
  return count;
 }
-static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;unsigned int estimate=heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(fb);if(estimate>psp_memory_peak_estimate)psp_memory_peak_estimate=estimate;return estimate;}
+static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;unsigned int estimate=heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(render_snapshot)+(unsigned int)sizeof(fb);if(estimate>psp_memory_peak_estimate)psp_memory_peak_estimate=estimate;return estimate;}
 static void render(void){
  memset(fb,0,sizeof(fb));
  /* Capture once per frame; rendering consumes a detached copy of gate/wire state. */
