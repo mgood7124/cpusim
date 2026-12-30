@@ -14,7 +14,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define W 480
 #define H 272
 static unsigned short __attribute__((aligned(64))) fb[W*H];
-static CsSim sim; static unsigned int psp_memory_baseline_free=0,psp_memory_peak_estimate=0; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
+static CsSim sim; static CsRenderSnapshot render_snapshot; static unsigned int psp_memory_baseline_free=0,psp_memory_peak_estimate=0; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
 static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root=-1,selected_wire=-1,selected_wire_from=-1,selected_wire_to=-1,selected_wire_pin=-1;
 static int ui_gate_ids[CS_MAX_GATES],ui_gate_outputs[CS_MAX_GATES],ui_gate_map[CS_MAX_GATES];static unsigned char trace_gates[CS_MAX_GATES],trace_wires[CS_MAX_WIRES];
@@ -133,6 +133,17 @@ static int help_wrapped_line_count(const char *details){
 static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;unsigned int estimate=heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(fb);if(estimate>psp_memory_peak_estimate)psp_memory_peak_estimate=estimate;return estimate;}
 static void render(void){
  memset(fb,0,sizeof(fb));
+ /* Capture once per frame; rendering consumes a detached copy of gate/wire state. */
+ if(!cs_render_snapshot_capture(&sim,&render_snapshot)){
+  pspDebugScreenSetTextColor(0xff8080ff);
+  draw_text(2,2,"RENDER SNAPSHOT INVALID - simulation paused");
+  running=0;
+  sceGuStart(GU_DIRECT, list);
+  sceGuCopyImage(GU_PSM_5650,0,0,W,H,fb,0,0,W,fb);
+  sceGuFinish();sceGuSync(0,0);
+  sceDisplayWaitVblankStart();
+  return;
+ }
  if(keyboard){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
@@ -193,10 +204,10 @@ static void render(void){
    line(ex,ey,sx,ey,0x07ff);line(sx,ey,sx,sy,0x07ff);
   }
   for(int gi=0;gi<cs_group_count(&sim);gi++)if(cs_group_active(&sim,gi)){int l,t,r,b;if(cs_group_bounds(&sim,gi,&l,&t,&r,&b)){int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);if(x0>=0&&x0<W&&y0>=0&&y0<H){pspDebugScreenSetXY(x0/8,y0/8);pspDebugScreenSetTextColor(0xffbfffff);pspDebugScreenPrintf("%s",cs_group_name(&sim,gi));}}}
-  if(selected_wire>=0&&(selected_wire>=sim.wire_count||sim.wires[selected_wire].from!=selected_wire_from||sim.wires[selected_wire].to!=selected_wire_to||sim.wires[selected_wire].input!=selected_wire_pin)){selected_wire=-1;selected_wire_from=selected_wire_to=selected_wire_pin=-1;}
+  if(selected_wire>=0&&(selected_wire>=render_snapshot.wire_count||render_snapshot.wires[selected_wire].from!=selected_wire_from||render_snapshot.wires[selected_wire].to!=selected_wire_to||render_snapshot.wires[selected_wire].input!=selected_wire_pin)){selected_wire=-1;selected_wire_from=selected_wire_to=selected_wire_pin=-1;}
   if(selected_wire>=0)cs_trace_wire_compute(&sim,selected_wire,trace_gates,CS_MAX_GATES,trace_wires,CS_MAX_WIRES);else if(trace_root>=0)cs_trace_compute(&sim,trace_root,trace_gates,CS_MAX_GATES,trace_wires,CS_MAX_WIRES);else{memset(trace_gates,0,sizeof(trace_gates));memset(trace_wires,0,sizeof(trace_wires));}
-  for(int i=0;i<sim.wire_count;i++){CsWire*w=&sim.wires[i];CsGate*a=&sim.gates[w->from],*b=&sim.gates[w->to];int f=trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),c);}
-  for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];int f=trace_gates[i];unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
+  for(int i=0;i<render_snapshot.wire_count;i++){CsWire*w=&render_snapshot.wires[i];if(w->from<0||w->from>=render_snapshot.gate_count||w->to<0||w->to>=render_snapshot.gate_count)continue;CsGate*a=&render_snapshot.gates[w->from],*b=&render_snapshot.gates[w->to];int f=trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),c);}
+  for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=trace_gates[i];unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
   placement_valid=can_place(cursor_x,cursor_y);
   ghost_block(vx(cursor_x),vy(cursor_y),(int)(34*view_zoom),(int)(24*view_zoom),placement_valid?0x07e0:0xf800,96);
   line(vx(cursor_x+17),vy(cursor_y-5),vx(cursor_x+17),vy(cursor_y+29),0xffff);
@@ -208,7 +219,7 @@ static void render(void){
   draw_text(0,7,"Ghost preview: green=valid, translucent red=blocked");
   draw_text(0,8,area_anchor?"Area select: move cursor to opposite corner":"D-pad movement snaps to 20-unit grid");
   pspDebugScreenSetXY(0,9);pspDebugScreenPrintf("Add: %d | Cursor: %d,%d | %s",add_type,cursor_x,cursor_y,placement_valid?"PLACE OK":"BLOCKED");
-  pspDebugScreenSetXY(0,10);pspDebugScreenPrintf("Ticks: %llu | Running: %s | Stop: %d",cs_ticks(&sim),running?"yes":"no",cs_stop_reason(&sim));
+  pspDebugScreenSetXY(0,10);pspDebugScreenPrintf("Ticks: %llu | Running: %s | Stop: %d",render_snapshot.ticks,running?"yes":"no",render_snapshot.stop_reason);
   {unsigned int used=psp_memory_used_estimate(),budget=CS_MEMORY_BUDGET_BYTES;pspDebugScreenSetXY(0,11);pspDebugScreenSetTextColor(used>=CS_MEMORY_WARNING_BYTES?0xff8080ff:(used>=CS_MEMORY_TARGET_BYTES?0xff80c0ff:0xff80ff80));CsMemoryStats ms;cs_memory_stats_get(&ms);pspDebugScreenPrintf("MEM ~%u.%02u/%u MiB PEAK ~%u.%02u CORE %uK/%uK REJ %u%s",used/(1024u*1024u),(used%(1024u*1024u))*100u/(1024u*1024u),budget/(1024u*1024u),psp_memory_peak_estimate/(1024u*1024u),(psp_memory_peak_estimate%(1024u*1024u))*100u/(1024u*1024u),(unsigned int)(ms.current_bytes/1024u),(unsigned int)(ms.peak_bytes/1024u),(unsigned int)ms.limit_rejections,used>budget?" OVER BUDGET":"");pspDebugScreenSetTextColor(0xffffffff);}
   if(selected_wire>=0||trace_root>=0){draw_text(0,12,"TRACE: purple=origin | blue=upstream");draw_text(0,13,"orange=downstream consumers");}
  }else if(menu){
