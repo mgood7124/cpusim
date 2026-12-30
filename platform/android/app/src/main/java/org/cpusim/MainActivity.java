@@ -572,11 +572,7 @@ public class MainActivity extends Activity {
                 p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105))));
                 c.drawLine(frame[ga]+34,frame[ga+1],frame[gb]-34,frame[gb+1],p);
             }
-            p.setStrokeWidth(3);p.setColor(Color.rgb(90,180,210));
-            for(int i=0;i<nativeGateCount(handle);i++){
-                int x=nativeGateX(handle,i),y=nativeGateY(handle,i),a=nativeGateInputA(handle,i),b=nativeGateInputB(handle,i);
-                // Wires are rendered from the normalized engine wire list above so trace colors remain visible.
-            }
+            // Gate and wire geometry comes from the same packed frame snapshot above.
             for(int i=0;i<gateCount;i++){
                 int gi=5+i*6,type=frame[gi+2],x=frame[gi],y=frame[gi+1],v=frame[gi+3];
                 int tf=trace!=null&&i<trace.length?trace[i]:0;p.setColor(selected[i]?Color.rgb(220,150,45):((tf&4)!=0?Color.rgb(185,90,220):((tf&1)!=0?Color.rgb(35,115,175):((tf&2)!=0?Color.rgb(165,105,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92))))));
