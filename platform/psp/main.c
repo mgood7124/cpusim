@@ -489,6 +489,11 @@ int main(void){
    if(running){cs_step(&sim);if(cs_stop_reason(&sim))running=0;}
   }
   previous_buttons=bts;render();
+  /* Pace the frontend to the display refresh. Without this yield the main
+     loop can saturate the PSP CPU while polling input and redrawing, leaving
+     no scheduling headroom for the OS and making input feel intermittently
+     sticky. Continuous simulation remains bounded to one tick per frame. */
+  sceDisplayWaitVblankStart();
  }
  return 0;
 }
