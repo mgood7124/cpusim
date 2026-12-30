@@ -133,17 +133,6 @@ static int help_wrapped_line_count(const char *details){
 static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;unsigned int estimate=heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(render_snapshot)+(unsigned int)sizeof(fb);if(estimate>psp_memory_peak_estimate)psp_memory_peak_estimate=estimate;return estimate;}
 static void render(void){
  memset(fb,0,sizeof(fb));
- /* Capture once per frame; rendering consumes a detached copy of gate/wire state. */
- if(!cs_render_snapshot_capture(&sim,&render_snapshot)){
-  pspDebugScreenSetTextColor(0xff8080ff);
-  draw_text(2,2,"RENDER SNAPSHOT INVALID - simulation paused");
-  running=0;
-  sceGuStart(GU_DIRECT, list);
-  sceGuCopyImage(GU_PSM_5650,0,0,W,H,fb,0,0,W,fb);
-  sceGuFinish();sceGuSync(0,0);
-  sceDisplayWaitVblankStart();
-  return;
- }
  if(keyboard){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
@@ -181,6 +170,16 @@ static void render(void){
   pspDebugScreenSetXY(2,26);pspDebugScreenPrintf("PSP: %s",cs_help_entries[help_detail].psp_status);
   pspDebugScreenSetXY(2,28);pspDebugScreenPrintf("CIRCLE/CROSS: back to help topics");
  }else if(!keyboard&&!menu){
+  /* Only the interactive workspace consumes gate/wire snapshots. Menus,
+     help and keyboard screens avoid copying the full simulator every frame. */
+  if(!cs_render_snapshot_capture(&sim,&render_snapshot)){
+   pspDebugScreenSetTextColor(0xff8080ff);
+   draw_text(2,2,"RENDER SNAPSHOT INVALID - simulation paused");
+   running=0;
+   sceDisplaySetFrameBuf(fb,W,PSP_DISPLAY_PIXEL_FORMAT_565,PSP_DISPLAY_SETBUF_NEXTFRAME);
+   sceDisplayWaitVblankStart();
+   return;
+  }
   /* Draw only grid intersections visible in the 480x272 viewport. */
   int world_left=(int)((0.0f-view_x)/view_zoom)-20;
   int world_right=(int)((W-view_x)/view_zoom)+20;

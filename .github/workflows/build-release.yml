@@ -9,7 +9,7 @@ on:
 # One active build for this repository/ref family. A newer commit cancels older work.
 concurrency:
   group: cpusim-latest-build
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
