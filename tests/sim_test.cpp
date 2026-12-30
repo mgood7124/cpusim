@@ -831,20 +831,43 @@ static void test_malformed_project_files_are_atomic() {
 static void test_render_snapshot_is_detached_and_validated() {
     CsSim live; cs_init(&live);
     int input=cs_add_gate(&live,CS_INPUT,12,24,"SNAP");
-    int output=cs_add_gate(&live,CS_OUTPUT,72,24,"OUT");
-    assert(input==0 && output==1 && cs_connect(&live,input,output,0));
-    assert(cs_set_input(&live,input,1));
+    int inverter=cs_add_gate(&live,CS_NOT,52,24,"NOT");
+    int output=cs_add_gate(&live,CS_OUTPUT,92,24,"OUT");
+    assert(input==0 && inverter==1 && output==2);
+    assert(cs_connect(&live,input,inverter,0) && cs_connect(&live,inverter,output,0));
+    assert(cs_set_breakpoint(&live,inverter,1));
+    assert(cs_set_watchpoint(&live,output,1,1));
     CsRenderSnapshot snapshot;
     memset(&snapshot,0xa5,sizeof(snapshot));
     assert(cs_render_snapshot_capture(&live,&snapshot));
-    assert(snapshot.gate_count==2 && snapshot.wire_count==1);
-    assert(snapshot.gates[0].value==1 && snapshot.wires[0].from==input);
+    assert(snapshot.gate_count==3 && snapshot.wire_count==2);
+    assert(snapshot.gates[0].value==0 && snapshot.wires[0].from==input);
+    assert(snapshot.breakpoints[inverter]==1 && snapshot.watchpoints[output]==1);
+    assert(snapshot.stop_reason==0 && snapshot.stop_gate==-1);
     assert(snapshot.ticks==0);
-    assert(cs_set_input(&live,input,0));
-    assert(cs_move_gate(&live,output,112,24));
+    assert(cs_set_input(&live,input,1));
     assert(cs_step(&live));
-    assert(snapshot.gates[0].value==1 && snapshot.gates[1].x==72);
+    assert(cs_stop_reason(&live)==1 && cs_stop_gate(&live)==inverter);
+    assert(snapshot.gates[0].value==0 && snapshot.gates[1].value==0);
     assert(snapshot.ticks==0 && live.ticks==1);
+    assert(snapshot.stop_reason==0 && snapshot.stop_gate==-1);
+
+    /* A fresh snapshot must carry the stop marker and current debugger state. */
+    assert(cs_render_snapshot_capture(&live,&snapshot));
+    assert(snapshot.gates[0].value==1 && snapshot.gates[1].value==1);
+    assert(snapshot.breakpoints[inverter]==1 && snapshot.watchpoints[output]==1);
+    assert(snapshot.stop_reason==1 && snapshot.stop_gate==inverter);
+
+    /* Watchpoint stops use the same detached snapshot contract. */
+    CsSim watched; cs_init(&watched);
+    int wi=cs_add_gate(&watched,CS_INPUT,0,0,"IN");
+    int wo=cs_add_gate(&watched,CS_OUTPUT,40,0,"OUT");
+    assert(cs_connect(&watched,wi,wo,0));
+    assert(cs_set_watchpoint(&watched,wo,1,1));
+    assert(cs_set_input(&watched,wi,1) && cs_step(&watched));
+    assert(cs_stop_reason(&watched)==2 && cs_stop_gate(&watched)==wo);
+    assert(cs_render_snapshot_capture(&watched,&snapshot));
+    assert(snapshot.watchpoints[wo]==1 && snapshot.stop_reason==2 && snapshot.stop_gate==wo);
     assert(!cs_render_snapshot_capture(0,&snapshot));
     assert(!cs_render_snapshot_capture(&live,0));
 }
