@@ -40,7 +40,7 @@ typedef struct { int16_t in_a,in_b; int8_t type; } CsTemplateGate;
 typedef struct { uint16_t gate_offset,gate_count; uint32_t hash; } CsTemplate;
 /* Immutable-by-convention frontend copy. Capture on the simulator owner thread;
    readers may render this copy without touching live CsSim storage. */
-typedef struct { CsGate gates[CS_MAX_GATES]; CsGroup groups[CS_MAX_GROUPS]; CsWire wires[CS_MAX_WIRES]; uint8_t breakpoints[CS_MAX_GATES],watchpoints[CS_MAX_GATES]; int gate_count,group_count,wire_count; unsigned long long ticks; int stop_reason,stop_gate; } CsRenderSnapshot;
+typedef struct { CsGate gates[CS_MAX_GATES]; CsGroup groups[CS_MAX_GROUPS]; int group_bounds[CS_MAX_GROUPS][4]; uint8_t group_bounds_valid[CS_MAX_GROUPS]; CsWire wires[CS_MAX_WIRES]; uint8_t breakpoints[CS_MAX_GATES],watchpoints[CS_MAX_GATES]; int gate_count,group_count,wire_count; unsigned long long ticks; int stop_reason,stop_gate; } CsRenderSnapshot;
 typedef struct { int16_t template_id; uint8_t active; uint16_t binding_offset,input_count,output_count; } CsInstance;
 typedef struct { int16_t gate; } CsBinding;
 typedef struct { uint64_t ticks,gates_evaluated,logic_operations,instance_executions,fused_operations,plan_rebuilds,optimized_nodes,constant_folds,coalesced_nodes,links_deduplicated; } CsProfile;
