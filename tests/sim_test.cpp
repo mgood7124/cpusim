@@ -859,6 +859,17 @@ static void test_render_snapshot_is_detached_and_validated() {
     assert(snapshot.gates[0].value==1 && snapshot.gates[1].value==1);
     assert(snapshot.breakpoints[inverter]==1 && snapshot.watchpoints[output]==1);
     assert(snapshot.stop_reason==1 && snapshot.stop_gate==inverter);
+    /* Trace flags are captured with the same detached geometry/state frame. */
+    int trace_wire=-1;for(int i=0;i<live.wire_count;i++)if(live.wires[i].from==inverter&&live.wires[i].to==output)trace_wire=i;
+    assert(trace_wire>=0);
+    assert(cs_render_snapshot_capture_with_trace(&live,&snapshot,inverter,-1));
+    assert(snapshot.trace_root==inverter && snapshot.trace_wire==-1);
+    assert((snapshot.trace_gates[input]&1)!=0 && (snapshot.trace_gates[output]&2)!=0);
+    assert((snapshot.trace_wires[trace_wire]&2)!=0);
+    assert(cs_render_snapshot_capture_with_trace(&live,&snapshot,-1,trace_wire));
+    assert(snapshot.trace_wire==trace_wire && (snapshot.trace_wires[trace_wire]&4)!=0);
+    assert(cs_render_snapshot_capture_with_trace(&live,&snapshot,CS_MAX_GATES+1,-1));
+    assert(snapshot.trace_root==-1 && snapshot.trace_wire==-1);
 
     /* Watchpoint stops use the same detached snapshot contract. */
     CsSim watched; cs_init(&watched);

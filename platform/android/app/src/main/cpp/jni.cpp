@@ -54,21 +54,22 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateX(JNIEn
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateY(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->y:0;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateValue(JNIEnv*,jclass,jlong p,jint i){return p?cs_gate_value(sim(p),i):0;}
 
-/* Packed immutable render snapshot shared by native frontends. Layout: five-int
-   header (gate count, wire count, group count, tick low, tick high), then six
-   ints per gate (x,y,type,value,in_a,in_b), then three per wire (from,to,pin). */
-extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeRenderSnapshot(JNIEnv*e,jclass,jlong p,jintArray output){
- if(!p||!output)return 0;CsRenderSnapshot snapshot;if(!cs_render_snapshot_capture(sim(p),&snapshot))return 0;
+/* Packed immutable render snapshot: seven-int header, eight ints per gate,
+   three per wire, 31 per group, then detached gate and wire trace flags. */
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeRenderSnapshot(JNIEnv*e,jclass,jlong p,jintArray output,jint traceRoot,jint traceWire){
+ if(!p||!output)return 0;CsRenderSnapshot snapshot;if(!cs_render_snapshot_capture_with_trace(sim(p),&snapshot,traceRoot,traceWire))return 0;
  const int header=7,gate_stride=8,wire_stride=3,group_stride=31;
- const int count=header+snapshot.gate_count*gate_stride+snapshot.wire_count*wire_stride+snapshot.group_count*group_stride;
+ const int count=header+snapshot.gate_count*gate_stride+snapshot.wire_count*wire_stride+snapshot.group_count*group_stride+snapshot.gate_count+snapshot.wire_count;
  if(e->GetArrayLength(output)<count)return 0;
- jint values[7+CS_MAX_GATES*8+CS_MAX_WIRES*3+CS_MAX_GROUPS*31];
+ jint values[7+CS_MAX_GATES*9+CS_MAX_WIRES*4+CS_MAX_GROUPS*31];
  values[0]=snapshot.gate_count;values[1]=snapshot.wire_count;values[2]=snapshot.group_count;
  values[3]=(jint)(uint32_t)snapshot.ticks;values[4]=(jint)(uint32_t)(snapshot.ticks>>32);values[5]=snapshot.stop_reason;values[6]=snapshot.stop_gate;
  int at=header;
  for(int i=0;i<snapshot.gate_count;i++){const CsGate&g=snapshot.gates[i];values[at++]=g.x;values[at++]=g.y;values[at++]=g.type;values[at++]=g.value;values[at++]=g.in_a;values[at++]=g.in_b;values[at++]=snapshot.breakpoints[i];values[at++]=snapshot.watchpoints[i];}
  for(int i=0;i<snapshot.wire_count;i++){const CsWire&w=snapshot.wires[i];values[at++]=w.from;values[at++]=w.to;values[at++]=w.input;}
  for(int i=0;i<snapshot.group_count;i++){const CsGroup&g=snapshot.groups[i];values[at++]=g.active;values[at++]=g.parent;values[at++]=snapshot.group_bounds_valid[i];for(int q=0;q<4;q++)values[at++]=snapshot.group_bounds[i][q];for(int q=0;q<CS_NAME;q++)values[at++]=(unsigned char)g.name[q];}
+ for(int i=0;i<snapshot.gate_count;i++)values[at++]=snapshot.trace_gates[i];
+ for(int i=0;i<snapshot.wire_count;i++)values[at++]=snapshot.trace_wires[i];
  e->SetIntArrayRegion(output,0,count,values);return e->ExceptionCheck()?0:count;
 }
 

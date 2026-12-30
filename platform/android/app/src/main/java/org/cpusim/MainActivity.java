@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
     private native static int nativeAddGate(long p,int type,int x,int y);
     private native static int nativeConnect(long p,int from,int to,int pin);
     private native static long nativeTicks(long p);
-    private native static int nativeRenderSnapshot(long p,int[] output);
+    private native static int nativeRenderSnapshot(long p,int[] output,int traceRoot,int traceWire);
     private native static void nativeSetBreakpoint(long p,int gate,int enabled);
     private native static int nativeIsBreakpoint(long p,int gate);
     private native static void nativeSetWatchpoint(long p,int gate,int enabled,int value);
@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
     private final class SimView extends View {
         private final Paint p=new Paint(3);
         // Reused packed frame storage avoids allocating a Java array on every draw.
-        private final int[] renderFrame=new int[7+256*8+512*3+32*31];
+        private final int[] renderFrame=new int[7+256*8+512*3+32*31+256+512];
         private int dragGate=-1,selectedSource=-1,traceRoot=-1,selectedWire=-1,selectedWireFrom=-1,selectedWireTo=-1,selectedWirePin=-1;
         private boolean[] selected=new boolean[256];
         private boolean areaSelecting=false,areaDragging=false;
@@ -521,12 +521,13 @@ public class MainActivity extends Activity {
             long now=System.nanoTime();
             // One immutable native snapshot per frame avoids dozens of JNI crossings
             // and keeps gate/wire geometry internally consistent while rendering.
-            int frameLength=nativeRenderSnapshot(handle,renderFrame);
+            int frameLength=nativeRenderSnapshot(handle,renderFrame,traceRoot,selectedWire);
             if(frameLength<7||frameLength>renderFrame.length){c.restore();postInvalidateDelayed(16);return;}
             int[] frame=renderFrame;
             int frameGates=frame[0],frameWires=frame[1];
-            int expectedFrameLength=7+frameGates*8+frameWires*3;
-            if(frameGates<0||frameGates>256||frameWires<0||frameWires>512||frameLength<expectedFrameLength){c.restore();postInvalidateDelayed(16);return;}
+            int frameGroups=frame[2];
+            int expectedFrameLength=7+frameGates*8+frameWires*3+frameGroups*31+frameGates+frameWires;
+            if(frameGates<0||frameGates>256||frameWires<0||frameWires>512||frameGroups<0||frameGroups>32||frameLength<expectedFrameLength){c.restore();postInvalidateDelayed(16);return;}
             long ticks=((long)frame[4]<<32)|(frame[3]&0xffffffffL);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
@@ -569,14 +570,14 @@ public class MainActivity extends Activity {
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(Color.rgb(145,105,220));
                 c.drawRoundRect(gl,gt,gr,gb,12,12,p);p.setStyle(Paint.Style.FILL);
                 StringBuilder groupLabel=new StringBuilder(24);
-                for(int q=0;q<24&&frame[go+7+q]!=0;q++)groupLabel.append((char)frame[go+6+q]);
+                for(int q=0;q<24&&frame[go+7+q]!=0;q++)groupLabel.append((char)frame[go+7+q]);
                 p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(groupLabel.toString(),gl+5,gt+11,p);
             }
             int gateCount=frameGates;
             if(selectedWire>=0&&(selectedWire>=frameWires||frame[7+gateCount*8+selectedWire*3]!=selectedWireFrom||frame[8+gateCount*8+selectedWire*3]!=selectedWireTo||frame[9+gateCount*8+selectedWire*3]!=selectedWirePin)){selectedWire=-1;selectedWireFrom=selectedWireTo=selectedWirePin=-1;}
-            int[] trace=selectedWire>=0?nativeTraceWireSnapshot(handle,selectedWire):(traceRoot>=0?nativeTraceSnapshot(handle,traceRoot):null);
+            int traceBase=groupBase+frameGroups*31;
             for(int w=0;w<frameWires;w++){
-                int wi=7+gateCount*8+w*3,a=frame[wi],b=frame[wi+1],f=trace!=null&&gateCount+w<trace.length?trace[gateCount+w]:0;
+                int wi=7+gateCount*8+w*3,a=frame[wi],b=frame[wi+1],f=frame[traceBase+gateCount+w];
                 if(a<0||a>=gateCount||b<0||b>=gateCount)continue;
                 int gateAOffset=7+a*8,gateBOffset=7+b*8;
                 p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105))));
@@ -585,7 +586,7 @@ public class MainActivity extends Activity {
             // Gate and wire geometry comes from the same packed frame snapshot above.
             for(int i=0;i<gateCount;i++){
                 int gi=7+i*8,type=frame[gi+2],x=frame[gi],y=frame[gi+1],v=frame[gi+3];
-                int tf=trace!=null&&i<trace.length?trace[i]:0;p.setColor(selected[i]?Color.rgb(220,150,45):((tf&4)!=0?Color.rgb(185,90,220):((tf&1)!=0?Color.rgb(35,115,175):((tf&2)!=0?Color.rgb(165,105,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92))))));
+                int tf=frame[traceBase+i];p.setColor(selected[i]?Color.rgb(220,150,45):((tf&4)!=0?Color.rgb(185,90,220):((tf&1)!=0?Color.rgb(35,115,175):((tf&2)!=0?Color.rgb(165,105,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92))))));
                 c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
@@ -604,7 +605,7 @@ public class MainActivity extends Activity {
             }
             c.restore();
             text(c,"ZOOM "+Math.round(zoom*100)+"%   Grid 20px",340,24,9,Color.LTGRAY);
-            if(trace!=null){text(c,"TRACE LEGEND",14,119,9,Color.WHITE);text(c,"PURPLE: selected wire / trace origin",14,132,8,Color.rgb(235,70,220));text(c,"BLUE: upstream sources    ORANGE: downstream consumers",14,144,8,Color.rgb(160,190,215));}
+            if(traceRoot>=0||selectedWire>=0){text(c,"TRACE LEGEND",14,119,9,Color.WHITE);text(c,"PURPLE: selected wire / trace origin",14,132,8,Color.rgb(235,70,220));text(c,"BLUE: upstream sources    ORANGE: downstream consumers",14,144,8,Color.rgb(160,190,215));}
             String[] buttons={"A","B","ADD","STEP","REV","RUN","RST","SAVE","LOAD"};
             for(int i=0;i<buttons.length;i++){int bx=4+i*53;p.setColor(Color.rgb(42,58,78));c.drawRoundRect(bx,226,bx+49,260,6,6,p);text(c,buttons[i],bx+5,248,10,Color.WHITE);}
             c.restore();
