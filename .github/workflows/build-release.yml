@@ -175,16 +175,19 @@ jobs:
           flatpak run org.ppsspp.PPSSPP --version
           # Flatpak stores PPSSPP settings in its per-app XDG config directory.
           # PSPModel=0 selects the PSP-1000 hardware identity. PPSSPP's model setting does not guarantee identical firmware/application memory partitions.
-          PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/PPSSPP/PSP/SYSTEM/ppsspp.ini"
-          mkdir -p "$(dirname "$PPSSPP_CONFIG")" "$RUNNER_TEMP/ppsspp-runtime"
+          PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp/PSP/SYSTEM/ppsspp.ini"
+          MEMSTICK_ROOT="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp"
+          mkdir -p "$(dirname "$PPSSPP_CONFIG")" "$MEMSTICK_ROOT/PSP/GAME/cpusim" "$RUNNER_TEMP/ppsspp-runtime"
           chmod 700 "$RUNNER_TEMP/ppsspp-runtime"
           printf '[SystemParam]\nPSPModel = 0\n' > "$PPSSPP_CONFIG"
           grep -Eq '^PSPModel[[:space:]]*=[[:space:]]*0$' "$PPSSPP_CONFIG"
+          cp dist/psp/PSP/GAME/cpusim/EBOOT.PBP "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP"
+          cmp dist/psp/PSP/GAME/cpusim/EBOOT.PBP "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP"
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime"
           export SDL_AUDIODRIVER=dummy
           export SDL_VIDEODRIVER=x11
           set +e
-          EBOOT_PATH="$(realpath dist/psp/PSP/GAME/cpusim/EBOOT.PBP)"
+          EBOOT_PATH="$(realpath "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP")"
           test -r "$EBOOT_PATH"
           echo "Launching PSP package from host path: $EBOOT_PATH"
           timeout --signal=INT --kill-after=5s 90s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP "$EBOOT_PATH" 2>&1 | tee ppsspp-smoke.log
