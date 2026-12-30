@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
     private native static int nativeAddGate(long p,int type,int x,int y);
     private native static int nativeConnect(long p,int from,int to,int pin);
     private native static long nativeTicks(long p);
+    private native static int[] nativeRenderSnapshot(long p);
     private native static void nativeSetBreakpoint(long p,int gate,int enabled);
     private native static int nativeIsBreakpoint(long p,int gate);
     private native static void nativeSetWatchpoint(long p,int gate,int enabled,int value);

@@ -53,6 +53,23 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateType(JN
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateX(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->x:0;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateY(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->y:0;}
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateValue(JNIEnv*,jclass,jlong p,jint i){return p?cs_gate_value(sim(p),i):0;}
+
+/* Packed immutable render snapshot shared by native frontends. Layout: five-int
+   header (gate count, wire count, group count, tick low, tick high), then six
+   ints per gate (x,y,type,value,in_a,in_b), then three per wire (from,to,pin). */
+extern "C" JNIEXPORT jintArray JNICALL Java_org_cpusim_MainActivity_nativeRenderSnapshot(JNIEnv*e,jclass,jlong p){
+ if(!p)return 0;CsRenderSnapshot snapshot;if(!cs_render_snapshot_capture(sim(p),&snapshot))return 0;
+ const int header=5,gate_stride=6,wire_stride=3;
+ const int count=header+snapshot.gate_count*gate_stride+snapshot.wire_count*wire_stride;
+ jint values[5+CS_MAX_GATES*6+CS_MAX_WIRES*3];
+ values[0]=snapshot.gate_count;values[1]=snapshot.wire_count;values[2]=snapshot.group_count;
+ values[3]=(jint)(uint32_t)snapshot.ticks;values[4]=(jint)(uint32_t)(snapshot.ticks>>32);
+ int at=header;
+ for(int i=0;i<snapshot.gate_count;i++){const CsGate&g=snapshot.gates[i];values[at++]=g.x;values[at++]=g.y;values[at++]=g.type;values[at++]=g.value;values[at++]=g.in_a;values[at++]=g.in_b;}
+ for(int i=0;i<snapshot.wire_count;i++){const CsWire&w=snapshot.wires[i];values[at++]=w.from;values[at++]=w.to;values[at++]=w.input;}
+ jintArray out=e->NewIntArray(count);if(out)e->SetIntArrayRegion(out,0,count,values);return out;
+}
+
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeTicks(JNIEnv*,jclass,jlong p){return p?(jlong)cs_ticks(sim(p)):0;}
 
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateInputA(JNIEnv*,jclass,jlong p,jint i){const CsGate*g=p?cs_gate(sim(p),i):0;return g?g->in_a:-1;}
