@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
     private final class SimView extends View {
         private final Paint p=new Paint(3);
         // Reused packed frame storage avoids allocating a Java array on every draw.
-        private final int[] renderFrame=new int[7+256*8+512*3];
+        private final int[] renderFrame=new int[7+256*8+512*3+32*30];
         private int dragGate=-1,selectedSource=-1,traceRoot=-1,selectedWire=-1,selectedWireFrom=-1,selectedWireTo=-1,selectedWirePin=-1;
         private boolean[] selected=new boolean[256];
         private boolean areaSelecting=false,areaDragging=false;
@@ -561,11 +561,16 @@ public class MainActivity extends Activity {
                 p.setStrokeWidth(3);p.setColor(Color.rgb(90,220,255));c.drawRect(left,top,right,bottom,p);
                 p.setStyle(Paint.Style.FILL);
             }
-            int[] gb=new int[4];
-            for(int gi=0;gi<nativeGroupCount(handle);gi++)if(nativeGroupActive(handle,gi)!=0&&nativeGroupBounds(handle,gi,gb)!=0){
+            int groupBase=7+frameGates*8+frameWires*3;
+            for(int gi=0;gi<frame[2];gi++){
+                int go=groupBase+gi*30;
+                if(frame[go]==0||frame[go+6]==0)continue;
+                int gl=frame[go+2],gt=frame[go+3],gr=frame[go+4],gb=frame[go+5];
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(Color.rgb(145,105,220));
-                c.drawRoundRect(gb[0],gb[1],gb[2],gb[3],12,12,p);p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(nativeGroupName(handle,gi),gb[0]+5,gb[1]+11,p);
+                c.drawRoundRect(gl,gt,gr,gb,12,12,p);p.setStyle(Paint.Style.FILL);
+                StringBuilder groupLabel=new StringBuilder(24);
+                for(int q=0;q<24&&frame[go+6+q]!=0;q++)groupLabel.append((char)frame[go+6+q]);
+                p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(groupLabel.toString(),gl+5,gt+11,p);
             }
             int gateCount=frameGates;
             if(selectedWire>=0&&(selectedWire>=frameWires||frame[7+gateCount*8+selectedWire*3]!=selectedWireFrom||frame[8+gateCount*8+selectedWire*3]!=selectedWireTo||frame[9+gateCount*8+selectedWire*3]!=selectedWirePin)){selectedWire=-1;selectedWireFrom=selectedWireTo=selectedWirePin=-1;}
