@@ -271,6 +271,7 @@ static void render(void){
   pspDebugScreenSetTextColor(0xffffffff);
   draw_text(2,26,"SPACE");draw_text(14,26,"BKSP");draw_text(26,26,"OK");draw_text(38,26,"CANCEL");
  }
+ sceKernelDcacheWritebackRange(fb,FB_BYTES);
  sceDisplaySetFrameBuf(fb,W,PSP_DISPLAY_PIXEL_FORMAT_565,PSP_DISPLAY_SETBUF_NEXTFRAME);
  sceDisplayWaitVblankStart();
 }
