@@ -16,6 +16,22 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define H 272
 static unsigned short *fb=0;
 #define FB_BYTES (W*H*sizeof(*fb))
+/* Persistent startup breadcrumbs for PSP black-screen diagnosis. */
+static const char *psp_boot_log_path="ms0:/PSP/GAME/cpusim/cpusim-boot.log";
+static void psp_boot_stage(const char *stage){
+ SceUID fd=sceIoOpen(psp_boot_log_path,PSP_O_WRONLY|PSP_O_CREAT|PSP_O_APPEND,0777);
+ if(fd>=0){sceIoWrite(fd,stage,(int)strlen(stage));sceIoWrite(fd,"\r\n",2);sceIoClose(fd);}
+ if(fb){
+  memset(fb,0,FB_BYTES);
+  pspDebugScreenSetTextColor(0xffffffff);
+  pspDebugScreenSetXY(1,1);pspDebugScreenPrintf("CPUSim PSP STARTUP");
+  pspDebugScreenSetXY(1,4);pspDebugScreenPrintf("Stage: %s",stage);
+  pspDebugScreenSetXY(1,8);pspDebugScreenPrintf("Boot log: PSP/GAME/cpusim/cpusim-boot.log");
+  sceKernelDcacheWritebackRange(fb,FB_BYTES);
+  sceDisplaySetFrameBuf(fb,W,PSP_DISPLAY_PIXEL_FORMAT_565,PSP_DISPLAY_SETBUF_NEXTFRAME);
+  sceDisplayWaitVblankStart();
+ }
+}
 static CsSim sim; static CsRenderSnapshot render_snapshot; static unsigned int psp_memory_baseline_free=0,psp_memory_peak_estimate=0; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
 static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root=-1,selected_wire=-1,selected_wire_from=-1,selected_wire_to=-1,selected_wire_pin=-1;
@@ -327,7 +343,9 @@ static int psp_initialize_demo_circuit(void){
  return cs_connect(&sim,a,g,0)&&cs_connect(&sim,b,g,1)&&cs_connect(&sim,g,o,0);
 }
 int main(void){
+ psp_boot_stage("entered main");
  sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
+ psp_boot_stage("controller initialized");
  psp_memory_baseline_free=(unsigned int)sceKernelTotalFreeMemSize();
  fb=(unsigned short*)sceGeEdramGetAddr();
  if(!fb)psp_boot_failure("Unable to allocate the PSP video framebuffer.");
@@ -335,12 +353,16 @@ int main(void){
  sceKernelDcacheWritebackRange(fb,FB_BYTES);
  sceDisplaySetFrameBuf(fb,W,PSP_DISPLAY_PIXEL_FORMAT_565,PSP_DISPLAY_SETBUF_IMMEDIATE);
  pspDebugScreenInitEx(fb,PSP_DISPLAY_PIXEL_FORMAT_565,1);
+ psp_boot_stage("EDRAM framebuffer and display initialized");
  cs_init(&sim);
+ psp_boot_stage("simulation core initialized");
  cs_memory_account_static(sizeof(sim));
  /* Keep tracked core allocations below 20 MiB, reserving 4 MiB of the
     PSP-1000 working-memory budget for untracked platform/runtime use. */
  cs_memory_set_limit(CS_MEMORY_TARGET_BYTES);
+ psp_boot_stage("memory budget configured");
  if(!psp_initialize_demo_circuit())psp_boot_failure("The initial circuit could not be created.");
+ psp_boot_stage("demo circuit created; interactive loop entered");
  while(1){
   SceCtrlData p;sceCtrlReadBufferPositive(&p,1);unsigned int bts=p.Buttons;
   if(keyboard){
