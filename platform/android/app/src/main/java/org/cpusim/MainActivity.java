@@ -463,6 +463,9 @@ public class MainActivity extends Activity {
                     nativeSetGateInput(handle,selectedSource,nativeGateValue(handle,selectedSource)==0?1:0);
                 invalidate();return true;
             });
+            android.view.SubMenu engine=root.addSubMenu("Engine Configuration");
+            engine.add("Optimization level: "+(nativeOptimizationLevel(handle)==2?"Advanced":"Minimal")+" — Select the cached execution-plan strategy.").setOnMenuItemClickListener(item->{int next=nativeOptimizationLevel(handle)==2?1:2;nativeSetOptimizationLevel(handle,next);Toast.makeText(MainActivity.this,next==2?"Advanced optimization enabled":"Minimal optimization enabled",Toast.LENGTH_SHORT).show();return true;});
+            engine.add("Optimization details — What the modes do and when to use them.").setOnMenuItemClickListener(item->{showHelpEntry(5);return true;});
             android.view.SubMenu debug=root.addSubMenu("Debugger");
             debug.add("Toggle breakpoint — Pause simulation when this gate is evaluated.").setOnMenuItemClickListener(item->{
                 if(selectedSource>=0)nativeSetBreakpoint(handle,selectedSource,nativeIsBreakpoint(handle,selectedSource)==0?1:0);
@@ -478,7 +481,7 @@ public class MainActivity extends Activity {
             project.add("Load project — Replace the current circuit with the saved project.").setOnMenuItemClickListener(item->{loadProject();return true;});
             root.add("Help and feature information").setOnMenuItemClickListener(item->{showHelpCatalog();return true;});
             debug.add("Run performance benchmark — Compare Minimal and Advanced on a safe simulation copy.").setOnMenuItemClickListener(item->{new AlertDialog.Builder(MainActivity.this).setTitle("Performance benchmark").setMessage(nativeBenchmarkReport(handle)).setPositiveButton("Close",null).show();return true;});
-            debug.add("Optimization level: "+(nativeOptimizationLevel(handle)==2?"Advanced":"Minimal")+" — Switch between compile strategies.").setOnMenuItemClickListener(item->{int next=nativeOptimizationLevel(handle)==2?1:2;nativeSetOptimizationLevel(handle,next);Toast.makeText(MainActivity.this,next==2?"Advanced optimization enabled":"Minimal optimization enabled",Toast.LENGTH_SHORT).show();return true;});
+
             debug.add("Optimization analysis — Read-only report of graph rewrites and unsupported passes.").setOnMenuItemClickListener(item->{new AlertDialog.Builder(MainActivity.this).setTitle("Optimizer analysis").setMessage(nativeOptimizerReport(handle)).setPositiveButton("Close",null).show();return true;});
             debug.add("Toggle profiling — Count engine work; adds small measurement overhead.").setOnMenuItemClickListener(item->{nativeSetProfiling(handle,profilingEnabled?0:1);profilingEnabled=!profilingEnabled;Toast.makeText(MainActivity.this,profilingEnabled?"Profiling enabled":"Profiling disabled",Toast.LENGTH_SHORT).show();return true;});
             debug.add("View profiling counters — Inspect measured simulation and optimizer work.").setOnMenuItemClickListener(item->{new AlertDialog.Builder(MainActivity.this).setTitle("Simulation profile").setMessage(nativeProfileReport(handle)).setPositiveButton("Close",null).setNeutralButton("Reset counters",(d,w)->nativeResetProfile(handle)).show();return true;});
