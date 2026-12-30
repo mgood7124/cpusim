@@ -100,54 +100,40 @@ static int graph_candidate(const CsGraphView*a,const CsGraphView*b,const int*map
  return 1;
 }
 /* Iterative backtracking avoids up to CS_MAX_GATES recursive frames on the PSP stack. */
+/* Iterative backtracking avoids up to CS_MAX_GATES recursive frames on the PSP stack. */
 static int graph_match_search(const CsGraphView*a,const CsGraphView*b,int*map,int*reverse,int mapped){
  int frame_x[CS_MAX_GATES],frame_next[CS_MAX_GATES],frame_choice[CS_MAX_GATES];
  int depth=mapped;
- while(depth<a->gate_count){
-  int best=-1,best_count=CS_MAX_GATES+1;
-  for(int x=0;x<a->gate_count;x++)if(map[x]<0){
-   int count=0;
-   for(int y=0;y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,x,y))count++;
-   if(count<best_count){best=x;best_count=count;if(count<=1)break;}
-  }
-  if(best<0||best_count==0){
-   if(depth==mapped)return 0;
-   depth--;map[frame_x[depth]]=-1;reverse[frame_choice[depth]]=-1;
-   continue;
-  }
-  frame_x[depth]=best;frame_next[depth]=0;frame_choice[depth]=-1;
-  int found=-1;
-  for(int y=0;y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,best,y)){found=y;break;}
-  if(found<0){
-   if(depth==mapped)return 0;
-   depth--;map[frame_x[depth]]=-1;reverse[frame_choice[depth]]=-1;
-   continue;
-  }
-  frame_next[depth]=found+1;frame_choice[depth]=found;map[best]=found;reverse[found]=best;
-  depth++;
-  while(depth<a->gate_count){
-   best=-1;best_count=CS_MAX_GATES+1;
-   for(int x=0;x<a->gate_count;x++)if(map[x]<0){int count=0;for(int y=0;y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,x,y))count++;if(count<best_count){best=x;best_count=count;if(count<=1)break;}}
-   if(best<0||best_count==0)break;
-   frame_x[depth]=best;frame_next[depth]=0;frame_choice[depth]=-1;
-   found=-1;
-   for(int y=0;y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,best,y)){found=y;break;}
-   if(found<0)break;
-   frame_next[depth]=found+1;frame_choice[depth]=found;map[best]=found;reverse[found]=best;depth++;
-  }
+ for(int i=depth;i<CS_MAX_GATES;i++)frame_x[i]=-1;
+ while(1){
   if(depth==a->gate_count)return 1;
-  /* Backtrack until the most recent frame has another candidate. */
-  while(depth>mapped){
-   depth--;int x=frame_x[depth],previous=frame_choice[depth];
-   map[x]=-1;reverse[previous]=-1;
-   int next=-1;
-   for(int y=frame_next[depth];y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,x,y)){next=y;break;}
-   if(next>=0){frame_next[depth]=next+1;frame_choice[depth]=next;map[x]=next;reverse[next]=x;depth++;break;}
-   frame_choice[depth]=-1;
+  if(frame_x[depth]<0){
+   int best=-1,best_count=CS_MAX_GATES+1;
+   for(int x=0;x<a->gate_count;x++)if(map[x]<0){
+    int count=0;
+    for(int y=0;y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,x,y))count++;
+    if(count<best_count){best=x;best_count=count;if(count<=1)break;}
+   }
+   if(best<0||best_count==0){
+    if(depth==mapped)return 0;
+    depth--;map[frame_x[depth]]=-1;reverse[frame_choice[depth]]=-1;
+    frame_x[depth]=-1;
+    continue;
+   }
+   frame_x[depth]=best;frame_next[depth]=0;frame_choice[depth]=-1;
   }
+  int x=frame_x[depth],candidate=-1;
+  for(int y=frame_next[depth];y<b->gate_count;y++)if(reverse[y]<0&&graph_candidate(a,b,map,reverse,x,y)){candidate=y;break;}
+  if(candidate>=0){
+   frame_next[depth]=candidate+1;frame_choice[depth]=candidate;
+   map[x]=candidate;reverse[candidate]=x;depth++;
+   if(depth<a->gate_count)frame_x[depth]=-1;
+   continue;
+  }
+  frame_x[depth]=-1;
   if(depth==mapped)return 0;
+  depth--;map[frame_x[depth]]=-1;reverse[frame_choice[depth]]=-1;
  }
- return 1;
 }
 static int graph_equivalent_views(const CsGraphView*a,const CsGraphView*b){
  if(!a||!b||a->gate_count!=b->gate_count)return 0;
