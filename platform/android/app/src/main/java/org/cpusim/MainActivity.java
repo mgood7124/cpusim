@@ -570,9 +570,9 @@ public class MainActivity extends Activity {
             for(int w=0;w<frameWires;w++){
                 int wi=5+gateCount*6+w*3,a=frame[wi],b=frame[wi+1],f=trace!=null&&gateCount+w<trace.length?trace[gateCount+w]:0;
                 if(a<0||a>=gateCount||b<0||b>=gateCount)continue;
-                int ga=5+a*6,gb=5+b*6;
+                int gateAOffset=5+a*6,gateBOffset=5+b*6;
                 p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105))));
-                c.drawLine(frame[ga]+34,frame[ga+1],frame[gb]-34,frame[gb+1],p);
+                c.drawLine(frame[gateAOffset]+34,frame[gateAOffset+1],frame[gateBOffset]-34,frame[gateBOffset+1],p);
             }
             // Gate and wire geometry comes from the same packed frame snapshot above.
             for(int i=0;i<gateCount;i++){
