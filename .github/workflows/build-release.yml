@@ -6,10 +6,11 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-# One active build for this repository/ref family. A newer commit cancels older work.
+# Keep builds isolated by Git ref and let active runs finish. GitHub retains at most
+# one pending run per group; a newer pending run may replace an older pending run.
 concurrency:
-  group: cpusim-latest-build
-  cancel-in-progress: true
+  group: cpusim-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
