@@ -29,7 +29,9 @@ static char help_query[CS_NAME];
 static int help_topic_at_visible(int ordinal);
 static int help_visible_count(void);
 static const char *menu_roots[]={"Simulation","Edit circuit","Debugger","Project files","Help and feature information","Engine Configuration"};
-static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096];static int pending_chip_edit=-1,pending_bind_instance=-1,pending_bind_source=-1,chip_bind_keyboard=0;
+static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096];
+/* Cooperative PSP benchmark state: work is sliced across display frames so input and rendering keep running. */
+static CsSim *psp_bench=0;static int psp_bench_level=0,psp_bench_phase=0,psp_bench_done=0;static unsigned long long psp_bench_begin=0,psp_bench_elapsed[2]={0,0};static double psp_bench_rate[2]={0,0},psp_bench_gates[2]={0,0};static int pending_chip_edit=-1,pending_bind_instance=-1,pending_bind_source=-1,chip_bind_keyboard=0;
 static const char *menu_items[6][20]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
  {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance","Replace chip definition","Remap chip input from selection","Trace selected gate","Trace wire at cursor"},
@@ -441,9 +443,23 @@ int main(void){
      else if(menu_cursor==4){CsProfile v;cs_profile_get(&sim,&v);snprintf(optimizer_text,sizeof(optimizer_text),"SIMULATION PROFILE\nProfiling: %s\nTicks: %llu\nGates evaluated: %llu\nLogic operations: %llu\nCustom-chip executions: %llu\nFused operations: %llu\nPlan rebuilds: %llu\nOptimized nodes: %llu\nConstant folds: %llu\nCoalesced nodes: %llu\nDeduplicated links: %llu\n\nUse Reset profile counters to start a fresh measurement.",sim.profile_enabled?"enabled":"disabled",(unsigned long long)v.ticks,(unsigned long long)v.gates_evaluated,(unsigned long long)v.logic_operations,(unsigned long long)v.instance_executions,(unsigned long long)v.fused_operations,(unsigned long long)v.plan_rebuilds,(unsigned long long)v.optimized_nodes,(unsigned long long)v.constant_folds,(unsigned long long)v.coalesced_nodes,(unsigned long long)v.links_deduplicated);optimizer_scroll=0;optimizer_detail=1;menu=0;}
      else if(menu_cursor==5){cs_profile_reset(&sim);}
      else if(menu_cursor==6){
-      CsSim *bench=(CsSim*)cs_memory_alloc(sizeof(CsSim));CsProfile prof;if(!bench){snprintf(optimizer_text,sizeof(optimizer_text),"Not enough memory for benchmark workspace.");optimizer_scroll=0;optimizer_detail=1;menu=0;continue;}unsigned long long elapsed[2]={0,0};double rate[2]={0,0},gates[2]={0,0};int levels[2]={CS_OPTIMIZE_MINIMAL,CS_OPTIMIZE_ADVANCED};
-      for(int q=0;q<2;q++){*bench=sim;memset(bench->breakpoints,0,sizeof(bench->breakpoints));memset(bench->watchpoints,0,sizeof(bench->watchpoints));bench->stop_reason=0;bench->stop_gate=-1;cs_set_optimization_level(bench,levels[q]);cs_set_profiling(bench,1);cs_profile_reset(bench);if(!cs_run_ticks(bench,128)){elapsed[q]=0;continue;}cs_profile_reset(bench);unsigned long long begin=sceKernelGetSystemTimeWide();int ok=cs_run_ticks(bench,10000);unsigned long long finish=sceKernelGetSystemTimeWide();if(ok&&finish>=begin){elapsed[q]=finish-begin;rate[q]=elapsed[q]?10000000000.0/(double)elapsed[q]:0;cs_profile_get(bench,&prof);gates[q]=(double)prof.gates_evaluated/10000.0;}}
-      cs_memory_free(bench,sizeof(CsSim));snprintf(optimizer_text,sizeof(optimizer_text),"PERFORMANCE BENCHMARK\nCircuit: %d gates, %d wires\nTicks per level: 10,000 after 128 warm-up ticks\n\nMinimal: %llu us, %.1f ticks/s, %.2f evaluated gates/tick\nAdvanced: %llu us, %.1f ticks/s, %.2f evaluated gates/tick\n\nEach level runs on a private copy; the open circuit is unchanged. Compare on the same PSP and circuit.",sim.gate_count,sim.wire_count,elapsed[0],rate[0],gates[0],elapsed[1],rate[1],gates[1]);optimizer_scroll=0;optimizer_detail=1;menu=0;
+      if(psp_bench){pspDebugScreenPrintf("Benchmark is already running.");}
+      else{
+       psp_bench=(CsSim*)cs_memory_alloc(sizeof(CsSim));
+       if(!psp_bench){snprintf(optimizer_text,sizeof(optimizer_text),"Not enough memory for benchmark workspace.");optimizer_scroll=0;optimizer_detail=1;menu=0;}
+       else{
+        psp_bench_level=0;psp_bench_phase=0;psp_bench_done=0;
+        psp_bench_elapsed[0]=psp_bench_elapsed[1]=0;
+        psp_bench_rate[0]=psp_bench_rate[1]=0;
+        psp_bench_gates[0]=psp_bench_gates[1]=0;
+        *psp_bench=sim;memset(psp_bench->breakpoints,0,sizeof(psp_bench->breakpoints));
+        memset(psp_bench->watchpoints,0,sizeof(psp_bench->watchpoints));
+        psp_bench->stop_reason=0;psp_bench->stop_gate=-1;
+        cs_set_optimization_level(psp_bench,CS_OPTIMIZE_MINIMAL);
+        cs_set_profiling(psp_bench,1);cs_profile_reset(psp_bench);
+        optimizer_text[0]=0;optimizer_scroll=0;optimizer_detail=1;menu=0;
+       }
+      }
      }
     }else if(menu_page==4){
      sceIoMkdir("ms0:/PSP/GAME/CPUSIM",0777);
@@ -487,6 +503,43 @@ int main(void){
     if(pressed(bts,PSP_CTRL_DOWN))cursor_y+=20;
    }
    if(running){cs_step(&sim);if(cs_stop_reason(&sim))running=0;}
+  }
+  /* Run at most 256 benchmark ticks per display frame. The benchmark owns a
+     private simulator copy and never touches the live circuit. */
+  if(psp_bench){
+   int ok=1;
+   if(psp_bench_phase==0){
+    ok=cs_run_ticks(psp_bench,128);
+    if(ok){cs_profile_reset(psp_bench);psp_bench_begin=sceKernelGetSystemTimeWide();psp_bench_phase=1;}
+   }else{
+    int remaining=10000-psp_bench_done;
+    int batch=remaining>256?256:remaining;
+    ok=cs_run_ticks(psp_bench,(unsigned long long)batch);
+    if(ok)psp_bench_done+=batch;
+    if(ok&&psp_bench_done>=10000){
+     unsigned long long finish=sceKernelGetSystemTimeWide();
+     if(finish>=psp_bench_begin)psp_bench_elapsed[psp_bench_level]=finish-psp_bench_begin;
+     {CsProfile prof;cs_profile_get(psp_bench,&prof);
+      psp_bench_rate[psp_bench_level]=psp_bench_elapsed[psp_bench_level]?10000000000.0/(double)psp_bench_elapsed[psp_bench_level]:0;
+      psp_bench_gates[psp_bench_level]=(double)prof.gates_evaluated/10000.0;}
+     if(psp_bench_level==0){
+      psp_bench_level=1;psp_bench_phase=0;psp_bench_done=0;
+      *psp_bench=sim;memset(psp_bench->breakpoints,0,sizeof(psp_bench->breakpoints));
+      memset(psp_bench->watchpoints,0,sizeof(psp_bench->watchpoints));
+      psp_bench->stop_reason=0;psp_bench->stop_gate=-1;
+      cs_set_optimization_level(psp_bench,CS_OPTIMIZE_ADVANCED);
+      cs_set_profiling(psp_bench,1);cs_profile_reset(psp_bench);
+     }else psp_bench_phase=2;
+    }
+   }
+   if(!ok){psp_bench_phase=2;}
+   if(psp_bench_phase==2){
+    if(!ok)snprintf(optimizer_text,sizeof(optimizer_text),"Benchmark stopped: a simulation batch could not complete. The open circuit was not modified.");
+    else snprintf(optimizer_text,sizeof(optimizer_text),"PERFORMANCE BENCHMARK\\nCircuit: %d gates, %d wires\\nTicks per level: 10,000 after 128 warm-up ticks\\n\\nMinimal: %llu us, %.1f ticks/s, %.2f evaluated gates/tick\\nAdvanced: %llu us, %.1f ticks/s, %.2f evaluated gates/tick\\n\\nRuns on a private copy in 256-tick frame slices. The open circuit is unchanged.",sim.gate_count,sim.wire_count,psp_bench_elapsed[0],psp_bench_rate[0],psp_bench_gates[0],psp_bench_elapsed[1],psp_bench_rate[1],psp_bench_gates[1]);
+    cs_memory_free(psp_bench,sizeof(CsSim));psp_bench=0;optimizer_scroll=0;
+   }else{
+    snprintf(optimizer_text,sizeof(optimizer_text),"BENCHMARK RUNNING\\nLevel: %s\\nProgress: %d / 10,000 ticks\\n\\nThe UI remains responsive. The open circuit is not modified.\\nPress CIRCLE to close this report; benchmark continues safely.",psp_bench_level?"Advanced":"Minimal",psp_bench_phase==0?0:psp_bench_done);
+   }
   }
   previous_buttons=bts;render();
   /* Pace the frontend to the display refresh. Without this yield the main
