@@ -629,6 +629,35 @@ static void test_chip_authoring_memory_limit_atomicity() {
     assert(after_stats.limit_rejections==before_stats.limit_rejections+1);
     cs_memory_set_limit(0);
 }
+static void test_chip_input_remap_memory_limit_atomicity() {
+    CsSim definition, machine;
+    cs_init(&definition); cs_init(&machine);
+    int pin=cs_add_gate(&definition,CS_INPUT,0,0,"IN");
+    int inv=cs_add_gate(&definition,CS_NOT,40,0,"NOT");
+    int out=cs_add_gate(&definition,CS_OUTPUT,80,0,"OUT");
+    assert(cs_connect(&definition,pin,inv,0)&&cs_connect(&definition,inv,out,0));
+    int original=cs_add_gate(&machine,CS_INPUT,0,0,"ORIGINAL");
+    int replacement=cs_add_gate(&machine,CS_INPUT,0,40,"REPLACEMENT");
+    int proxy[1];
+    assert(cs_add_custom_chip(&machine,&definition,120,0,"INV",&original,1,proxy,1)==1);
+    int instance=cs_gate_instance(&machine,proxy[0]);
+    assert(instance>=0&&cs_custom_chip_input_source(&machine,instance,0)==original);
+
+    CsMemoryStats before,after;
+    cs_memory_stats_get(&before);
+    cs_memory_set_limit(before.current_bytes);
+    assert(!cs_set_custom_chip_input_source(&machine,instance,0,replacement));
+    cs_memory_stats_get(&after);
+    assert(cs_custom_chip_input_source(&machine,instance,0)==original);
+    assert(after.current_bytes==before.current_bytes);
+    assert(after.limit_rejections==before.limit_rejections+1);
+    cs_memory_set_limit(0);
+
+    /* Once scratch allocation is available, the exact same remap succeeds. */
+    assert(cs_set_custom_chip_input_source(&machine,instance,0,replacement));
+    assert(cs_custom_chip_input_source(&machine,instance,0)==replacement);
+}
+
 static void test_memory_limit() {
     CsMemoryStats before,limited,after;
     cs_memory_stats_get(&before);
@@ -753,6 +782,7 @@ int main() {
     test_memory_allocator_accounting();
     test_memory_static_accounting();
     test_chip_authoring_memory_limit_atomicity();
+    test_chip_input_remap_memory_limit_atomicity();
     test_memory_limit();
     test_save_load();
     test_help_registry_is_complete();
