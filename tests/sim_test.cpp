@@ -783,6 +783,50 @@ static void test_help_registry_is_complete() {
     }
 }
 
+
+static void test_long_duration_simulation_stability() {
+    CsSim s; cs_init(&s);
+    int input=cs_add_gate(&s,CS_INPUT,0,0,"IN");
+    int inverter=cs_add_gate(&s,CS_NOT,40,0,"NOT");
+    int output=cs_add_gate(&s,CS_OUTPUT,80,0,"OUT");
+    assert(input==0 && inverter==1 && output==2);
+    assert(cs_connect(&s,input,inverter,0) && cs_connect(&s,inverter,output,0));
+    cs_set_input(&s,input,1);
+    cs_set_optimization_level(&s,CS_OPTIMIZE_ADVANCED);
+    cs_set_profiling(&s,1);
+    assert(cs_run_ticks(&s,100000));
+    assert(cs_ticks(&s)==100000 && s.total_steps==100000);
+    assert(cs_gate_value(&s,output)==0);
+    CsProfile profile; assert(cs_profile_get(&s,&profile));
+    assert(profile.ticks==100000);
+    for(int i=0;i<CS_HISTORY;i++) assert(cs_reverse(&s));
+    assert(cs_ticks(&s)==100000-CS_HISTORY);
+    assert(!cs_reverse(&s));
+    assert(cs_step(&s));
+    assert(cs_ticks(&s)==100000-CS_HISTORY+1);
+}
+
+static void test_malformed_project_files_are_atomic() {
+    const char *bad_magic="cpusim-invalid-magic.bin";
+    const char *truncated="cpusim-truncated-project.bin";
+    CsSim live,before; cs_init(&live);
+    int keep=cs_add_gate(&live,CS_INPUT,17,29,"KEEP");
+    assert(keep==0); before=live;
+    FILE *f=fopen(bad_magic,"wb"); assert(f);
+    const char invalid[8]={'N','O','T','C','P','U','S','M'};
+    assert(fwrite(invalid,1,sizeof(invalid),f)==sizeof(invalid)); fclose(f);
+    f=fopen(truncated,"wb"); assert(f);
+    const char prefix[8]={'C','P','U','S','I','M','1',0};
+    assert(fwrite(prefix,1,sizeof(prefix),f)==sizeof(prefix));
+    int32_t version=5;
+    assert(fwrite(&version,1,sizeof(version),f)==sizeof(version)); fclose(f);
+    assert(!cs_load(&live,bad_magic));
+    assert(memcmp(&live,&before,sizeof(live))==0);
+    assert(!cs_load(&live,truncated));
+    assert(memcmp(&live,&before,sizeof(live))==0);
+    remove(bad_magic); remove(truncated);
+}
+
 int main() {
     test_optimizer_analysis_report();
     test_profiling_and_optimization_levels();
@@ -822,5 +866,7 @@ int main() {
     test_memory_limit();
     test_save_load();
     test_help_registry_is_complete();
+    test_long_duration_simulation_stability();
+    test_malformed_project_files_are_atomic();
     return 0;
 }

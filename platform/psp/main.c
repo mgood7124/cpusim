@@ -282,7 +282,14 @@ static void copy_selection(void){
 }
 static void cut_selection(void){for(int i=sim.gate_count-1;i>=0;i--)if(selected_set[i])cs_remove_gate(&sim,i);clear_selection();}
 static void paste_selection(void){
- if(!clip_count||sim.gate_count+clip_count>CS_MAX_GATES)return;int *map=ui_gate_map;for(int i=0;i<clip_count;i++)if(!can_place(cursor_x+clip_gates[i].x,cursor_y+clip_gates[i].y))return;
+ if(clip_count<=0||clip_count>CS_MAX_GATES||clip_wires<0||clip_wires>CS_MAX_WIRES||sim.gate_count+clip_count>CS_MAX_GATES||sim.wire_count+clip_wires>CS_MAX_WIRES)return;
+ int *map=ui_gate_map;
+ for(int i=0;i<clip_count;i++){
+  int x=cursor_x+clip_gates[i].x,y=cursor_y+clip_gates[i].y,t=clip_gates[i].type;
+  if(x<-32768||x>32767||y<-32768||y>32767||t<CS_INPUT||t>CS_CUSTOM||!can_place(x,y))return;
+  for(int j=0;j<i;j++){int ox=cursor_x+clip_gates[j].x,oy=cursor_y+clip_gates[j].y;if(x<ox+34&&x+34>ox&&y<oy+24&&y+24>oy)return;}
+ }
+ for(int i=0;i<clip_wires;i++)if(clip_from[i]<0||clip_from[i]>=clip_count||clip_to[i]<0||clip_to[i]>=clip_count||(clip_pin[i]!=0&&clip_pin[i]!=1))return;
  clear_selection();
  for(int i=0;i<clip_count;i++){CsGate*g=&clip_gates[i];map[i]=cs_add_gate(&sim,(CsGateType)g->type,cursor_x+g->x,cursor_y+g->y,g->name);if(map[i]<0)return;sim.gates[map[i]].value=g->value;sim.gates[map[i]].enabled=g->enabled;sim.gates[map[i]].previous=g->previous;sim.breakpoints[map[i]]=clip_break[i];sim.watchpoints[map[i]]=clip_watch[i];sim.watch_values[map[i]]=clip_watch_value[i];selected_set[map[i]]=1;selected=map[i];}
  for(int i=0;i<clip_wires;i++)cs_connect(&sim,map[clip_from[i]],map[clip_to[i]],clip_pin[i]);
@@ -354,7 +361,7 @@ int main(void){
    if(pressed(bts,PSP_CTRL_CIRCLE)||pressed(bts,PSP_CTRL_CROSS)){help_detail=-1;help_scroll_line=0;menu=1;menu_page=5;menu_cursor=0;}
   }else if(menu){
    int count=0;
-   if(menu_page==0)count=5;else if(menu_page==5)count=help_visible_count();else while(count<20&&menu_items[menu_page-1][count])count++;
+   if(menu_page==0)count=6;else if(menu_page==5)count=help_visible_count();else while(count<20&&menu_items[menu_page-1][count])count++;
    if(pressed(bts,PSP_CTRL_UP)&&menu_cursor>0)menu_cursor--;
    if(pressed(bts,PSP_CTRL_DOWN)&&menu_cursor<count-1)menu_cursor++;
    if(menu_page==5&&pressed(bts,PSP_CTRL_LTRIGGER)){help_filter=help_filter<0?'Z':(help_filter=='A'?-1:help_filter-1);menu_cursor=0;}

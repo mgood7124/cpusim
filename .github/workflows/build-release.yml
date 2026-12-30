@@ -186,7 +186,7 @@ jobs:
           export SDL_AUDIODRIVER=dummy
           export SDL_VIDEODRIVER=x11
           set +e
-          timeout --signal=INT --kill-after=5s 20s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP dist/psp/EBOOT.PBP 2>&1 | tee ppsspp-smoke.log
+          timeout --signal=INT --kill-after=5s 90s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP dist/psp/EBOOT.PBP 2>&1 | tee ppsspp-smoke.log
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 124 ] && [ "$status" -ne 130 ]; then
@@ -197,7 +197,7 @@ jobs:
             echo "PPSSPP reported that the PSP package could not be loaded."
             exit 1
           fi
-          echo "PPSSPP booted EBOOT.PBP with the PSP-1000 hardware identity for the 20-second smoke-test window."
+          echo "PPSSPP booted EBOOT.PBP with the PSP-1000 hardware identity for the 90-second smoke-test window."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
