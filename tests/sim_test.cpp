@@ -835,12 +835,14 @@ static void test_render_snapshot_is_detached_and_validated() {
     int output=cs_add_gate(&live,CS_OUTPUT,92,24,"OUT");
     assert(input==0 && inverter==1 && output==2);
     assert(cs_connect(&live,input,inverter,0) && cs_connect(&live,inverter,output,0));
+    int snapshot_group_gates[]={input,inverter,output};
+    assert(cs_create_group(&live,snapshot_group_gates,3,"SNAPGROUP")==0);
     assert(cs_set_breakpoint(&live,inverter,1));
     assert(cs_set_watchpoint(&live,output,1,1));
     CsRenderSnapshot snapshot;
     memset(&snapshot,0xa5,sizeof(snapshot));
     assert(cs_render_snapshot_capture(&live,&snapshot));
-    assert(snapshot.gate_count==3 && snapshot.wire_count==2);
+    assert(snapshot.gate_count==3 && snapshot.wire_count==2 && snapshot.group_count==1);
     assert(snapshot.gates[0].value==0 && snapshot.wires[0].from==input);
     assert(snapshot.breakpoints[inverter]==1 && snapshot.watchpoints[output]==1);
     assert(snapshot.stop_reason==0 && snapshot.stop_gate==-1);
