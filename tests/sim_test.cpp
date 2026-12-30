@@ -679,6 +679,19 @@ static void test_graph_match_workspace_memory_limit_atomicity() {
     assert(after_stats.current_bytes==before_stats.current_bytes);
     assert(after_stats.limit_rejections==before_stats.limit_rejections+1);
     cs_memory_set_limit(0);
+
+    /* Updating an existing instance must also abort before changing templates. */
+    int instance=cs_gate_instance(&machine,proxy[0]);
+    assert(instance>=0);
+    before=machine;
+    cs_memory_stats_get(&before_stats);
+    cs_memory_set_limit(before_stats.current_bytes);
+    assert(!cs_update_custom_chip_instance(&machine,instance,&definition));
+    cs_memory_stats_get(&after_stats);
+    assert(memcmp(&machine,&before,sizeof(machine))==0);
+    assert(after_stats.current_bytes==before_stats.current_bytes);
+    assert(after_stats.limit_rejections==before_stats.limit_rejections+1);
+    cs_memory_set_limit(0);
 }
 static void test_memory_limit() {
     CsMemoryStats before,limited,after;
