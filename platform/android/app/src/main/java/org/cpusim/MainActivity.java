@@ -520,8 +520,10 @@ public class MainActivity extends Activity {
             // One immutable native snapshot per frame avoids dozens of JNI crossings
             // and keeps gate/wire geometry internally consistent while rendering.
             int[] frame=nativeRenderSnapshot(handle);
-            if(frame==null||frame.length<5){postInvalidateDelayed(16);return;}
+            if(frame==null||frame.length<5){c.restore();postInvalidateDelayed(16);return;}
             int frameGates=frame[0],frameWires=frame[1];
+            int expectedFrameLength=5+frameGates*6+frameWires*3;
+            if(frameGates<0||frameGates>256||frameWires<0||frameWires>512||frame.length<expectedFrameLength){c.restore();postInvalidateDelayed(16);return;}
             long ticks=((long)frame[4]<<32)|(frame[3]&0xffffffffL);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
             text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
