@@ -117,7 +117,6 @@ static int graph_match_search(const CsGraphView*a,const CsGraphView*b,int*map,in
    if(best<0||best_count==0){
     if(depth==mapped)return 0;
     depth--;map[frame_x[depth]]=-1;reverse[frame_choice[depth]]=-1;
-    frame_x[depth]=-1;
     continue;
    }
    frame_x[depth]=best;frame_next[depth]=0;frame_choice[depth]=-1;
