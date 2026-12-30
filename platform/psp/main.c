@@ -16,7 +16,8 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 static unsigned short __attribute__((aligned(64))) fb[W*H];
 static CsSim sim; static unsigned int psp_memory_baseline_free=0,psp_memory_peak_estimate=0; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
-static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root=-1,selected_wire=-1,selected_wire_from=-1,selected_wire_to=-1,selected_wire_pin=-1;static unsigned char trace_gates[CS_MAX_GATES],trace_wires[CS_MAX_WIRES];
+static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root=-1,selected_wire=-1,selected_wire_from=-1,selected_wire_to=-1,selected_wire_pin=-1;
+static int ui_gate_ids[CS_MAX_GATES],ui_gate_outputs[CS_MAX_GATES];static unsigned char trace_gates[CS_MAX_GATES],trace_wires[CS_MAX_WIRES];
 static CsGate clip_gates[CS_MAX_GATES];static unsigned char clip_break[CS_MAX_GATES],clip_watch[CS_MAX_GATES],clip_watch_value[CS_MAX_GATES];static int clip_from[CS_MAX_WIRES],clip_to[CS_MAX_WIRES],clip_pin[CS_MAX_WIRES],clip_count=0,clip_wires=0;
 static float view_x=0,view_y=0,view_zoom=1.0f;
 static int vx(int x){return (int)(x*view_zoom+view_x);}
@@ -371,18 +372,18 @@ int main(void){
      else if(menu_cursor==7){copy_selection();cut_selection();}
      else if(menu_cursor==8)paste_selection();
      else if(menu_cursor==9){if(!area_anchor){area_x=cursor_x;area_y=cursor_y;area_anchor=1;}else{area_select();area_anchor=0;}}
-     else if(menu_cursor==10){int ids[CS_MAX_GATES],n=0;for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;int id=cs_create_group(&sim,ids,n,"CHIP");if(id<0)pspDebugScreenPrintf("Cannot group mixed parent selections");}
+     else if(menu_cursor==10){int n=0;for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ui_gate_ids[n++]=i;int id=cs_create_group(&sim,ui_gate_ids,n,"CHIP");if(id<0)pspDebugScreenPrintf("Cannot group mixed parent selections");}
      else if(menu_cursor==11&&selected>=0){int group=cs_gate_group(&sim,selected);if(group>=0)cs_ungroup(&sim,group);}
      else if(menu_cursor==12){
-      int ids[CS_MAX_GATES],n=0,outs[CS_MAX_GATES];
-      for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;
+      int n=0;
+      for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ui_gate_ids[n++]=i;
       CsMemoryStats before,after;cs_memory_stats_get(&before);
-      int made=cs_create_custom_chip_from_selection(&sim,ids,n,cursor_x,cursor_y,"CHIP",outs,CS_MAX_GATES);
+      int made=cs_create_custom_chip_from_selection(&sim,ids,n,cursor_x,cursor_y,"CHIP",ui_gate_outputs,CS_MAX_GATES);
       cs_memory_stats_get(&after);
-      if(made>0){memset(selected_set,0,sizeof(selected_set));for(int i=0;i<made;i++)selected_set[outs[i]]=1;selected=outs[0];}
+      if(made>0){memset(selected_set,0,sizeof(selected_set));for(int i=0;i<made;i++)selected_set[ui_gate_outputs[i]]=1;selected=ui_gate_outputs[0];}
       else pspDebugScreenPrintf(after.limit_rejections>before.limit_rejections?"Memory limit reached: chip was not created.":"Chip creation rejected: select ordered INPUT/logic/OUTPUT gates and include every child-chip input source.");
      }else if(menu_cursor==13){
-      int iid=cs_gate_instance(&sim,selected),outs[CS_MAX_GATES];CsMemoryStats before,after;cs_memory_stats_get(&before);
+      int iid=cs_gate_instance(&sim,selected);CsMemoryStats before,after;cs_memory_stats_get(&before);
       int made=iid>=0?cs_duplicate_custom_chip_instance(&sim,iid,cursor_x,cursor_y,"CHIP",outs,CS_MAX_GATES):0;
       cs_memory_stats_get(&after);
       if(made>0){memset(selected_set,0,sizeof(selected_set));for(int i=0;i<made;i++)selected_set[outs[i]]=1;selected=outs[0];}
@@ -393,10 +394,10 @@ int main(void){
        if(pending_chip_edit<0)pspDebugScreenPrintf("Select a chip output proxy first.");
        else pspDebugScreenPrintf("Now area-select replacement INPUT/logic/OUTPUT gates (nested chips are allowed), then choose Replace chip definition again.");
       }else{
-       int ids[CS_MAX_GATES],n=0;
+       int n=0;
        for(int i=0;i<sim.gate_count;i++)if(selected_set[i])ids[n++]=i;
        CsMemoryStats before,after;cs_memory_stats_get(&before);
-       int ok=cs_update_custom_chip_instance_from_selection(&sim,pending_chip_edit,ids,n);
+       int ok=cs_update_custom_chip_instance_from_selection(&sim,pending_chip_edit,ui_gate_ids,n);
        cs_memory_stats_get(&after);pending_chip_edit=-1;
        if(!ok)pspDebugScreenPrintf(after.limit_rejections>before.limit_rejections?"Memory limit reached: chip definition was not changed.":"Replacement rejected: match interface pin counts and gate order.");
       }
