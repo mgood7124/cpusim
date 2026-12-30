@@ -214,14 +214,13 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
    if(!nested_ready[iid]){
     CsSimWorkspace child;
     if(!child)return 0;
-    int child_inputs[CS_MAX_GATES],child_old_outputs[CS_MAX_GATES],mapped_inputs[CS_MAX_GATES];
     int child_gates=cs_copy_custom_chip_definition(s,iid,child.get(),child_inputs,CS_MAX_GATES,child_old_outputs,CS_MAX_GATES);
     if(child_gates<=0)return 0;
     for(int p=0;p<s->instances[iid].input_count;p++){
      int source=child_inputs[p];if(source<0||source>=s->gate_count||map[source]<0)return 0;
      mapped_inputs[p]=map[source];
     }
-    int child_map[CS_MAX_GATES],input_pin=0,output_pin=0;
+    int input_pin=0,output_pin=0;
     for(int q=0;q<CS_MAX_GATES;q++)child_map[q]=-1;
     for(int q=0;q<child->gate_count;q++){
      const CsGate*cg=&child->gates[q];
