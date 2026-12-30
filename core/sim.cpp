@@ -270,17 +270,17 @@ static int build_chip_definition_from_selection(CsSim*s,const int*ids,int count,
 }
 int cs_create_custom_chip_from_selection(CsSim*s,const int*ids,int count,int x,int y,const char*name,int*output_ids,int output_capacity){
  if(!s||!output_ids||output_capacity<=0)return 0;
- CsSimWorkspace def;
- if(!def)return 0;
- int input_sources[CS_MAX_GATES],inputs=0;
+ CsSimWorkspace def;CsChipBuildWorkspace scratch;
+ if(!def||!scratch)return 0;
+ int*input_sources=scratch.get()->child_inputs;int inputs=0;
  if(!build_chip_definition_from_selection(s,ids,count,def.get(),input_sources,&inputs,output_capacity))return 0;
  return cs_add_custom_chip(s,def.get(),x,y,name,input_sources,inputs,output_ids,output_capacity);
 }
 int cs_update_custom_chip_instance_from_selection(CsSim*s,int iid,const int*ids,int count){
  if(!s||iid<0||iid>=s->instance_count)return 0;
- CsSimWorkspace def;
- if(!def)return 0;
- int ignored_inputs[CS_MAX_GATES],inputs=0;
+ CsSimWorkspace def;CsChipBuildWorkspace scratch;
+ if(!def||!scratch)return 0;
+ int*ignored_inputs=scratch.get()->child_inputs;int inputs=0;
  if(!build_chip_definition_from_selection(s,ids,count,def.get(),ignored_inputs,&inputs,CS_MAX_GATES))return 0;
  return cs_update_custom_chip_instance(s,iid,def.get());
 }
@@ -298,8 +298,16 @@ int cs_custom_chip_input_source(const CsSim*s,int iid,int pin){
  int count=cs_custom_chip_input_count(s,iid);if(count<0||pin<0||pin>=count)return -1;
  const CsInstance*in=&s->instances[iid];return s->bindings[in->binding_offset+pin].gate;
 }
+struct CsDependencyScratch { uint8_t seen[CS_MAX_GATES]; int stack[CS_MAX_GATES]; };
+struct CsDependencyWorkspace {
+ CsDependencyScratch *value;
+ CsDependencyWorkspace():value((CsDependencyScratch*)cs_memory_alloc(sizeof(CsDependencyScratch))){}
+ ~CsDependencyWorkspace(){cs_memory_free(value,sizeof(CsDependencyScratch));}
+ operator bool() const{return value!=0;}
+};
 static int source_depends_on_instance_output(const CsSim*s,int source,int iid){
- uint8_t seen[CS_MAX_GATES]={0};int stack[CS_MAX_GATES],top=0;
+ CsDependencyWorkspace workspace;if(!workspace)return 1;
+ uint8_t*seen=workspace.value->seen;int*stack=workspace.value->stack,top=0;memset(seen,0,sizeof(workspace.value->seen));
  if(source<0||source>=s->gate_count)return 1;
  stack[top++]=source;seen[source]=1;
  while(top){
