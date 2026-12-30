@@ -207,7 +207,7 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: [android, psp, ppsspp, core-tests]
-    if: always() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.psp.result == 'success' && needs.ppsspp.result == 'success' && needs.core-tests.result == 'success'
+    if: always() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.psp.result == 'success' && needs.ppsspp.result == 'success' && needs.core-tests.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -266,7 +266,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.sha }}
-          name: CPUSim ${{ github.ref_name }} (${{ github.sha }})
+          name: ${{ startsWith(github.ref, 'refs/heads/feature/') && '[feature/experemental] ' || '' }}CPUSim ${{ github.ref_name }} (${{ github.sha }})
           target_commitish: ${{ github.sha }}
-          make_latest: true
+          prerelease: ${{ startsWith(github.ref, 'refs/heads/feature/') }}
+          make_latest: ${{ !startsWith(github.ref, 'refs/heads/feature/') }}
           files: release/*
