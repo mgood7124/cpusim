@@ -18,15 +18,23 @@ static unsigned short *fb=0;
 #define FB_BYTES (W*H*sizeof(*fb))
 /* Persistent startup breadcrumbs for PSP black-screen diagnosis. */
 static const char *psp_boot_log_path="ms0:/PSP/GAME/cpusim/cpusim-boot.log";
+static int psp_boot_log_error=0;
 static void psp_boot_stage(const char *stage){
+ /* The packaged directory may exist, but create each level so diagnostics
+    also work when the user has copied only EBOOT.PBP into a fresh folder. */
+ sceIoMkdir("ms0:/PSP",0777);
+ sceIoMkdir("ms0:/PSP/GAME",0777);
+ sceIoMkdir("ms0:/PSP/GAME/cpusim",0777);
  SceUID fd=sceIoOpen(psp_boot_log_path,PSP_O_WRONLY|PSP_O_CREAT|PSP_O_APPEND,0777);
- if(fd>=0){sceIoWrite(fd,stage,(int)strlen(stage));sceIoWrite(fd,"\r\n",2);sceIoClose(fd);}
+ if(fd>=0){sceIoWrite(fd,stage,(int)strlen(stage));sceIoWrite(fd,"\r\n",2);sceIoClose(fd);psp_boot_log_error=0;}
+ else psp_boot_log_error=(int)fd;
  if(fb){
   memset(fb,0,FB_BYTES);
   pspDebugScreenSetTextColor(0xffffffff);
   pspDebugScreenSetXY(1,1);pspDebugScreenPrintf("CPUSim PSP STARTUP");
   pspDebugScreenSetXY(1,4);pspDebugScreenPrintf("Stage: %s",stage);
   pspDebugScreenSetXY(1,8);pspDebugScreenPrintf("Boot log: PSP/GAME/cpusim/cpusim-boot.log");
+  pspDebugScreenSetXY(1,10);if(psp_boot_log_error<0)pspDebugScreenPrintf("Log open error: %d",psp_boot_log_error);else pspDebugScreenPrintf("Log: writable");
   sceKernelDcacheWritebackRange(fb,FB_BYTES);
   sceDisplaySetFrameBuf(fb,W,PSP_DISPLAY_PIXEL_FORMAT_565,PSP_DISPLAY_SETBUF_NEXTFRAME);
   sceDisplayWaitVblankStart();
@@ -110,7 +118,7 @@ static int help_visible_count(void){
  for(int i=0;i<CS_HELP_COUNT;i++)if(help_entry_matches(i))count++;
  return count;
 }
-static const char *project_path="ms0:/PSP/GAME/CPUSIM/circuit.cps";
+static const char *project_path="ms0:/PSP/GAME/cpusim/circuit.cps";
 static char edit_name[CS_NAME];
 static const char *keys[4]={"ABCDEFGHIJ","KLMNOPQRST","UVWXYZ0123","456789-_ ."};
 static unsigned short blend565(unsigned short dst,unsigned short src,int alpha){
@@ -502,7 +510,7 @@ int main(void){
       }
      }
     }else if(menu_page==4){
-     sceIoMkdir("ms0:/PSP/GAME/CPUSIM",0777);
+     sceIoMkdir("ms0:/PSP/GAME",0777);sceIoMkdir("ms0:/PSP/GAME/cpusim",0777);
      if(menu_cursor==0){if(!cs_save(&sim,project_path))pspDebugScreenPrintf("Save failed: check memory-stick space and file access.");}
      else if(menu_cursor==1){CsMemoryStats before,after;cs_memory_stats_get(&before);int ok=cs_load(&sim,project_path);cs_memory_stats_get(&after);if(ok){selected=0;running=0;view_x=view_y=0;view_zoom=1.0f;}else pspDebugScreenPrintf(after.limit_rejections>before.limit_rejections?"Memory limit reached: project was not loaded; current circuit is unchanged.":"Load failed: missing/invalid project or file access error.");}
     }else if(menu_page==6){

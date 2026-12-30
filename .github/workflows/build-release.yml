@@ -210,8 +210,8 @@ jobs:
             ppsspp-smoke.log
           if-no-files-found: ignore
 
-  publish:
-    name: Publish GitHub release
+  publish-psp:
+    name: Publish PSP release
     needs: [psp, core-tests]
     if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.psp.result == 'success' && needs.core-tests.result == 'success'
     runs-on: ubuntu-latest
@@ -223,12 +223,12 @@ jobs:
         if: github.ref_type == 'branch'
         run: |
           git fetch origin "${GITHUB_REF_NAME}"
-          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" || { echo "Ref moved; refusing to publish stale packages"; exit 1; }
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" || { echo "Ref moved; refusing to publish stale PSP package"; exit 1; }
       - uses: actions/download-artifact@v4
         with:
           name: cpusim-psp
           path: dist/cpusim-psp
-      - name: Prepare release assets and manifest
+      - name: Prepare PSP release assets and manifest
         env:
           SHA: ${{ github.sha }}
           REF_NAME: ${{ github.ref_name }}
@@ -242,17 +242,62 @@ jobs:
             --arg version "$REF_NAME" \
             --arg commit "$SHA" \
             --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg psp_url "https://github.com/$REPOSITORY/releases/download/build-$SHA/cpusim-psp.zip" \
+            --arg psp_url "https://github.com/$REPOSITORY/releases/download/build-psp-$SHA/cpusim-psp.zip" \
             --arg psp_sha "$PSP_SHA256" \
-            --arg release "https://github.com/$REPOSITORY/releases/tag/build-$SHA" \
-            '{schema:1,version:$version,commit:$commit,published_at:$published_at,assets:{psp:$psp_url},sha256:{psp:$psp_sha},release:$release}' \
+            --arg release "https://github.com/$REPOSITORY/releases/tag/build-psp-$SHA" \
+            '{schema:1,platform:"psp",version:$version,commit:$commit,published_at:$published_at,assets:{psp:$psp_url},sha256:{psp:$psp_sha},release:$release}' \
             > release/update-manifest.json
-
-          echo "Android packaging is independent; its APK is retained as a workflow artifact and does not gate or modify this PSP release."
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.sha }}
-          name: ${{ startsWith(github.ref, 'refs/heads/feature/') && '[feature/experemental] ' || '' }}CPUSim ${{ github.ref_name }} (${{ github.sha }})
+          tag_name: build-psp-${{ github.sha }}
+          name: ${{ startsWith(github.ref, 'refs/heads/feature/') && '[psp] [feature/experemental] ' || '[psp] ' }}CPUSim ${{ github.ref_name }} (${{ github.sha }})
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ startsWith(github.ref, 'refs/heads/feature/') }}
+          make_latest: ${{ !startsWith(github.ref, 'refs/heads/feature/') }}
+          files: release/*
+
+  publish-android:
+    name: Publish Android release
+    needs: [android, core-tests]
+    if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.android.result == 'success' && needs.core-tests.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Final latest-commit gate
+        if: github.ref_type == 'branch'
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" || { echo "Ref moved; refusing to publish stale Android package"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-android
+          path: dist/android
+      - name: Prepare Android release assets and manifest
+        env:
+          SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -s dist/android/cpusim-android.zip
+          mkdir -p release
+          cp dist/android/cpusim-android.zip release/cpusim-android.zip
+          ANDROID_SHA256="$(sha256sum release/cpusim-android.zip | cut -d' ' -f1)"
+          jq -n \
+            --arg version "$REF_NAME" \
+            --arg commit "$SHA" \
+            --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg android_url "https://github.com/$REPOSITORY/releases/download/build-android-$SHA/cpusim-android.zip" \
+            --arg android_sha "$ANDROID_SHA256" \
+            --arg release "https://github.com/$REPOSITORY/releases/tag/build-android-$SHA" \
+            '{schema:1,platform:"android",version:$version,commit:$commit,published_at:$published_at,assets:{android:$android_url},sha256:{android:$android_sha},release:$release}' \
+            > release/update-manifest.json
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-android-${{ github.sha }}
+          name: ${{ startsWith(github.ref, 'refs/heads/feature/') && '[android] [feature/experemental] ' || '[android] ' }}CPUSim ${{ github.ref_name }} (${{ github.sha }})
           target_commitish: ${{ github.sha }}
           prerelease: ${{ startsWith(github.ref, 'refs/heads/feature/') }}
           make_latest: ${{ !startsWith(github.ref, 'refs/heads/feature/') }}
