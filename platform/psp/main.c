@@ -1,6 +1,7 @@
 #include <pspkernel.h>
 #include <stdio.h>
 #include <pspdisplay.h>
+#include <pspge.h>
 #include <pspctrl.h>
 #include <pspdebug.h>
 #include <pspiofilemgr.h>
@@ -13,7 +14,8 @@ PSP_MODULE_INFO("CPUSim",0,1,0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define W 480
 #define H 272
-static unsigned short __attribute__((aligned(64))) fb[W*H];
+static unsigned short *fb=0;
+#define FB_BYTES (W*H*sizeof(*fb))
 static CsSim sim; static CsRenderSnapshot render_snapshot; static unsigned int psp_memory_baseline_free=0,psp_memory_peak_estimate=0; static int selected=-1,running=0,keyboard=0,key_selected=0,add_type=CS_AND,wire_pin=0;
 static int cursor_x=200,cursor_y=140,placement_valid=1;
 static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root=-1,selected_wire=-1,selected_wire_from=-1,selected_wire_to=-1,selected_wire_pin=-1;
@@ -130,9 +132,9 @@ static int help_wrapped_line_count(const char *details){
  while(help_next_wrapped_line(&p,row,sizeof(row)))count++;
  return count;
 }
-static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;unsigned int estimate=heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(render_snapshot)+(unsigned int)sizeof(fb);if(estimate>psp_memory_peak_estimate)psp_memory_peak_estimate=estimate;return estimate;}
+static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;unsigned int estimate=heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(render_snapshot);if(estimate>psp_memory_peak_estimate)psp_memory_peak_estimate=estimate;return estimate;}
 static void render(void){
- memset(fb,0,sizeof(fb));
+ memset(fb,0,FB_BYTES);
  if(keyboard){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
@@ -176,6 +178,7 @@ static void render(void){
    pspDebugScreenSetTextColor(0xff8080ff);
    draw_text(2,2,"RENDER SNAPSHOT INVALID - simulation paused");
    running=0;
+   sceKernelDcacheWritebackRange(fb,FB_BYTES);
    sceDisplaySetFrameBuf(fb,W,PSP_DISPLAY_PIXEL_FORMAT_565,PSP_DISPLAY_SETBUF_NEXTFRAME);
    sceDisplayWaitVblankStart();
    return;
@@ -325,9 +328,14 @@ static int psp_initialize_demo_circuit(void){
 int main(void){
  sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
  psp_memory_baseline_free=(unsigned int)sceKernelTotalFreeMemSize();
+ fb=(unsigned short*)sceGeEdramGetAddr();
+ if(!fb)psp_boot_failure("Unable to allocate the PSP video framebuffer.");
+ memset(fb,0,FB_BYTES);
+ sceKernelDcacheWritebackRange(fb,FB_BYTES);
+ sceDisplaySetFrameBuf(fb,W,PSP_DISPLAY_PIXEL_FORMAT_565,PSP_DISPLAY_SETBUF_IMMEDIATE);
  pspDebugScreenInitEx(fb,PSP_DISPLAY_PIXEL_FORMAT_565,1);
  cs_init(&sim);
- cs_memory_account_static(sizeof(sim)+sizeof(fb));
+ cs_memory_account_static(sizeof(sim));
  /* Keep tracked core allocations below 20 MiB, reserving 4 MiB of the
     PSP-1000 working-memory budget for untracked platform/runtime use. */
  cs_memory_set_limit(CS_MEMORY_TARGET_BYTES);
