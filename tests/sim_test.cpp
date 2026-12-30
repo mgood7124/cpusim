@@ -870,6 +870,19 @@ static void test_render_snapshot_is_detached_and_validated() {
     assert(snapshot.watchpoints[wo]==1 && snapshot.stop_reason==2 && snapshot.stop_gate==wo);
     assert(!cs_render_snapshot_capture(0,&snapshot));
     assert(!cs_render_snapshot_capture(&live,0));
+
+    /* Corrupt counts must be rejected before any fixed-array copy occurs. */
+    int valid_gate_count=live.gate_count,valid_wire_count=live.wire_count,valid_group_count=live.group_count;
+    live.gate_count=CS_MAX_GATES+1;
+    assert(!cs_render_snapshot_capture(&live,&snapshot));
+    live.gate_count=valid_gate_count;
+    live.wire_count=CS_MAX_WIRES+1;
+    assert(!cs_render_snapshot_capture(&live,&snapshot));
+    live.wire_count=valid_wire_count;
+    live.group_count=CS_MAX_GROUPS+1;
+    assert(!cs_render_snapshot_capture(&live,&snapshot));
+    live.group_count=valid_group_count;
+    assert(cs_render_snapshot_capture(&live,&snapshot));
 }
 
 int main() {
