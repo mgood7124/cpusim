@@ -184,7 +184,10 @@ jobs:
           export SDL_AUDIODRIVER=dummy
           export SDL_VIDEODRIVER=x11
           set +e
-          timeout --signal=INT --kill-after=5s 90s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP dist/psp/PSP/GAME/cpusim/EBOOT.PBP 2>&1 | tee ppsspp-smoke.log
+          EBOOT_PATH="$(realpath dist/psp/PSP/GAME/cpusim/EBOOT.PBP)"
+          test -r "$EBOOT_PATH"
+          echo "Launching PSP package from host path: $EBOOT_PATH"
+          timeout --signal=INT --kill-after=5s 90s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP "$EBOOT_PATH" 2>&1 | tee ppsspp-smoke.log
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 124 ] && [ "$status" -ne 130 ]; then
