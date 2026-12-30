@@ -673,13 +673,6 @@ static void test_graph_match_workspace_memory_limit_atomicity() {
     CsMemoryStats before_stats,after_stats;
     cs_memory_stats_get(&before_stats);
     cs_memory_set_limit(before_stats.current_bytes);
-    int second_source=cs_add_gate(&machine,CS_INPUT,0,40,"SECOND_SOURCE");
-    /* The setup allocation above is intentionally avoided under the limit. */
-    (void)second_source;
-    cs_memory_set_limit(0);
-    machine=before;
-    cs_memory_stats_get(&before_stats);
-    cs_memory_set_limit(before_stats.current_bytes);
     assert(cs_add_custom_chip(&machine,&definition,240,0,"SECOND",&source,1,proxy,1)==0);
     cs_memory_stats_get(&after_stats);
     assert(memcmp(&machine,&before,sizeof(machine))==0);
