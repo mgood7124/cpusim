@@ -145,24 +145,21 @@ static int graph_match_search(const CsGraphView*a,const CsGraphView*b,CsGraphMat
  }
 }
 static int graph_equivalent_views(const CsGraphView*a,const CsGraphView*b){
- if(!a||!b||a->gate_count!=b->gate_count)return 0;
- CsGraphMatchWorkspace workspace;if(!workspace)return -1;
- CsGraphMatchScratch*w=workspace.value;
- int ac[CS_CUSTOM+1]={0},bc[CS_CUSTOM+1]={0},*map=w->map,*reverse=w->reverse;
- for(int i=0;i<a->gate_count;i++){int t=graph_type(a,i);if(t<0||t>CS_CUSTOM)return 0;ac[t]++;map[i]=-1;reverse[i]=-1;}
- for(int i=0;i<b->gate_count;i++){int t=graph_type(b,i);if(t<0||t>CS_CUSTOM)return 0;bc[t]++;}
- for(int i=0;i<=CS_CUSTOM;i++)if(ac[i]!=bc[i])return 0;
- int bi=0,ao=0;
- for(int i=0;i<a->gate_count;i++)if(graph_type(a,i)==CS_INPUT){while(bi<b->gate_count&&graph_type(b,bi)!=CS_INPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;bi++;}
- bi=0;
- for(int i=0;i<a->gate_count;i++)if(graph_type(a,i)==CS_OUTPUT){while(bi<b->gate_count&&graph_type(b,bi)!=CS_OUTPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;ao++;bi++;}
- for(int i=0;i<a->gate_count;i++)if(map[i]>=0){int j=map[i];if(graph_indegree(a,i)!=graph_indegree(b,j)||graph_outdegree(a,i)!=graph_outdegree(b,j))return 0;for(int q=0;q<a->gate_count;q++)if(map[q]>=0&&(graph_edge(a,i,q)!=graph_edge(b,j,map[q])||graph_edge(a,q,i)!=graph_edge(b,map[q],j)))return 0;}
- return graph_match_search(a,b,w,ao+ac[CS_INPUT]);
-}
-static int graph_equivalent(const CsSim*a,const CsSim*b){
- if(!a||!b)return 0;
- CsGraphView av={a->gates,0,a->gate_count},bv={b->gates,0,b->gate_count};
- return graph_equivalent_views(&av,&bv);
+  if(!a||!b||a->gate_count!=b->gate_count)return 0;
+  int ac[CS_CUSTOM+1]={0},bc[CS_CUSTOM+1]={0};
+  for(int i=0;i<a->gate_count;i++){int t=graph_type(a,i);if(t<0||t>CS_CUSTOM)return 0;ac[t]++;}
+  for(int i=0;i<b->gate_count;i++){int t=graph_type(b,i);if(t<0||t>CS_CUSTOM)return 0;bc[t]++;}
+  for(int i=0;i<=CS_CUSTOM;i++)if(ac[i]!=bc[i])return 0;
+  CsGraphMatchWorkspace workspace;if(!workspace)return -1;
+  CsGraphMatchScratch*w=workspace.value;
+  int *map=w->map,*reverse=w->reverse;
+  for(int i=0;i<a->gate_count;i++){map[i]=-1;reverse[i]=-1;}
+  int bi=0,ao=0;
+  for(int i=0;i<a->gate_count;i++)if(graph_type(a,i)==CS_INPUT){while(bi<b->gate_count&&graph_type(b,bi)!=CS_INPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;bi++;}
+  bi=0;
+  for(int i=0;i<a->gate_count;i++)if(graph_type(a,i)==CS_OUTPUT){while(bi<b->gate_count&&graph_type(b,bi)!=CS_OUTPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;ao++;bi++;}
+  for(int i=0;i<a->gate_count;i++)if(map[i]>=0){int j=map[i];if(graph_indegree(a,i)!=graph_indegree(b,j)||graph_outdegree(a,i)!=graph_outdegree(b,j))return 0;for(int q=0;q<a->gate_count;q++)if(map[q]>=0&&(graph_edge(a,i,q)!=graph_edge(b,j,map[q])||graph_edge(a,q,i)!=graph_edge(b,map[q],j)))return 0;}
+  return graph_match_search(a,b,w,ao+ac[CS_INPUT]);
 }
 static uint32_t template_hash(const CsSim*d){
  uint32_t h=2166136261u;
