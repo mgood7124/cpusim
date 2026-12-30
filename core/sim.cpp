@@ -384,7 +384,10 @@ int cs_duplicate_custom_chip_instance(CsSim*s,int iid,int x,int y,const char*nam
  if(!s||iid<0||iid>=s->instance_count||!output_ids||output_capacity<=0)return 0;
  CsSimWorkspace def;
  if(!def)return 0;
- int inputs[CS_MAX_GATES],old_outputs[CS_MAX_GATES];
+ CsChipBuildWorkspace scratch;
+ if(!scratch)return 0;
+ int*inputs=scratch.get()->child_inputs;
+ int*old_outputs=scratch.get()->child_old_outputs;
  int n=cs_copy_custom_chip_definition(s,iid,def.get(),inputs,CS_MAX_GATES,old_outputs,CS_MAX_GATES);
  if(n<=0)return 0;
  return cs_add_custom_chip(s,def.get(),x,y,name,inputs,s->instances[iid].input_count,output_ids,output_capacity);
