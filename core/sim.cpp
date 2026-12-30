@@ -99,9 +99,20 @@ static int graph_candidate(const CsGraphView*a,const CsGraphView*b,const int*map
  }
  return 1;
 }
-/* Iterative backtracking avoids up to CS_MAX_GATES recursive frames on the PSP stack. */
-static int graph_match_search(const CsGraphView*a,const CsGraphView*b,int*map,int*reverse,int mapped){
+/* Iterative matcher scratch is tracked against the simulator memory budget.
+   A failed workspace allocation is distinct from a non-equivalent graph. */
+struct CsGraphMatchScratch {
  int frame_x[CS_MAX_GATES],frame_next[CS_MAX_GATES],frame_choice[CS_MAX_GATES];
+ int map[CS_MAX_GATES],reverse[CS_MAX_GATES];
+};
+struct CsGraphMatchWorkspace {
+ CsGraphMatchScratch *value;
+ CsGraphMatchWorkspace():value((CsGraphMatchScratch*)cs_memory_alloc(sizeof(CsGraphMatchScratch))){}
+ ~CsGraphMatchWorkspace(){cs_memory_free(value,sizeof(CsGraphMatchScratch));}
+ operator bool() const{return value!=0;}
+};
+static int graph_match_search(const CsGraphView*a,const CsGraphView*b,CsGraphMatchScratch*w,int mapped){
+ int*map=w->map,*reverse=w->reverse,*frame_x=w->frame_x,*frame_next=w->frame_next,*frame_choice=w->frame_choice;
  int depth=mapped;
  for(int i=depth;i<CS_MAX_GATES;i++)frame_x[i]=-1;
  while(1){
@@ -135,7 +146,9 @@ static int graph_match_search(const CsGraphView*a,const CsGraphView*b,int*map,in
 }
 static int graph_equivalent_views(const CsGraphView*a,const CsGraphView*b){
  if(!a||!b||a->gate_count!=b->gate_count)return 0;
- int ac[CS_CUSTOM+1]={0},bc[CS_CUSTOM+1]={0},map[CS_MAX_GATES],reverse[CS_MAX_GATES];
+ CsGraphMatchWorkspace workspace;if(!workspace)return -1;
+ CsGraphMatchScratch*w=workspace.value;
+ int ac[CS_CUSTOM+1]={0},bc[CS_CUSTOM+1]={0},*map=w->map,*reverse=w->reverse;
  for(int i=0;i<a->gate_count;i++){int t=graph_type(a,i);if(t<0||t>CS_CUSTOM)return 0;ac[t]++;map[i]=-1;reverse[i]=-1;}
  for(int i=0;i<b->gate_count;i++){int t=graph_type(b,i);if(t<0||t>CS_CUSTOM)return 0;bc[t]++;}
  for(int i=0;i<=CS_CUSTOM;i++)if(ac[i]!=bc[i])return 0;
@@ -144,7 +157,7 @@ static int graph_equivalent_views(const CsGraphView*a,const CsGraphView*b){
  bi=0;
  for(int i=0;i<a->gate_count;i++)if(graph_type(a,i)==CS_OUTPUT){while(bi<b->gate_count&&graph_type(b,bi)!=CS_OUTPUT)bi++;if(bi>=b->gate_count)return 0;map[i]=bi;reverse[bi]=i;ao++;bi++;}
  for(int i=0;i<a->gate_count;i++)if(map[i]>=0){int j=map[i];if(graph_indegree(a,i)!=graph_indegree(b,j)||graph_outdegree(a,i)!=graph_outdegree(b,j))return 0;for(int q=0;q<a->gate_count;q++)if(map[q]>=0&&(graph_edge(a,i,q)!=graph_edge(b,j,map[q])||graph_edge(a,q,i)!=graph_edge(b,map[q],j)))return 0;}
- return graph_match_search(a,b,map,reverse,ao+ac[CS_INPUT]);
+ return graph_match_search(a,b,w,ao+ac[CS_INPUT]);
 }
 static int graph_equivalent(const CsSim*a,const CsSim*b){
  if(!a||!b)return 0;
@@ -185,7 +198,7 @@ int cs_add_custom_chip(CsSim*dst,const CsSim*def,int x,int y,const char*name,
  for(int i=0;i<input_count;i++)if(input_sources[i]<0||input_sources[i]>=dst->gate_count)return 0;
  for(int i=0;i<def->gate_count;i++)if(def->gates[i].type==CS_OUTPUT){int64_t gx=(int64_t)x+def->gates[i].x,gy=(int64_t)y+def->gates[i].y;if(gx<-32768||gx>32767||gy<-32768||gy>32767)return 0;}
  int tid=-1;uint32_t hash=template_hash(def);
- for(int i=0;i<dst->template_count;i++)if(dst->templates[i].hash==hash&&template_equal(dst,def,&dst->templates[i])){tid=i;break;}
+ for(int i=0;i<dst->template_count;i++)if(dst->templates[i].hash==hash){int equal=template_equal(dst,def,&dst->templates[i]);if(equal<0)return 0;if(equal){tid=i;break;}}
  int new_template=tid<0;
  if(new_template&&(dst->template_count>=CS_MAX_TEMPLATES||dst->template_gate_count+def->gate_count>CS_MAX_TEMPLATE_GATES))return 0;
  int iid=-1;for(int q=0;q<dst->instance_count;q++)if(!dst->instances[q].active){iid=q;break;}if(iid<0){if(dst->instance_count>=CS_MAX_INSTANCES)return 0;iid=dst->instance_count++;}int bind=dst->binding_count;
@@ -461,7 +474,7 @@ int cs_update_custom_chip_instance(CsSim*s,int iid,const CsSim*def){
  int ni=0,no=0;
  if(!validate_template(def,&ni,&no)||ni!=in->input_count||no!=in->output_count)return 0;
  int tid=-1;uint32_t hash=template_hash(def);
- for(int i=0;i<s->template_count;i++)if(s->templates[i].hash==hash&&template_equal(s,def,&s->templates[i])){tid=i;break;}
+ for(int i=0;i<s->template_count;i++)if(s->templates[i].hash==hash){int equal=template_equal(s,def,&s->templates[i]);if(equal<0)return 0;if(equal){tid=i;break;}}
  if(tid<0){
   if(s->template_count>=CS_MAX_TEMPLATES||s->template_gate_count+def->gate_count>CS_MAX_TEMPLATE_GATES)return 0;
   tid=s->template_count++;CsTemplate*t=&s->templates[tid];t->gate_offset=(uint16_t)s->template_gate_count;t->gate_count=(uint16_t)def->gate_count;t->hash=hash;
