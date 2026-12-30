@@ -827,6 +827,28 @@ static void test_malformed_project_files_are_atomic() {
     remove(bad_magic); remove(truncated);
 }
 
+
+static void test_render_snapshot_is_detached_and_validated() {
+    CsSim live; cs_init(&live);
+    int input=cs_add_gate(&live,CS_INPUT,12,24,"SNAP");
+    int output=cs_add_gate(&live,CS_OUTPUT,72,24,"OUT");
+    assert(input==0 && output==1 && cs_connect(&live,input,output,0));
+    assert(cs_set_input(&live,input,1));
+    CsRenderSnapshot snapshot;
+    memset(&snapshot,0xa5,sizeof(snapshot));
+    assert(cs_render_snapshot_capture(&live,&snapshot));
+    assert(snapshot.gate_count==2 && snapshot.wire_count==1);
+    assert(snapshot.gates[0].value==1 && snapshot.wires[0].from==input);
+    assert(snapshot.ticks==0);
+    assert(cs_set_input(&live,input,0));
+    assert(cs_move_gate(&live,output,112,24));
+    assert(cs_step(&live));
+    assert(snapshot.gates[0].value==1 && snapshot.gates[1].x==72);
+    assert(snapshot.ticks==0 && live.ticks==1);
+    assert(!cs_render_snapshot_capture(0,&snapshot));
+    assert(!cs_render_snapshot_capture(&live,0));
+}
+
 int main() {
     test_optimizer_analysis_report();
     test_profiling_and_optimization_levels();
@@ -868,5 +890,6 @@ int main() {
     test_help_registry_is_complete();
     test_long_duration_simulation_stability();
     test_malformed_project_files_are_atomic();
+    test_render_snapshot_is_detached_and_validated();
     return 0;
 }
