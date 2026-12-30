@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
     private final class SimView extends View {
         private final Paint p=new Paint(3);
         // Reused packed frame storage avoids allocating a Java array on every draw.
-        private final int[] renderFrame=new int[7+256*8+512*3+32*30];
+        private final int[] renderFrame=new int[7+256*8+512*3+32*31];
         private int dragGate=-1,selectedSource=-1,traceRoot=-1,selectedWire=-1,selectedWireFrom=-1,selectedWireTo=-1,selectedWirePin=-1;
         private boolean[] selected=new boolean[256];
         private boolean areaSelecting=false,areaDragging=false;
@@ -563,13 +563,13 @@ public class MainActivity extends Activity {
             }
             int groupBase=7+frameGates*8+frameWires*3;
             for(int gi=0;gi<frame[2];gi++){
-                int go=groupBase+gi*30;
-                if(frame[go]==0||frame[go+6]==0)continue;
-                int gl=frame[go+2],gt=frame[go+3],gr=frame[go+4],gb=frame[go+5];
+                int go=groupBase+gi*31;
+                if(frame[go]==0||frame[go+2]==0)continue;
+                int gl=frame[go+3],gt=frame[go+4],gr=frame[go+5],gb=frame[go+6];
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(Color.rgb(145,105,220));
                 c.drawRoundRect(gl,gt,gr,gb,12,12,p);p.setStyle(Paint.Style.FILL);
                 StringBuilder groupLabel=new StringBuilder(24);
-                for(int q=0;q<24&&frame[go+6+q]!=0;q++)groupLabel.append((char)frame[go+6+q]);
+                for(int q=0;q<24&&frame[go+7+q]!=0;q++)groupLabel.append((char)frame[go+6+q]);
                 p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(groupLabel.toString(),gl+5,gt+11,p);
             }
             int gateCount=frameGates;
