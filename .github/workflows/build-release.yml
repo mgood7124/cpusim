@@ -6,11 +6,8 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-# Keep builds isolated by Git ref and let active runs finish. GitHub retains at most
-# one pending run per group; a newer pending run may replace an older pending run.
-concurrency:
-  group: cpusim-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+# No concurrency lock: each commit gets its own build immediately.
+# The publish job's final latest-commit gate prevents stale branch builds publishing.
 
 permissions:
   contents: write
