@@ -1,6 +1,6 @@
 name: Build and publish packages
 env:
-  CPUSIM_VERSION: '0.2.0'
+  CPUSIM_VERSION: '0.3.0'
 
 on:
   push:
