@@ -165,13 +165,17 @@ jobs:
           test -n "$APK"
           echo "APK_PATH=$APK" >> "$GITHUB_ENV"
       - uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 10
+        timeout-minutes: 12
+        # Hosted Linux runners may not expose KVM. The emulator action then
+        # adds -accel off; modern emulator builds require explicit TCG opt-in.
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 28
           arch: x86
           profile: Nexus 6
-          emulator-boot-timeout: 180
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           disable-animations: true
           disable-spellchecker: true
           script: |
