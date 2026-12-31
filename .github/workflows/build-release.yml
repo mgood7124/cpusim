@@ -205,7 +205,7 @@ jobs:
       - name: Run portable tests
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Publish self-contained WPF application
-        run: dotnet publish platform/windows/CPUSim.Wpf/CPUSim.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:NativeBridgePath=build/Release/cpusim_native.dll -o dist/windows-x64
+        run: dotnet publish platform/windows/CPUSim.Wpf/CPUSim.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:NativeBridgePath="${{ github.workspace }}/build/Release/cpusim_native.dll" -o dist/windows-x64
       - name: Bundle native simulator
         shell: pwsh
         run: |
