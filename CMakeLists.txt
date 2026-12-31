@@ -2,10 +2,13 @@ cmake_minimum_required(VERSION 3.10)
 if(POLICY CMP0091)
  cmake_policy(SET CMP0091 NEW)
 endif()
-if(MSVC)
+project(cpusim_core C CXX)
+# clang-cl uses the MSVC ABI and UCRT. Apply one consistent static CRT
+# selection to every target, including the shared core library, so objects
+# never mix DLL-import CRT references with static-runtime executables.
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
-project(cpusim_core C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_library(cpusim_core STATIC core/sim.cpp)
