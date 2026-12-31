@@ -190,8 +190,27 @@ jobs:
           EBOOT_PATH="$(realpath "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP")"
           test -r "$EBOOT_PATH"
           echo "Launching PSP package from host path: $EBOOT_PATH"
-          timeout --signal=INT --kill-after=5s 90s xvfb-run -a flatpak run --filesystem=host org.ppsspp.PPSSPP "$EBOOT_PATH" 2>&1 | tee ppsspp-smoke.log
-          status=${PIPESTATUS[0]}
+          # Run PPSSPP inside a persistent Xvfb session and capture the actual
+          # emulator window/root at several points during the boot window.
+          xvfb-run -a bash -o pipefail -c '
+            set -euo pipefail
+            flatpak run --filesystem=host org.ppsspp.PPSSPP "$1" 2>&1 | tee ppsspp-smoke.log &
+            emulator_pid=$!
+            for delay in 5 15 45; do
+              sleep "$delay"
+              import -window root "ppsspp-screenshot-${delay}s.png" || true
+            done &
+            capture_pid=$!
+            set +e
+            timeout --signal=INT --kill-after=5s 90s tail --pid="$emulator_pid" -f /dev/null
+            wait "$emulator_pid"
+            emulator_status=$?
+            set -e
+            kill "$capture_pid" 2>/dev/null || true
+            wait "$capture_pid" 2>/dev/null || true
+            exit "$emulator_status"
+          ' _ "$EBOOT_PATH"
+          status=$?
           set -e
           if [ "$status" -ne 124 ] && [ "$status" -ne 130 ]; then
             echo "PPSSPP exited unexpectedly with status $status"
@@ -208,6 +227,7 @@ jobs:
           name: ppsspp-smoke-log
           path: |
             ppsspp-smoke.log
+            ppsspp-screenshot-*.png
           if-no-files-found: ignore
 
   publish-psp:
