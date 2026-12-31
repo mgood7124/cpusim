@@ -31,7 +31,7 @@ struct App {
     std::atomic<bool> running{false}, stopping{false};
     std::thread worker;
     HWND hwnd=nullptr;
-    bool smoke=false, smoke_demo=false;
+    bool smoke=false, smoke_demo=false, demo_loaded=false;
     int preset=0;
     unsigned long long ticks=0;
     std::wstring status=L"Ready";
@@ -80,21 +80,18 @@ void check_updates(HWND hwnd){
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
     set_status(app,L"Checking GitHub for updates...");
 }
-void load_demo(HWND hwnd){
-    wchar_t exe[MAX_PATH]={};
-    DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
-    if(!n||n>=MAX_PATH){set_status(app,L"Could not locate the CPUSim application folder.");return;}
-    wchar_t* slash=wcsrchr(exe,L'\\');
-    if(!slash){set_status(app,L"Could not locate the CPUSim application folder.");return;}
-    slash[1]=0;
-    std::wstring path=exe+std::wstring(L"demo\\Basic-Logic.cps");
-    char utf8[MAX_PATH*4]={};
-    if(WideCharToMultiByte(CP_UTF8,0,path.c_str(),-1,utf8,sizeof(utf8),nullptr,nullptr)==0){set_status(app,L"Demo path is invalid.");return;}
+bool load_demo(HWND hwnd){
     app->running=false;
     bool ok=false;
-    {std::lock_guard<std::mutex> lock(app->sim_mutex);ok=cs_load(&app->sim,utf8);if(ok)cs_render_snapshot_capture(&app->sim,&app->snapshot);}
-    set_status(app,ok?L"Demo loaded: two inputs, AND gate and output.":L"Demo file is missing or could not be loaded.");
+    {
+        std::lock_guard<std::mutex> lock(app->sim_mutex);
+        ok=cs_load_builtin_demo(&app->sim)!=0;
+        if(ok)cs_render_snapshot_capture(&app->sim,&app->snapshot);
+    }
+    app->demo_loaded=ok;
+    set_status(app,ok?L"Built-in demo loaded: two inputs, AND gate and output.":L"Could not construct the built-in demo.");
     InvalidateRect(hwnd,nullptr,FALSE);
+    return ok;
 }
 void choose_file(HWND hwnd,bool save){
     wchar_t path[MAX_PATH]={};OPENFILENAMEW ofn{};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=hwnd;ofn.lpstrFile=path;ofn.nMaxFile=MAX_PATH;
@@ -172,10 +169,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
     if(!RegisterClassW(&wc))return 2;
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,make_menu(),instance,nullptr);
-    if(!hwnd)return 3;state.hwnd=hwnd;ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo)load_demo(hwnd);
+    if(!hwnd)return 3;state.hwnd=hwnd;ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo&&!load_demo(hwnd)){DestroyWindow(hwnd);return 4;}
     state.worker=std::thread(worker_loop,&state);
     if(state.smoke)SetTimer(hwnd,99,2000,nullptr);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(msg.message==WM_TIMER&&msg.wParam==99){DestroyWindow(hwnd);continue;}TranslateMessage(&msg);DispatchMessageW(&msg);}
     state.stopping=true;state.running=false;if(state.worker.joinable())state.worker.join();
-    return (int)msg.wParam;
+    return state.smoke_demo&&!state.demo_loaded?4:(int)msg.wParam;
 }
