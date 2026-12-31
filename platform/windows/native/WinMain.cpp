@@ -16,7 +16,7 @@
 
 namespace {
 constexpr UINT ID_OPEN=1001, ID_SAVE=1002, ID_STEP=1003, ID_RUN=1004, ID_RESET=1005, ID_DEMO=1006;
-constexpr UINT ID_PRESET_DESKTOP=1010, ID_PRESET_PSP=1011, ID_PRESET_ANDROID=1012, ID_REFRESH=1013;
+constexpr UINT ID_PRESET_DESKTOP=1010, ID_PRESET_PSP=1011, ID_PRESET_ANDROID=1012, ID_REFRESH=1013, ID_CHECK_UPDATES=1020;
 constexpr UINT TIMER_FRAME=1;
 constexpr int TOOLBAR_H=48, STATUS_H=28;
 struct GateView { int x,y,type,value; };
@@ -52,7 +52,30 @@ void worker_loop(App* a){
         publish(a);PostMessageW(a->hwnd,WM_APP+1,0,0);next=now+std::chrono::milliseconds(16);
     }
 }
+void update_window_title(HWND hwnd){
+    RECT r{}; GetWindowRect(hwnd,&r);
+    wchar_t title[160];
+    std::swprintf(title,sizeof(title)/sizeof(title[0]),L"CPUSim v0.4.0 — %d × %d",r.right-r.left,r.bottom-r.top);
+    SetWindowTextW(hwnd,title);
+}
 void set_status(App* a,const std::wstring& s){a->status=s;InvalidateRect(a->hwnd,nullptr,FALSE);}
+void check_updates(HWND hwnd){
+    wchar_t exe[MAX_PATH]={}; DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
+    if(!n||n>=MAX_PATH){set_status(app,L"Cannot locate application folder.");return;}
+    std::wstring script=exe; auto pos=script.find_last_of(L"\\/");
+    if(pos==std::wstring::npos){set_status(app,L"Cannot locate updater.");return;}
+    script.resize(pos+1); script+=L"Update.ps1";
+    if(GetFileAttributesW(script.c_str())==INVALID_FILE_ATTRIBUTES){
+        set_status(app,L"Update.ps1 is missing. Reinstall the complete CPUSim package.");return;
+    }
+    std::wstring command=L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \""+script+L"\" -Check -ProcessId "+std::to_wstring(GetCurrentProcessId());
+    STARTUPINFOW si{}; si.cb=sizeof(si); PROCESS_INFORMATION pi{};
+    if(!CreateProcessW(nullptr,command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)){
+        set_status(app,L"Could not start the update checker.");return;
+    }
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    set_status(app,L"Checking GitHub for updates...");
+}
 void load_demo(HWND hwnd){
     wchar_t exe[MAX_PATH]={};
     DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
@@ -126,17 +149,17 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_STEP:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_RUN:app->running=!app->running;InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
-      case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:preset(hwnd,2);return 0;}
+      case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:preset(hwnd,2);return 0;case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
-    case WM_SIZE:InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    case WM_SIZE:update_window_title(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_DESTROY:KillTimer(hwnd,TIMER_FRAME);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
-HMENU make_menu(){HMENU root=CreateMenu(),file=CreatePopupMenu(),sim=CreatePopupMenu(),view=CreatePopupMenu();
+HMENU make_menu(){HMENU root=CreateMenu(),file=CreatePopupMenu(),sim=CreatePopupMenu(),view=CreatePopupMenu(),help=CreatePopupMenu();
     AppendMenuW(file,MF_STRING,ID_DEMO,L"Load built-in demo");AppendMenuW(file,MF_SEPARATOR,0,nullptr);AppendMenuW(file,MF_STRING,ID_OPEN,L"&Open...\tCtrl+O");AppendMenuW(file,MF_STRING,ID_SAVE,L"&Save...\tCtrl+S");AppendMenuW(root,MF_POPUP,(UINT_PTR)file,L"&File");
     AppendMenuW(sim,MF_STRING,ID_STEP,L"&Step");AppendMenuW(sim,MF_STRING,ID_RUN,L"&Run / Pause");AppendMenuW(sim,MF_STRING,ID_RESET,L"&Reset");AppendMenuW(root,MF_POPUP,(UINT_PTR)sim,L"&Simulation");
-    AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"&Desktop / Resizable");AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"&PSP (480 x 272)");AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"&Android (412 x 915)");AppendMenuW(root,MF_POPUP,(UINT_PTR)view,L"&Window");return root;}
+    AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"&Desktop / Resizable");AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"&PSP (480 x 272)");AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"&Android (412 x 915)");AppendMenuW(root,MF_POPUP,(UINT_PTR)view,L"&Window");AppendMenuW(help,MF_STRING,ID_CHECK_UPDATES,L"Check for &Updates...");AppendMenuW(root,MF_POPUP,(UINT_PTR)help,L"&Help");return root;}
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     App state;app=&state;state.smoke=command&&wcsstr(command,L"--smoke-test");state.smoke_demo=command&&wcsstr(command,L"--smoke-test-demo");
@@ -145,7 +168,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
     if(!RegisterClassW(&wc))return 2;
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,make_menu(),instance,nullptr);
-    if(!hwnd)return 3;state.hwnd=hwnd;ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);if(state.smoke_demo)load_demo(hwnd);
+    if(!hwnd)return 3;state.hwnd=hwnd;ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo)load_demo(hwnd);
     state.worker=std::thread(worker_loop,&state);
     if(state.smoke)SetTimer(hwnd,99,2000,nullptr);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(msg.message==WM_TIMER&&msg.wParam==99){DestroyWindow(hwnd);continue;}TranslateMessage(&msg);DispatchMessageW(&msg);}
