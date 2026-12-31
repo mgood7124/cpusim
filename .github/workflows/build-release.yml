@@ -175,6 +175,20 @@ jobs:
           Copy-Item build/Release/cpusim_native.dll dist/windows-x64/cpusim_native.dll
           Copy-Item README.md dist/windows-x64/README.txt
           Compress-Archive -Path dist/windows-x64/* -DestinationPath cpusim-windows-x64.zip
+      - name: Launch published WPF executable
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path dist/windows-x64/CPUSim.exe).Path
+          $working = (Resolve-Path dist/windows-x64).Path
+          $process = Start-Process -FilePath $app -ArgumentList '--smoke-test' -WorkingDirectory $working -PassThru
+          if (-not $process.WaitForExit(15000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw 'CPUSim.exe did not complete its startup smoke test within 15 seconds.'
+          }
+          if ($process.ExitCode -ne 0) {
+            throw "CPUSim.exe exited with code $($process.ExitCode)."
+          }
+          Write-Host 'CPUSim.exe launched, initialized its native simulator, rendered its initial window, and closed cleanly.'
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-windows-x64
