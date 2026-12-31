@@ -218,11 +218,12 @@ static int help_wrapped_line_count(const char *details){
  while(help_next_wrapped_line(&p,row,sizeof(row)))count++;
  return count;
 }
-static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;unsigned int estimate=heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(render_snapshot);if(estimate>psp_memory_peak_estimate)psp_memory_peak_estimate=estimate;return estimate;}
+static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;unsigned int estimate=heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(render_snapshot)+(unsigned int)sizeof(gu_list)+(unsigned int)sizeof(gu_points);if(estimate>psp_memory_peak_estimate)psp_memory_peak_estimate=estimate;return estimate;}
 static void render(void){
  gu_begin_frame();
  if(keyboard){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
+  gu_finish_geometry();
   pspDebugScreenSetTextColor(0xffffffff);
   draw_text(1,1,help_search_keyboard?"CPUSim - HELP SEARCH":chip_bind_keyboard?"CPUSim - CHIP INPUT PIN":"CPUSim - CUSTOM NAME KEYBOARD");
   pspDebugScreenSetXY(1,3);pspDebugScreenPrintf("%s: %s_",help_search_keyboard?"Search":chip_bind_keyboard?"Input pin":"Name",help_search_keyboard?help_query:edit_name);
@@ -294,7 +295,6 @@ static void render(void){
    line(ex,ey,sx,ey,0x07ff);line(sx,ey,sx,sy,0x07ff);
   }
   for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){int l=render_snapshot.group_bounds[gi][0],t=render_snapshot.group_bounds[gi][1],r=render_snapshot.group_bounds[gi][2],b=render_snapshot.group_bounds[gi][3];int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);}
-  gu_finish_geometry();
   if(selected_wire>=0&&(selected_wire>=render_snapshot.wire_count||render_snapshot.wires[selected_wire].from!=selected_wire_from||render_snapshot.wires[selected_wire].to!=selected_wire_to||render_snapshot.wires[selected_wire].input!=selected_wire_pin)){selected_wire=-1;selected_wire_from=selected_wire_to=selected_wire_pin=-1;}
   for(int i=0;i<render_snapshot.wire_count;i++){CsWire*w=&render_snapshot.wires[i];if(w->from<0||w->from>=render_snapshot.gate_count||w->to<0||w->to>=render_snapshot.gate_count)continue;CsGate*a=&render_snapshot.gates[w->from],*b=&render_snapshot.gates[w->to];int f=render_snapshot.trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),c);}
   for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
@@ -302,6 +302,12 @@ static void render(void){
   ghost_block(vx(cursor_x),vy(cursor_y),(int)(34*view_zoom),(int)(24*view_zoom),placement_valid?0x07e0:0xf800,96);
   line(vx(cursor_x+17),vy(cursor_y-5),vx(cursor_x+17),vy(cursor_y+29),0xffff);
   line(vx(cursor_x-5),vy(cursor_y+12),vx(cursor_x+39),vy(cursor_y+12),0xffff);
+  /* Flush the GPU scene before the CPU debug-font overlay. */
+  gu_finish_geometry();
+  for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){
+   int x0=vx(render_snapshot.group_bounds[gi][0]),y0=vy(render_snapshot.group_bounds[gi][1]);
+   if(x0>=0&&x0<W&&y0>=0&&y0<H){pspDebugScreenSetXY(x0/8,y0/8);pspDebugScreenSetTextColor(0xffbfffff);pspDebugScreenPrintf("%s",render_snapshot.groups[gi].name);}
+  }
   /* Keep the workspace unobstructed: controls live in the menu/help pages,
      while the canvas gets nearly the full PSP viewport. */
   pspDebugScreenSetTextColor(0xffffffff);
