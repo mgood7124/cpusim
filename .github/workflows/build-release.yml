@@ -1,4 +1,6 @@
 name: Build and publish packages
+env:
+  CPUSIM_VERSION: '0.2.0'
 
 on:
   push:
@@ -203,13 +205,12 @@ jobs:
       - name: Run portable tests
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Publish self-contained WPF application
-        run: dotnet publish platform/windows/CPUSim.Wpf/CPUSim.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/windows-x64
+        run: dotnet publish platform/windows/CPUSim.Wpf/CPUSim.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:NativeBridgePath=build/Release/cpusim_native.dll -o dist/windows-x64
       - name: Bundle native simulator
         shell: pwsh
         run: |
-          Copy-Item build/Release/cpusim_native.dll dist/windows-x64/cpusim_native.dll
           Copy-Item README.md dist/windows-x64/README.txt
-          Compress-Archive -Path dist/windows-x64/* -DestinationPath cpusim-windows-x64.zip
+          if ((Get-Item dist/windows-x64/CPUSim.exe).Length -lt 10000000) { throw 'Single-file CPUSim.exe is unexpectedly small; runtime or native bridge may be missing.' }
       - name: Launch published WPF executable
         shell: pwsh
         run: |
@@ -253,7 +254,7 @@ jobs:
         with:
           name: cpusim-windows-x64
           path: |
-            cpusim-windows-x64.zip
+            dist/windows-x64/CPUSim.exe
             cpusim-windows-screenshot.png
 
   ppsspp-smoke:
@@ -426,23 +427,23 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          test -s dist/windows-x64/cpusim-windows-x64.zip
+          test -s dist/windows-x64/CPUSim.exe
           mkdir -p release
-          cp dist/windows-x64/cpusim-windows-x64.zip release/cpusim-windows-x64.zip
-          WINDOWS_SHA256="$(sha256sum release/cpusim-windows-x64.zip | cut -d' ' -f1)"
+          cp dist/windows-x64/CPUSim.exe release/CPUSim.exe
+          WINDOWS_SHA256="$(sha256sum release/CPUSim.exe | cut -d' ' -f1)"
           jq -n \
-            --arg version "$REF_NAME" \
+            --arg version "$CPUSIM_VERSION" \
             --arg commit "$SHA" \
             --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg windows_url "https://github.com/$REPOSITORY/releases/download/build-windows-$SHA/cpusim-windows-x64.zip" \
+            --arg windows_url "https://github.com/$REPOSITORY/releases/download/build-windows-v$CPUSIM_VERSION-$SHA/CPUSim.exe" \
             --arg windows_sha "$WINDOWS_SHA256" \
             --arg release "https://github.com/$REPOSITORY/releases/tag/build-windows-$SHA" \
             '{schema:1,platform:"windows-x64",version:$version,commit:$commit,published_at:$published_at,assets:{windows_x64:$windows_url},sha256:{windows_x64:$windows_sha},release:$release}' \
             > release/update-manifest.json
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-windows-${{ github.sha }}
-          name: ${{ startsWith(github.ref, 'refs/heads/feature/') && '[windows] [feature/experemental] ' || '[windows] ' }}CPUSim ${{ github.ref_name }} (${{ github.sha }})
+          tag_name: build-windows-v${{ env.CPUSIM_VERSION }}-${{ github.sha }}
+          name: CPUSim v${{ env.CPUSIM_VERSION }} [windows] (${{ github.sha }})
           target_commitish: ${{ github.sha }}
           prerelease: ${{ startsWith(github.ref, 'refs/heads/feature/') }}
           make_latest: false
@@ -480,15 +481,15 @@ jobs:
             --arg version "$REF_NAME" \
             --arg commit "$SHA" \
             --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg psp_url "https://github.com/$REPOSITORY/releases/download/build-psp-$SHA/cpusim-psp.zip" \
+            --arg psp_url "https://github.com/$REPOSITORY/releases/download/build-psp-v$CPUSIM_VERSION-$SHA/cpusim-psp.zip" \
             --arg psp_sha "$PSP_SHA256" \
             --arg release "https://github.com/$REPOSITORY/releases/tag/build-psp-$SHA" \
             '{schema:1,platform:"psp",version:$version,commit:$commit,published_at:$published_at,assets:{psp:$psp_url},sha256:{psp:$psp_sha},release:$release}' \
             > release/update-manifest.json
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-psp-${{ github.sha }}
-          name: ${{ startsWith(github.ref, 'refs/heads/feature/') && '[psp] [feature/experemental] ' || '[psp] ' }}CPUSim ${{ github.ref_name }} (${{ github.sha }})
+          tag_name: build-psp-v${{ env.CPUSIM_VERSION }}-${{ github.sha }}
+          name: CPUSim v${{ env.CPUSIM_VERSION }} [psp] (${{ github.sha }})
           target_commitish: ${{ github.sha }}
           prerelease: ${{ startsWith(github.ref, 'refs/heads/feature/') }}
           make_latest: ${{ !startsWith(github.ref, 'refs/heads/feature/') }}
@@ -527,15 +528,15 @@ jobs:
             --arg version "$REF_NAME" \
             --arg commit "$SHA" \
             --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg android_url "https://github.com/$REPOSITORY/releases/download/build-android-$SHA/cpusim-android.zip" \
+            --arg android_url "https://github.com/$REPOSITORY/releases/download/build-android-v$CPUSIM_VERSION-$SHA/cpusim-android.zip" \
             --arg android_sha "$ANDROID_SHA256" \
             --arg release "https://github.com/$REPOSITORY/releases/tag/build-android-$SHA" \
             '{schema:1,platform:"android",version:$version,commit:$commit,published_at:$published_at,assets:{android:$android_url},sha256:{android:$android_sha},release:$release}' \
             > release/update-manifest.json
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-android-${{ github.sha }}
-          name: ${{ startsWith(github.ref, 'refs/heads/feature/') && '[android] [feature/experemental] ' || '[android] ' }}CPUSim ${{ github.ref_name }} (${{ github.sha }})
+          tag_name: build-android-v${{ env.CPUSIM_VERSION }}-${{ github.sha }}
+          name: CPUSim v${{ env.CPUSIM_VERSION }} [android] (${{ github.sha }})
           target_commitish: ${{ github.sha }}
           prerelease: ${{ startsWith(github.ref, 'refs/heads/feature/') }}
           make_latest: ${{ !startsWith(github.ref, 'refs/heads/feature/') }}
