@@ -187,7 +187,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_SIZE:{
         update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max(1,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_MOUSEWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);app->view_y=std::clamp(app->view_y-(delta/WHEEL_DELTA)*72,0,4096);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+    case WM_MOUSEWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);app->view_y=std::clamp(app->view_y-(delta/WHEEL_DELTA)*72,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
     case WM_HSCROLL:case WM_VSCROLL:{
         bool horizontal=msg==WM_HSCROLL;int& pos=horizontal?app->view_x:app->view_y;SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_ALL;GetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si);
         switch(LOWORD(wp)){case SB_LINELEFT:case SB_LINEUP:pos=std::max(0,pos-32);break;case SB_LINERIGHT:case SB_LINEDOWN:pos+=32;break;case SB_PAGELEFT:case SB_PAGEUP:pos=std::max(0,pos-(int)si.nPage);break;case SB_PAGERIGHT:case SB_PAGEDOWN:pos+=(int)si.nPage;break;case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=si.nTrackPos;break;case SB_TOP:pos=0;break;case SB_BOTTOM:pos=si.nMax;break;}
