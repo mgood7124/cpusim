@@ -243,7 +243,7 @@ jobs:
       - name: Install PPSSPP and virtual display
         run: |
           sudo apt-get update
-          sudo apt-get install --yes flatpak xvfb imagemagick
+          sudo apt-get install --yes flatpak xvfb imagemagick tesseract-ocr
           sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           sudo flatpak install --system --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
       - name: Capture screenshot independently
@@ -263,14 +263,40 @@ jobs:
           EBOOT_PATH="$(realpath "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP")"
           xvfb-run -a bash -o pipefail -c '
             set -euo pipefail
-            timeout --signal=INT --kill-after=3s "$(( $1 + 5 ))s" flatpak run --filesystem=host org.ppsspp.PPSSPP "$2" > ppsspp-screenshot.log 2>&1 &
+            image="ppsspp-screenshot-${1}s.png"
+            log="ppsspp-screenshot.log"
+            setsid flatpak run --filesystem=host org.ppsspp.PPSSPP "$2" > "$log" 2>&1 &
             emulator_pid=$!
+            ( sleep 50; kill -TERM -- "-$emulator_pid" 2>/dev/null || true ) &
+            watchdog_pid=$!
+            cleanup() {
+              kill -INT -- "-$emulator_pid" 2>/dev/null || true
+              for attempt in $(seq 1 80); do
+                kill -0 "$emulator_pid" 2>/dev/null || break
+                sleep 0.1
+              done
+              if kill -0 "$emulator_pid" 2>/dev/null; then
+                kill -TERM -- "-$emulator_pid" 2>/dev/null || true
+              fi
+              wait "$emulator_pid" 2>/dev/null || true
+              kill "$watchdog_pid" 2>/dev/null || true
+              wait "$watchdog_pid" 2>/dev/null || true
+            }
+            trap cleanup EXIT
             sleep "$1"
-            import -window root "ppsspp-screenshot-${1}s.png"
-            kill -INT "$emulator_pid" 2>/dev/null || true
-            wait "$emulator_pid" || true
-            if grep -Eiq "fatal error|failed to load executable|could not load.*(pbp|elf)" ppsspp-screenshot.log; then cat ppsspp-screenshot.log; exit 1; fi
-            test -s "ppsspp-screenshot-${1}s.png"
+            import -window root "$image"
+            test -s "$image"
+            dimensions="$(identify -format "%w %h" "$image")"
+            read -r width height <<< "$dimensions"
+            test "$width" -ge 480 && test "$height" -ge 272
+            ocr="$(tesseract "$image" stdout --psm 6 2>/dev/null || true)"
+            printf "%s\\n" "$ocr" > ppsspp-screenshot-ocr.txt
+            if ! grep -Eiq "CPUSim" <<< "$ocr"; then
+              echo "Screenshot did not contain recognizable CPUSim UI text."
+              cat ppsspp-screenshot-ocr.txt
+              exit 1
+            fi
+            echo "Verified CPUSim UI in ${width}x${height} screenshot at ${1}s."
           ' _ "$CAPTURE_DELAY" "$EBOOT_PATH"
       - uses: actions/upload-artifact@v4
         if: always()

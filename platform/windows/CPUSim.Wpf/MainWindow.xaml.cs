@@ -7,7 +7,7 @@ public partial class MainWindow : Window
 {
     private readonly IntPtr sim;
     private SimulatorWorker? worker;
-    private bool disposed;
+    private bool disposed;\n    private int refreshQueued;
 
     public MainWindow()
     {
@@ -22,12 +22,7 @@ public partial class MainWindow : Window
 
         Simulator.Handle = sim;
         worker = new SimulatorWorker(sim);
-        worker.SnapshotReady += () =>
-        {
-            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
-            try { Dispatcher.BeginInvoke(RefreshSnapshot); }
-            catch (InvalidOperationException) { }
-        };
+        worker.SnapshotReady += QueueSnapshotRefresh;
         worker.WorkerError += message =>
         {
             if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
@@ -43,6 +38,21 @@ public partial class MainWindow : Window
             catch (InvalidOperationException) { }
         };
         RefreshSnapshot();
+    }
+
+    private void QueueSnapshotRefresh()
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        if (Interlocked.Exchange(ref refreshQueued, 1) != 0) return;
+        try
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                try { RefreshSnapshot(); }
+                finally { Interlocked.Exchange(ref refreshQueued, 0); }
+            });
+        }
+        catch (InvalidOperationException) { Interlocked.Exchange(ref refreshQueued, 0); }
     }
 
     private void RefreshSnapshot()
