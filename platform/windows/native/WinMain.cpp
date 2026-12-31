@@ -15,7 +15,7 @@
 #include "sim.h"
 
 namespace {
-constexpr UINT ID_OPEN=1001, ID_SAVE=1002, ID_STEP=1003, ID_RUN=1004, ID_RESET=1005;
+constexpr UINT ID_OPEN=1001, ID_SAVE=1002, ID_STEP=1003, ID_RUN=1004, ID_RESET=1005, ID_DEMO=1006;
 constexpr UINT ID_PRESET_DESKTOP=1010, ID_PRESET_PSP=1011, ID_PRESET_ANDROID=1012, ID_REFRESH=1013;
 constexpr UINT TIMER_FRAME=1;
 constexpr int TOOLBAR_H=48, STATUS_H=28;
@@ -53,6 +53,22 @@ void worker_loop(App* a){
     }
 }
 void set_status(App* a,const std::wstring& s){a->status=s;InvalidateRect(a->hwnd,nullptr,FALSE);}
+void load_demo(HWND hwnd){
+    wchar_t exe[MAX_PATH]={};
+    DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
+    if(!n||n>=MAX_PATH){set_status(app,L"Could not locate the CPUSim application folder.");return;}
+    wchar_t* slash=wcsrchr(exe,L'\\');
+    if(!slash){set_status(app,L"Could not locate the CPUSim application folder.");return;}
+    slash[1]=0;
+    std::wstring path=exe+std::wstring(L"demo\\Basic-Logic.cps");
+    char utf8[MAX_PATH*4]={};
+    if(WideCharToMultiByte(CP_UTF8,0,path.c_str(),-1,utf8,sizeof(utf8),nullptr,nullptr)==0){set_status(app,L"Demo path is invalid.");return;}
+    app->running=false;
+    bool ok=false;
+    {std::lock_guard<std::mutex> lock(app->sim_mutex);ok=cs_load(&app->sim,utf8);if(ok)cs_render_snapshot_capture(&app->sim,&app->snapshot);}
+    set_status(app,ok?L"Demo loaded: two inputs, AND gate and output.":L"Demo file is missing or could not be loaded.");
+    InvalidateRect(hwnd,nullptr,FALSE);
+}
 void choose_file(HWND hwnd,bool save){
     wchar_t path[MAX_PATH]={};OPENFILENAMEW ofn{};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=hwnd;ofn.lpstrFile=path;ofn.nMaxFile=MAX_PATH;
     ofn.lpstrFilter=L"CPUSim project (*.cps)\0*.cps\0All files (*.*)\0*.*\0";ofn.nFilterIndex=1;ofn.lpstrDefExt=L"cps";ofn.Flags=OFN_PATHMUSTEXIST|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
@@ -106,7 +122,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_LBUTTONUP:{int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);if(y<TOOLBAR_H){if(x<88)choose_file(hwnd,false);else if(x<172)choose_file(hwnd,true);else if(x<256){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);}else if(x<340)app->running=!app->running;else if(x<424){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);set_status(app,L"Simulation reset.");}InvalidateRect(hwnd,nullptr,FALSE);}return 0;}
     case WM_COMMAND:switch(LOWORD(wp)){
-      case ID_OPEN:choose_file(hwnd,false);return 0;case ID_SAVE:choose_file(hwnd,true);return 0;
+      case ID_DEMO:load_demo(hwnd);return 0;case ID_OPEN:choose_file(hwnd,false);return 0;case ID_SAVE:choose_file(hwnd,true);return 0;
       case ID_STEP:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_RUN:app->running=!app->running;InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;

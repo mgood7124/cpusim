@@ -235,10 +235,13 @@ jobs:
           if ((Get-Item $exe).Length -lt 100000) { throw "Native CPUSim.exe is unexpectedly small." }
           Copy-Item $exe dist/windows-x64/CPUSim.exe
           Copy-Item README.md dist/windows-x64/README.txt
+          New-Item -ItemType Directory -Force dist/windows-x64/demo | Out-Null
+          Copy-Item demo/Basic-Logic.cps dist/windows-x64/demo/Basic-Logic.cps
+          Copy-Item demo/README.txt dist/windows-x64/demo/README.txt
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-windows-x64
-          path: dist/windows-x64/CPUSim.exe
+          path: dist/windows-x64/
 
   windows-test:
     name: Windows x64 launch and screenshot tests
@@ -488,19 +491,22 @@ jobs:
           test -s incoming/android/cpusim-android.zip
           test -s incoming/psp/PSP/GAME/cpusim/EBOOT.PBP
           cp incoming/windows/CPUSim.exe release/CPUSim.exe
+          mkdir -p release/demo
+          cp incoming/windows/demo/Basic-Logic.cps release/demo/Basic-Logic.cps
+          cp incoming/windows/demo/README.txt release/demo/README.txt
           cp incoming/android/cpusim-android.zip release/cpusim-android.zip
           (cd incoming/psp && zip -qr ../../release/cpusim-psp.zip .)
           cat > release/README.txt <<EOF
           CPUSim $version
           Commit: $SHA
 
-          Windows: CPUSim.exe
+          Windows: CPUSim.exe (keep the accompanying demo/ folder beside the executable; File > Load built-in demo opens the sample circuit)
           Android: cpusim-android.zip (contains the APK)
           PSP: cpusim-psp.zip (extract to the Memory Stick root; EBOOT is at PSP/GAME/cpusim/EBOOT.PBP)
 
           All three platform packages in this release were built from the same commit.
           EOF
-          (cd release && sha256sum CPUSim.exe cpusim-android.zip cpusim-psp.zip > SHA256SUMS)
+          (cd release && sha256sum CPUSim.exe demo/Basic-Logic.cps cpusim-android.zip cpusim-psp.zip > SHA256SUMS)
           # Stable releases use the semantic version tag. Feature builds receive
           # unique prerelease tags so repeated commits never overwrite a release.
           if [[ "$GITHUB_REF" == refs/heads/feature/* ]]; then
