@@ -270,6 +270,7 @@ jobs:
             -DCPUSIM_BUILD_TESTS=ON `
             -DCPUSIM_BUILD_DESKTOP=OFF `
             -DCPUSIM_BUILD_WPF_NATIVE=OFF `
+            -DCPUSIM_BUILD_COMMIT=${{ github.sha }} `
             -DCPUSIM_BUILD_WINDOWS=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build native Windows application and core tests
@@ -284,6 +285,7 @@ jobs:
           if (-not (Test-Path $exe)) { throw "Native Windows executable was not produced: $exe" }
           if ((Get-Item $exe).Length -lt 100000) { throw "Native CPUSim.exe is unexpectedly small." }
           Copy-Item $exe dist/windows-x64/CPUSim.exe
+          Copy-Item platform/windows/Update.ps1 dist/windows-x64/Update.ps1
           Copy-Item README.md dist/windows-x64/README.txt
           New-Item -ItemType Directory -Force dist/windows-x64/demo | Out-Null
           Copy-Item demo/Basic-Logic.cps dist/windows-x64/demo/Basic-Logic.cps
@@ -303,6 +305,11 @@ jobs:
         with:
           name: cpusim-windows-x64
           path: dist/windows-x64
+      - name: Validate bundled updater script
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/windows-x64/Update.ps1)) { throw "Update.ps1 was not packaged." }
+          powershell.exe -NoProfile -File dist/windows-x64/Update.ps1 -SelfTest
       - name: Launch published native LLVM Clang executable
         shell: pwsh
         run: |
@@ -545,6 +552,7 @@ jobs:
           test -s incoming/android/cpusim-android.zip
           test -s incoming/psp/PSP/GAME/cpusim/EBOOT.PBP
           cp incoming/windows/CPUSim.exe release/CPUSim.exe
+          cp incoming/windows/Update.ps1 release/Update.ps1
           mkdir -p release/demo
           cp incoming/windows/demo/Basic-Logic.cps release/demo/Basic-Logic.cps
           cp incoming/windows/demo/README.txt release/demo/README.txt
@@ -554,13 +562,13 @@ jobs:
           CPUSim $version
           Commit: $SHA
 
-          Windows: CPUSim.exe (keep the accompanying demo/ folder beside the executable; File > Load built-in demo opens the sample circuit)
+          Windows: CPUSim.exe, Update.ps1 and demo/ (keep all beside the executable; Help > Check for Updates verifies and installs Windows updates)
           Android: cpusim-android.zip (contains the APK)
           PSP: cpusim-psp.zip (extract to the Memory Stick root; EBOOT is at PSP/GAME/cpusim/EBOOT.PBP)
 
           All three platform packages in this release were built from the same commit.
           EOF
-          (cd release && sha256sum CPUSim.exe demo/Basic-Logic.cps cpusim-android.zip cpusim-psp.zip > SHA256SUMS)
+          (cd release && sha256sum CPUSim.exe Update.ps1 demo/Basic-Logic.cps cpusim-android.zip cpusim-psp.zip > SHA256SUMS)
           # Stable releases use the semantic version tag. Feature builds receive
           # unique prerelease tags so repeated commits never overwrite a release.
           if [[ "$GITHUB_REF" == refs/heads/feature/* ]]; then
@@ -612,6 +620,7 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             release/CPUSim.exe
+            release/Update.ps1
             release/demo/Basic-Logic.cps
             release/demo/README.txt
             release/cpusim-android.zip
