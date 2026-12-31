@@ -39,6 +39,23 @@ public partial class MainWindow : Window
             catch (InvalidOperationException) { }
         };
         RefreshSnapshot();
+
+        // CI uses this switch to exercise real WPF/native startup and orderly
+        // shutdown on a Windows runner, rather than treating compilation as
+        // proof that the published executable can launch.
+        if (Environment.GetCommandLineArgs().Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
+        {
+            var smokeExit = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(2)
+            };
+            smokeExit.Tick += (_, _) =>
+            {
+                smokeExit.Stop();
+                Close();
+            };
+            smokeExit.Start();
+        }
     }
 
     private void QueueSnapshotRefresh()
