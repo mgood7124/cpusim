@@ -237,15 +237,28 @@ static void render(void){
   ghost_block(vx(cursor_x),vy(cursor_y),(int)(34*view_zoom),(int)(24*view_zoom),placement_valid?0x07e0:0xf800,96);
   line(vx(cursor_x+17),vy(cursor_y-5),vx(cursor_x+17),vy(cursor_y+29),0xffff);
   line(vx(cursor_x-5),vy(cursor_y+12),vx(cursor_x+39),vy(cursor_y+12),0xffff);
-  pspDebugScreenSetTextColor(0xffffffff);draw_text(0,0,"CPUSim | SELECT+START: hierarchical menu");
-  draw_text(0,2,"D-pad: moves selected gate, otherwise cursor");
-  if(selected>=0&&selected<sim.gate_count){pspDebugScreenSetXY(0,4);pspDebugScreenPrintf("Selected: %s",sim.gates[selected].name);}
-  draw_text(0,6,"Analog: pan | L/R: zoom | SELECT+START: menu");
-  draw_text(0,7,"Ghost preview: green=valid, translucent red=blocked");
-  draw_text(0,8,area_anchor?"Area select: move cursor to opposite corner":"D-pad movement snaps to 20-unit grid");
-  pspDebugScreenSetXY(0,9);pspDebugScreenPrintf("Add: %d | Cursor: %d,%d | %s",add_type,cursor_x,cursor_y,placement_valid?"PLACE OK":"BLOCKED");
-  pspDebugScreenSetXY(0,10);pspDebugScreenPrintf("Ticks: %llu | Running: %s | Stop: %d",render_snapshot.ticks,running?"yes":"no",render_snapshot.stop_reason);
-  {unsigned int used=psp_memory_used_estimate(),budget=CS_MEMORY_BUDGET_BYTES;pspDebugScreenSetXY(0,11);pspDebugScreenSetTextColor(used>=CS_MEMORY_WARNING_BYTES?0xff8080ff:(used>=CS_MEMORY_TARGET_BYTES?0xff80c0ff:0xff80ff80));CsMemoryStats ms;cs_memory_stats_get(&ms);pspDebugScreenPrintf("MEM ~%u.%02u/%u MiB PEAK ~%u.%02u CORE %uK/%uK REJ %u%s",used/(1024u*1024u),(used%(1024u*1024u))*100u/(1024u*1024u),budget/(1024u*1024u),psp_memory_peak_estimate/(1024u*1024u),(psp_memory_peak_estimate%(1024u*1024u))*100u/(1024u*1024u),(unsigned int)(ms.current_bytes/1024u),(unsigned int)(ms.peak_bytes/1024u),(unsigned int)ms.limit_rejections,used>budget?" OVER BUDGET":"");pspDebugScreenSetTextColor(0xffffffff);}
+  /* Keep the workspace unobstructed: controls live in the menu/help pages,
+     while the canvas gets nearly the full PSP viewport. */
+  pspDebugScreenSetTextColor(0xffffffff);
+  draw_text(0,0,"CPUSim  |  SELECT+START: MENU");
+  pspDebugScreenSetXY(0,1);
+  pspDebugScreenPrintf("%s  %s  ADD:%d",running?"RUNNING":"PAUSED",
+      selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"NO SELECTION",add_type);
+  /* Status is anchored at the bottom instead of covering the circuit. */
+  pspDebugScreenSetXY(0,31);
+  pspDebugScreenPrintf("T:%llu  CUR:%d,%d  %s",render_snapshot.ticks,cursor_x,cursor_y,
+      placement_valid?"READY":"BLOCKED");
+  {unsigned int used=psp_memory_used_estimate(),budget=CS_MEMORY_BUDGET_BYTES;
+   CsMemoryStats ms;cs_memory_stats_get(&ms);
+   pspDebugScreenSetXY(0,32);
+   pspDebugScreenSetTextColor(used>=CS_MEMORY_WARNING_BYTES?0xff8080ff:
+       (used>=CS_MEMORY_TARGET_BYTES?0xff80c0ff:0xff80ff80));
+   pspDebugScreenPrintf("MEM %u.%02u/%u MiB  CORE %uK/%uK  REJ %u",
+       used/(1024u*1024u),(used%(1024u*1024u))*100u/(1024u*1024u),
+       budget/(1024u*1024u),(unsigned int)(ms.current_bytes/1024u),
+       (unsigned int)(ms.peak_bytes/1024u),(unsigned int)ms.limit_rejections);
+   pspDebugScreenSetTextColor(0xffffffff);
+  }
   if(selected_wire>=0||trace_root>=0){draw_text(0,12,"TRACE: purple=origin | blue=upstream");draw_text(0,13,"orange=downstream consumers");}
  }else if(menu){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
