@@ -46,6 +46,7 @@ static int selected_set[CS_MAX_GATES],area_anchor=0,area_x=0,area_y=0,trace_root
 static int ui_gate_ids[CS_MAX_GATES],ui_gate_outputs[CS_MAX_GATES],ui_gate_map[CS_MAX_GATES];
 static CsGate clip_gates[CS_MAX_GATES];static unsigned char clip_break[CS_MAX_GATES],clip_watch[CS_MAX_GATES],clip_watch_value[CS_MAX_GATES];static int clip_from[CS_MAX_WIRES],clip_to[CS_MAX_WIRES],clip_pin[CS_MAX_WIRES],clip_count=0,clip_wires=0;
 static float view_x=0,view_y=0,view_zoom=1.0f;
+static unsigned long long fps_window_start=0;static unsigned int fps_frame_count=0,fps_display_value=0;
 static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
 static int snap20(int v){return v>=0?((v+10)/20)*20:-(((-v+10)/20)*20);}
@@ -240,7 +241,13 @@ static void render(void){
   /* Keep the workspace unobstructed: controls live in the menu/help pages,
      while the canvas gets nearly the full PSP viewport. */
   pspDebugScreenSetTextColor(0xffffffff);
-  draw_text(0,0,"CPUSim  |  SELECT+START: MENU");
+  {unsigned long long now=sceKernelGetSystemTimeWide();
+   if(!fps_window_start)fps_window_start=now;
+   fps_frame_count++;
+   if(now-fps_window_start>=1000000ULL){fps_display_value=(unsigned int)((unsigned long long)fps_frame_count*1000000ULL/(now-fps_window_start));fps_frame_count=0;fps_window_start=now;}
+   pspDebugScreenSetXY(0,0);pspDebugScreenSetTextColor(0xffffffff);
+   pspDebugScreenPrintf("CPUSim FPS:%u | SELECT+START: MENU",fps_display_value);
+  }
   pspDebugScreenSetXY(0,1);
   pspDebugScreenPrintf("%s  %s  ADD:%d",running?"RUNNING":"PAUSED",
       selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"NO SELECTION",add_type);
