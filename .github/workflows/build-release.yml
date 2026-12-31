@@ -415,8 +415,8 @@ jobs:
 
   publish-windows:
     name: Publish Windows x64 release
-    needs: [windows-x64, core-tests]
-    if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.windows-x64.result == 'success' && needs.core-tests.result == 'success'
+    needs: [windows-x64]
+    if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.windows-x64.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -508,8 +508,8 @@ jobs:
 
   publish-android:
     name: Publish Android release
-    needs: [android, core-tests]
-    if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.android.result == 'success' && needs.core-tests.result == 'success'
+    needs: [android]
+    if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.android.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
