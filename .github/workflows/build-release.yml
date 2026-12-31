@@ -8,8 +8,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-# No concurrency lock: each commit gets its own build immediately.
-# The publish job's final latest-commit gate prevents stale branch builds publishing.
+# A newer run on the same ref cancels the older run, including active jobs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -37,6 +39,7 @@ jobs:
           echo "SemVer $version is valid and greater than all published versions."
   android:
     needs: [version-policy]
+    timeout-minutes: 30
     permissions:
       contents: write
     name: Android N API 24 APK
@@ -194,6 +197,7 @@ jobs:
   core-tests:
     name: Portable core tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -205,6 +209,7 @@ jobs:
     needs: [version-policy]
     name: PSP CFW EBOOT
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     container:
       image: pspdev/pspdev:latest
     steps:
@@ -227,6 +232,7 @@ jobs:
     needs: [version-policy]
     name: Native Windows x64 C++ application
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -281,6 +287,7 @@ jobs:
     name: Windows x64 launch and screenshot tests
     needs: [windows-x64]
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -334,6 +341,7 @@ jobs:
     name: PPSSPP boot smoke test
     needs: [psp]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -388,7 +396,7 @@ jobs:
             echo "PPSSPP booted EBOOT.PBP and shut down cleanly after the 20-second smoke-test window."
           ' _ "$EBOOT_PATH"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: ppsspp-smoke-log
           path: ppsspp-smoke.log
@@ -398,6 +406,7 @@ jobs:
     name: PPSSPP screenshot at ${{ matrix.delay }}s
     needs: [psp]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -466,7 +475,7 @@ jobs:
             echo "Verified visible FPS counter in ${width}x${height} screenshot at ${1}s."
           ' _ "$CAPTURE_DELAY" "$EBOOT_PATH"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: ppsspp-screenshot-${{ matrix.delay }}s
           path: |
@@ -478,6 +487,7 @@ jobs:
   publish-release:
     name: Publish combined Windows, Android and PSP release
     needs: [version-policy, windows-x64, android, psp]
+    timeout-minutes: 10
     if: >-
       (github.event_name == 'workflow_dispatch' ||
        github.ref == 'refs/heads/main' ||
