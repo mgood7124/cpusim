@@ -214,31 +214,31 @@ jobs:
 
   windows-x64:
     needs: [version-policy]
-    name: Windows x64 WPF application
+    name: Native Windows x64 C++ application
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-      - name: Configure native x64 core bridge
-        run: cmake -S . -B build -A x64 -DCPUSIM_BUILD_TESTS=ON -DCPUSIM_BUILD_DESKTOP=OFF -DCPUSIM_BUILD_WPF_NATIVE=ON
-      - name: Build native bridge and core tests
+      - name: Configure native Windows application and core tests
+        run: cmake -S . -B build -A x64 -DCPUSIM_BUILD_TESTS=ON -DCPUSIM_BUILD_DESKTOP=OFF -DCPUSIM_BUILD_WPF_NATIVE=OFF -DCPUSIM_BUILD_WINDOWS=ON
+      - name: Build native C++ application and core tests
         run: cmake --build build --config Release --parallel
-      - name: Publish self-contained WPF application
-        run: dotnet publish platform/windows/CPUSim.Wpf/CPUSim.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:NativeBridgePath="${{ github.workspace }}/build/Release/cpusim_native.dll" -o dist/windows-x64
-      - name: Bundle native simulator
+      - name: Run native core tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Stage standalone Windows executable
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force dist/windows-x64 | Out-Null
+          $exe = "build/Release/CPUSim.exe"
+          if (-not (Test-Path $exe)) { throw "Native Windows executable was not produced: $exe" }
+          if ((Get-Item $exe).Length -lt 100000) { throw "Native CPUSim.exe is unexpectedly small." }
+          Copy-Item $exe dist/windows-x64/CPUSim.exe
           Copy-Item README.md dist/windows-x64/README.txt
-          if ((Get-Item dist/windows-x64/CPUSim.exe).Length -lt 10000000) { throw 'Single-file CPUSim.exe is unexpectedly small; runtime or native bridge may be missing.' }
-          Copy-Item dist/windows-x64/CPUSim.exe CPUSim.exe
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-windows-x64
-          path: CPUSim.exe
+          path: dist/windows-x64/CPUSim.exe
 
   windows-test:
     name: Windows x64 launch and screenshot tests
