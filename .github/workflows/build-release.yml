@@ -16,6 +16,8 @@ permissions:
 
 jobs:
   android:
+    permissions:
+      contents: write
     name: Android N API 24 APK
     runs-on: ubuntu-latest
     outputs:
@@ -414,6 +416,8 @@ jobs:
           if-no-files-found: error
 
   publish-windows:
+    permissions:
+      contents: write
     name: Publish Windows x64 release
     needs: [windows-x64]
     if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.windows-x64.result == 'success'
@@ -507,6 +511,8 @@ jobs:
           files: release/*
 
   publish-android:
+    permissions:
+      contents: write
     name: Publish Android release
     needs: [android]
     if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.android.result == 'success'
