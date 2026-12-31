@@ -151,6 +151,31 @@ jobs:
           name: cpusim-psp
           path: dist/psp/
 
+  windows-x64:
+    name: Windows 64-bit executable
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Configure x64 build
+        run: cmake -S . -B build -A x64 -DCPUSIM_BUILD_TESTS=ON -DCPUSIM_BUILD_DESKTOP=ON
+      - name: Build executable and tests
+        run: cmake --build build --config Release --parallel
+      - name: Run portable tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package Windows x64 executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/windows-x64 | Out-Null
+          Copy-Item build/Release/cpusim.exe dist/windows-x64/cpusim.exe
+          Copy-Item README.md dist/windows-x64/README.txt
+          Compress-Archive -Path dist/windows-x64/* -DestinationPath cpusim-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpusim-windows-x64
+          path: cpusim-windows-x64.zip
+
   ppsspp:
     name: PPSSPP emulator smoke test
     needs: [psp]
@@ -230,6 +255,53 @@ jobs:
             ppsspp-smoke.log
             ppsspp-screenshot-*.png
           if-no-files-found: ignore
+
+  publish-windows:
+    name: Publish Windows x64 release
+    needs: [windows-x64, core-tests]
+    if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.windows-x64.result == 'success' && needs.core-tests.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Final latest-commit gate
+        if: github.ref_type == 'branch'
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" || { echo "Ref moved; refusing to publish stale Windows package"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-windows-x64
+          path: dist/windows-x64
+      - name: Prepare Windows release assets and manifest
+        env:
+          SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -s dist/windows-x64/cpusim-windows-x64.zip
+          mkdir -p release
+          cp dist/windows-x64/cpusim-windows-x64.zip release/cpusim-windows-x64.zip
+          WINDOWS_SHA256="$(sha256sum release/cpusim-windows-x64.zip | cut -d' ' -f1)"
+          jq -n \
+            --arg version "$REF_NAME" \
+            --arg commit "$SHA" \
+            --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg windows_url "https://github.com/$REPOSITORY/releases/download/build-windows-$SHA/cpusim-windows-x64.zip" \
+            --arg windows_sha "$WINDOWS_SHA256" \
+            --arg release "https://github.com/$REPOSITORY/releases/tag/build-windows-$SHA" \
+            '{schema:1,platform:"windows-x64",version:$version,commit:$commit,published_at:$published_at,assets:{windows_x64:$windows_url},sha256:{windows_x64:$windows_sha},release:$release}' \
+            > release/update-manifest.json
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-windows-${{ github.sha }}
+          name: ${{ startsWith(github.ref, 'refs/heads/feature/') && '[windows] [feature/experemental] ' || '[windows] ' }}CPUSim ${{ github.ref_name }} (${{ github.sha }})
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ startsWith(github.ref, 'refs/heads/feature/') }}
+          make_latest: false
+          files: release/*
 
   publish-psp:
     name: Publish PSP release

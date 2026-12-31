@@ -1,5 +1,9 @@
 # CPUSim — portable 2D logic simulator
 
+## Windows x64 desktop build
+
+The Windows x64 package includes `cpusim.exe`, a native 64-bit command-line runner for the shared portable simulation core. It can load an existing `.cps` project, advance it by a requested number of ticks, print gate/wire/tick status, and save the resulting project. Example: `cpusim.exe circuit.cps --ticks 100 --save result.cps`. Run `cpusim.exe --help` for options. This is a headless desktop runner, not yet a graphical Windows editor; Android and PSP remain the graphical frontends.
+
 CPUSim targets Android 7.0 (API 24+) and PlayStation Portable custom firmware (PSP CFW). Both frontends use the same portable C++11 simulation engine and the same project file format. A feature being absent from a frontend does not necessarily mean the engine cannot do it: the frontend must also provide controls, rendering, storage access and platform integration.
 
 ## Shared architecture and compatibility policy
