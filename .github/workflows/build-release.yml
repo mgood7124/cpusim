@@ -558,6 +558,8 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             release/CPUSim.exe
+            release/demo/Basic-Logic.cps
+            release/demo/README.txt
             release/cpusim-android.zip
             release/cpusim-psp.zip
             release/README.txt
