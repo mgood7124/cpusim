@@ -134,7 +134,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
 HMENU make_menu(){HMENU root=CreateMenu(),file=CreatePopupMenu(),sim=CreatePopupMenu(),view=CreatePopupMenu();
-    AppendMenuW(file,MF_STRING,ID_OPEN,L"&Open...\tCtrl+O");AppendMenuW(file,MF_STRING,ID_SAVE,L"&Save...\tCtrl+S");AppendMenuW(root,MF_POPUP,(UINT_PTR)file,L"&File");
+    AppendMenuW(file,MF_STRING,ID_DEMO,L"Load built-in demo");AppendMenuW(file,MF_SEPARATOR,0,nullptr);AppendMenuW(file,MF_STRING,ID_OPEN,L"&Open...\tCtrl+O");AppendMenuW(file,MF_STRING,ID_SAVE,L"&Save...\tCtrl+S");AppendMenuW(root,MF_POPUP,(UINT_PTR)file,L"&File");
     AppendMenuW(sim,MF_STRING,ID_STEP,L"&Step");AppendMenuW(sim,MF_STRING,ID_RUN,L"&Run / Pause");AppendMenuW(sim,MF_STRING,ID_RESET,L"&Reset");AppendMenuW(root,MF_POPUP,(UINT_PTR)sim,L"&Simulation");
     AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"&Desktop / Resizable");AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"&PSP (480 x 272)");AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"&Android (412 x 915)");AppendMenuW(root,MF_POPUP,(UINT_PTR)view,L"&Window");return root;}
 }
