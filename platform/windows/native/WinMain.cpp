@@ -135,9 +135,15 @@ void render(HWND hwnd,HDC dc){
     }
     const COLORREF colors[]={rgb(40,115,190),rgb(45,155,105),rgb(120,85,180),rgb(195,115,35),rgb(170,145,45),rgb(180,75,75),rgb(85,100,180),rgb(35,135,130),rgb(65,125,145),rgb(90,100,110)};
     for(int i=0;i<snap.gate_count;i++){
-        const CsGate& g=snap.gates[i];int type=std::clamp((int)g.type,0,9);RECT box{points[i].x-20,points[i].y-13,points[i].x+20,points[i].y+13};
-        HBRUSH b=CreateSolidBrush(colors[type]);HPEN p=CreatePen(PS_SOLID,1,g.value?RGB(245,250,255):RGB(125,135,145));old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,8,8);SelectObject(dc,old);SelectObject(dc,ob);DeleteObject(p);DeleteObject(b);
-        wchar_t label[8];std::swprintf(label,sizeof(label)/sizeof(label[0]),L"%d",type);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));DrawTextW(dc,label,-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+        const CsGate& g=snap.gates[i];int type=std::clamp((int)g.type,0,9);
+        RECT box{points[i].x-30,points[i].y-16,points[i].x+30,points[i].y+16};
+        COLORREF face=g.value?rgb(34,145,91):colors[type];
+        HBRUSH b=CreateSolidBrush(face);HPEN p=CreatePen(PS_SOLID,g.value?2:1,g.value?rgb(155,255,205):rgb(125,145,165));
+        old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,9,9);
+        SelectObject(dc,old);SelectObject(dc,ob);DeleteObject(p);DeleteObject(b);
+        wchar_t label[CS_NAME+1]{};for(int q=0;q<CS_NAME&&g.name[q];q++)label[q]=(unsigned char)g.name[q];
+        if(!label[0])std::swprintf(label,sizeof(label)/sizeof(label[0]),L"%d",type);
+        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));DrawTextW(dc,label,-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
     }
     RECT status{0,client.bottom-STATUS_H,client.right,client.bottom};fill(dc,status,rgb(32,40,51));
     CsMemoryStats mem{};cs_memory_stats_get(&mem);
@@ -151,7 +157,26 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_ERASEBKGND:return 1;
     case WM_TIMER:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
-    case WM_LBUTTONUP:{int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);if(y<TOOLBAR_H){if(x<88)choose_file(hwnd,false);else if(x<172)choose_file(hwnd,true);else if(x<256){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);}else if(x<340)app->running=!app->running;else if(x<424){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);set_status(app,L"Simulation reset.");}InvalidateRect(hwnd,nullptr,FALSE);}return 0;}
+    case WM_LBUTTONUP:{
+        int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);RECT client{};GetClientRect(hwnd,&client);
+        if(y<TOOLBAR_H){
+            if(x<88)choose_file(hwnd,false);else if(x<172)choose_file(hwnd,true);
+            else if(x<256){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);}
+            else if(x<340)app->running=!app->running;
+            else if(x<424){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);set_status(app,L"Simulation reset.");}
+        }else if(y<client.bottom-STATUS_H){
+            CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
+            for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT){
+                int gx=80+snap.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+snap.gates[i].y*2-app->view_y;
+                if(abs(x-gx)<=34&&abs(y-gy)<=22){
+                    app->running=false;
+                    {std::lock_guard<std::mutex> l(app->sim_mutex);cs_set_input(&app->sim,i,!snap.gates[i].value);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
+                    set_status(app,L"Input toggled. Press Step or Run to propagate the change.");break;
+                }
+            }
+        }
+        InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    }
     case WM_COMMAND:switch(LOWORD(wp)){
       case ID_DEMO:load_demo(hwnd);return 0;case ID_OPEN:choose_file(hwnd,false);return 0;case ID_SAVE:choose_file(hwnd,true);return 0;
       case ID_STEP:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
