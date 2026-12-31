@@ -194,15 +194,16 @@ jobs:
           # emulator window/root at several points during the boot window.
           xvfb-run -a bash -o pipefail -c '
             set -euo pipefail
-            flatpak run --filesystem=host org.ppsspp.PPSSPP "$1" 2>&1 | tee ppsspp-smoke.log &
+            timeout --signal=INT --kill-after=5s 90s flatpak run --filesystem=host org.ppsspp.PPSSPP "$1" 2>&1 | tee ppsspp-smoke.log &
             emulator_pid=$!
-            for delay in 5 15 45; do
-              sleep "$delay"
-              import -window root "ppsspp-screenshot-${delay}s.png" || true
-            done &
+            (
+              for delay in 5 15 45; do
+                sleep "$delay"
+                import -window root "ppsspp-screenshot-${delay}s.png" || true
+              done
+            ) &
             capture_pid=$!
             set +e
-            timeout --signal=INT --kill-after=5s 90s tail --pid="$emulator_pid" -f /dev/null
             wait "$emulator_pid"
             emulator_status=$?
             set -e
