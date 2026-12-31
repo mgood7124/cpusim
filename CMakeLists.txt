@@ -46,12 +46,9 @@ if(WIN32 AND CPUSIM_BUILD_WINDOWS)
  add_executable(CPUSim WIN32 platform/windows/native/WinMain.cpp)
  target_link_libraries(CPUSim PRIVATE cpusim_core comdlg32 gdi32 user32)
  target_compile_definitions(CPUSim PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
- if(MSVC)
-  # Retain compatibility for developers who explicitly choose an MSVC toolchain.
+ # Clang-cl uses the Windows/MSVC ABI and CRT, with the static runtime selected
+ # for a self-contained executable. No MinGW startup objects or linker flags.
+ if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   set_property(TARGET CPUSim PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
- else()
-  # MinGW/Clang uses the Unicode GUI entry point and statically links its
-  # runtime so the release EXE does not require a separate MinGW runtime install.
-  target_link_options(CPUSim PRIVATE -municode -static)
  endif()
 endif()
