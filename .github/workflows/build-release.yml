@@ -209,17 +209,38 @@ jobs:
           cp dist/psp/PSP/GAME/cpusim/EBOOT.PBP "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP"
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=x11
           EBOOT_PATH="$(realpath "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP")"
-          set +e
-          xvfb-run -a timeout --signal=INT --kill-after=3s 20s flatpak run --filesystem=host org.ppsspp.PPSSPP "$EBOOT_PATH" > ppsspp-smoke.log 2>&1
-          status=$?
-          set -e
-          if [ "$status" -ne 124 ] && [ "$status" -ne 130 ]; then
-            cat ppsspp-smoke.log
-            echo "PPSSPP exited unexpectedly with status $status"
-            exit "$status"
-          fi
-          if grep -Eiq 'fatal error|failed to load executable|could not load.*(pbp|elf)' ppsspp-smoke.log; then cat ppsspp-smoke.log; exit 1; fi
-          echo "PPSSPP booted EBOOT.PBP for the 20-second smoke-test window."
+          xvfb-run -a bash -o pipefail -c '
+            set -euo pipefail
+            log="ppsspp-smoke.log"
+            setsid flatpak run --filesystem=host org.ppsspp.PPSSPP "$1" > "$log" 2>&1 &
+            emulator_pid=$!
+            ( sleep 35; kill -TERM -- "-$emulator_pid" 2>/dev/null || true ) &
+            watchdog_pid=$!
+            cleanup() {
+              kill -INT -- "-$emulator_pid" 2>/dev/null || true
+              for attempt in $(seq 1 80); do
+                kill -0 "$emulator_pid" 2>/dev/null || break
+                sleep 0.1
+              done
+              if kill -0 "$emulator_pid" 2>/dev/null; then
+                kill -TERM -- "-$emulator_pid" 2>/dev/null || true
+              fi
+              wait "$emulator_pid" 2>/dev/null || true
+              kill "$watchdog_pid" 2>/dev/null || true
+              wait "$watchdog_pid" 2>/dev/null || true
+            }
+            trap cleanup EXIT
+            sleep 20
+            cleanup
+            trap - EXIT
+            if grep -Eiq "fatal error|failed to load executable|could not load.*(pbp|elf)|terminate called|X connection.*broken" "$log"; then
+              cat "$log"
+              echo "PPSSPP boot or shutdown reported an error."
+              exit 1
+            fi
+            grep -Fq "Booted " "$log" || { cat "$log"; echo "PPSSPP did not report booting EBOOT.PBP."; exit 1; }
+            echo "PPSSPP booted EBOOT.PBP and shut down cleanly after the 20-second smoke-test window."
+          ' _ "$EBOOT_PATH"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
