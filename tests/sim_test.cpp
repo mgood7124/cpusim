@@ -898,7 +898,23 @@ static void test_render_snapshot_is_detached_and_validated() {
     assert(cs_render_snapshot_capture(&live,&snapshot));
 }
 
+
+static void test_compiled_in_basic_logic_demo(){
+ CsSim s;cs_init(&s);
+ assert(cs_load_builtin_demo(&s));
+ assert(cs_gate_count(&s)==4&&cs_wire_count(&s)==3);
+ assert(s.gates[0].type==CS_INPUT&&s.gates[1].type==CS_INPUT);
+ assert(s.gates[2].type==CS_AND&&s.gates[3].type==CS_OUTPUT);
+ assert(s.wires[0].from==0&&s.wires[0].to==2&&s.wires[0].input==0);
+ assert(s.wires[1].from==1&&s.wires[1].to==2&&s.wires[1].input==1);
+ assert(s.wires[2].from==2&&s.wires[2].to==3&&s.wires[2].input==0);
+ assert(cs_set_input(&s,0,1)&&cs_set_input(&s,1,1)&&cs_step(&s));
+ assert(cs_gate_value(&s,3)==1);
+ cs_reset(&s);assert(cs_gate_value(&s,3)==0);
+}
+
 int main() {
+    test_compiled_in_basic_logic_demo();
     test_optimizer_analysis_report();
     test_profiling_and_optimization_levels();
     test_advanced_redpiler_passes();
