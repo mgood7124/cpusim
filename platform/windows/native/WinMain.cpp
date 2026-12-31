@@ -71,7 +71,8 @@ void check_updates(HWND hwnd){
     if(GetFileAttributesW(script.c_str())==INVALID_FILE_ATTRIBUTES){
         set_status(app,L"Update.ps1 is missing. Reinstall the complete CPUSim package.");return;
     }
-    std::wstring command=L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \""+script+L"\" -Check -ProcessId "+std::to_wstring(GetCurrentProcessId())+L" -CurrentVersion 0.4.0 -CurrentCommit "+std::wstring(CPUSIM_BUILD_COMMIT);
+    std::wstring build_commit(CPUSIM_BUILD_COMMIT, CPUSIM_BUILD_COMMIT + std::char_traits<char>::length(CPUSIM_BUILD_COMMIT));
+    std::wstring command=L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \""+script+L"\" -Check -ProcessId "+std::to_wstring(GetCurrentProcessId())+L" -CurrentVersion 0.4.0 -CurrentCommit "+build_commit;
     STARTUPINFOW si{}; si.cb=sizeof(si); PROCESS_INFORMATION pi{};
     if(!CreateProcessW(nullptr,command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)){
         set_status(app,L"Could not start the update checker.");return;
