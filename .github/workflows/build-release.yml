@@ -241,6 +241,14 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+      # The runner's bundled Clang 20 is too old for the current MSVC STL,
+      # which explicitly requires Clang 22+. Install upstream LLVM Clang/LLD.
+      - name: Install upstream LLVM Clang 22 and LLD
+        uses: KyleMayes/install-llvm-action@v2
+        with:
+          version: "22.1.0"
+          arch: x64
+          cached: false
       - name: Set up Ninja
         uses: seanmiddleditch/gha-setup-ninja@v5
       - name: Configure with upstream LLVM Clang and Ninja
@@ -249,8 +257,10 @@ jobs:
           $clang = (Get-Command clang-cl.exe -ErrorAction Stop).Source
           $clangxx = $clang
           $lld = (Get-Command lld-link.exe -ErrorAction Stop).Source
-          Write-Host "Clang: $clang"
+          $version = (& $clang --version | Select-Object -First 1)
+          Write-Host "Clang: $version ($clang)"
           Write-Host "LLD: $lld"
+          if ($version -notmatch 'clang version 22\\.') { throw "Expected upstream LLVM Clang 22.x, got: $version" }
           cmake -S . -B build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             "-DCMAKE_C_COMPILER=$clang" `
