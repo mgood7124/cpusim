@@ -13,7 +13,24 @@ public partial class MainWindow : Window
   if(Environment.GetCommandLineArgs().Contains("--smoke-test",StringComparer.OrdinalIgnoreCase)){var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(2)};timer.Tick+=(_,_)=>{timer.Stop();Close();};timer.Start();}
  }catch(Exception ex){sim=IntPtr.Zero;Simulator.Handle=IntPtr.Zero;StatusText.Text="Startup failed";MetricsText.Text=ex.GetType().Name+": "+ex.Message;MessageBox.Show("CPUSim could not initialize.\n\n"+ex,"CPUSim startup error",MessageBoxButton.OK,MessageBoxImage.Error);}}
  private void WindowPreset_SelectionChanged(object sender,SelectionChangedEventArgs e){if(!IsLoaded||changingPreset||WindowPreset.SelectedItem is not ComboBoxItem item)return;ApplyPreset(item.Tag?.ToString()??"default");}
- private void ApplyPreset(string preset){if(!IsLoaded)return;changingPreset=true;try{double w=preset=="psp"?480:preset=="android"?412:640;double h=preset=="psp"?272:preset=="android"?915:480;double cw=Math.Max(0,ActualWidth-RootLayout.ActualWidth),ch=Math.Max(0,ActualHeight-RootLayout.ActualHeight),fixedRows=Math.Max(0,RootLayout.ActualHeight-Simulator.ActualHeight);if(preset=="android"){var area=SystemParameters.WorkArea;double maxW=Math.Max(320,area.Width-40-cw),maxH=Math.Max(240,area.Height-40-ch-fixedRows);double scale=Math.Min(1.0,Math.Min(maxW/w,maxH/h));w=Math.Floor(w*scale);h=Math.Floor(h*scale);}Width=w+cw;Height=h+fixedRows+ch;StatusText.Text=preset=="psp"?"PSP viewport preset":preset=="android"?"Android viewport preset (screen-fitted)": "Resizable desktop viewport";}finally{changingPreset=false;}}
+ private void ApplyPreset(string preset){if(!IsLoaded)return;changingPreset=true;try{
+  double viewportW=preset=="psp"?480:preset=="android"?412:640,viewportH=preset=="psp"?272:preset=="android"?915:480;
+  var area=SystemParameters.WorkArea;const double margin=20;
+  double chromeW=Math.Max(0,ActualWidth-RootLayout.ActualWidth),chromeH=Math.Max(0,ActualHeight-RootLayout.ActualHeight);
+  double fixedRows=Math.Max(0,RootLayout.ActualHeight-Simulator.ActualHeight);
+  double availableW=Math.Max(1,area.Width-(margin*2)-chromeW),availableH=Math.Max(1,area.Height-(margin*2)-chromeH-fixedRows);
+  if(preset=="android"||preset=="psp"){
+   double scale=Math.Min(1.0,Math.Min(availableW/viewportW,availableH/viewportH));
+   viewportW=Math.Floor(viewportW*scale);viewportH=Math.Floor(viewportH*scale);
+  }
+  Width=Math.Min(area.Width-(margin*2),viewportW+chromeW);
+  Height=Math.Min(area.Height-(margin*2),viewportH+fixedRows+chromeH);
+  // Keep the resized window fully inside the usable work area, including when
+  // the previous window position was on another monitor or partly off-screen.
+  Left=Math.Clamp(double.IsFinite(Left)?Left:area.Left+margin,area.Left+margin,Math.Max(area.Left+margin,area.Right-Width-margin));
+  Top=Math.Clamp(double.IsFinite(Top)?Top:area.Top+margin,area.Top+margin,Math.Max(area.Top+margin,area.Bottom-Height-margin));
+  StatusText.Text=preset=="psp"?"PSP viewport preset":preset=="android"?"Android viewport preset (screen-fitted)":"Resizable desktop viewport";
+ }finally{changingPreset=false;}}
  private void QueueSnapshotRefresh(){if(Dispatcher.HasShutdownStarted||Dispatcher.HasShutdownFinished||Interlocked.Exchange(ref refreshQueued,1)!=0)return;try{Dispatcher.BeginInvoke(()=>{try{RefreshSnapshot();}finally{Interlocked.Exchange(ref refreshQueued,0);}});}catch(InvalidOperationException){Interlocked.Exchange(ref refreshQueued,0);}}
  private void RefreshSnapshot(){if(disposed||sim==IntPtr.Zero)return;Native.cpusim_memory(sim,out uint current,out uint peak,out uint limit);Simulator.InvalidateVisual();MetricsText.Text=$"Ticks: {Native.cpusim_ticks(sim)} | Gates: {Native.cpusim_gate_count(sim)} | Wires: {Native.cpusim_wire_count(sim)} | Memory: {current/1048576.0:F1} / {limit/1048576.0:F0} MiB (peak {peak/1048576.0:F1} MiB)";}
  private async void Open_Click(object sender,RoutedEventArgs e){var d=new OpenFileDialog{Filter="CPUSim project (*.cps)|*.cps|All files (*.*)|*.*"};if(d.ShowDialog()==true)try{if(worker==null||!await worker.LoadAsync(d.FileName))MessageBox.Show("Could not load project.");else StatusText.Text=d.FileName;}catch(Exception ex){MessageBox.Show(ex.ToString());}}
