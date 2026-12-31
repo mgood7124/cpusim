@@ -149,6 +149,9 @@ jobs:
     name: Android application screenshot
     needs: [android]
     runs-on: ubuntu-latest
+    # Emulator startup can fail before an ADB device is registered. Never let
+    # this diagnostic-only job hold a workflow runner indefinitely.
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -162,11 +165,15 @@ jobs:
           test -n "$APK"
           echo "APK_PATH=$APK" >> "$GITHUB_ENV"
       - uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 10
         with:
           api-level: 28
           arch: x86
           profile: Nexus 6
+          emulator-boot-timeout: 180
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
+          disable-spellchecker: true
           script: |
             adb wait-for-device
             adb install -r "$APK_PATH"
