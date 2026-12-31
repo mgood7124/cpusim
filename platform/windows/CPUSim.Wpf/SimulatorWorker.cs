@@ -22,7 +22,7 @@ internal sealed class SimulatorWorker : IDisposable
         handle = nativeHandle;
         thread = new Thread(Loop) { IsBackground = true, Name = "CPUSim worker" };
         thread.Start();
-        Enqueue(() => Publish());
+        Enqueue(Publish);
     }
 
     public void SetRunning(bool value) { Enqueue(() => { running = value; Publish(); }); }
@@ -38,22 +38,40 @@ internal sealed class SimulatorWorker : IDisposable
 
     public Task<bool> SaveAsync(string path) => InvokeAsync(() => Native.cpusim_save(handle, path) != 0);
 
-    private void Enqueue(Action action)
+    private bool Enqueue(Action action)
     {
-        if (stopping) return;
-        try { commands.Add(action); wake.Set(); }
-        catch (InvalidOperationException) { }
+        if (stopping) return false;
+        try
+        {
+            commands.Add(action);
+            wake.Set();
+            return true;
+        }
+        catch (InvalidOperationException) { return false; }
+        catch (ObjectDisposedException) { return false; }
     }
 
     private Task<T> InvokeAsync<T>(Func<T> action)
     {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Enqueue(() =>
+        if (!Enqueue(() =>
         {
             try { completion.TrySetResult(action()); }
             catch (Exception ex) { completion.TrySetException(ex); }
-        });
+        }))
+            completion.TrySetCanceled();
         return completion.Task;
+    }
+
+    private void RaiseError(string message)
+    {
+        var handlers = WorkerError;
+        if (handlers == null) return;
+        foreach (Action<string> handler in handlers.GetInvocationList())
+        {
+            try { handler(message); }
+            catch { /* UI shutdown must never terminate the simulator worker. */ }
+        }
     }
 
     private void Publish()
@@ -61,31 +79,40 @@ internal sealed class SimulatorWorker : IDisposable
         if (Native.cpusim_capture(handle) == 0)
         {
             running = false;
-            WorkerError?.Invoke("Snapshot capture failed; simulation paused.");
+            RaiseError("Snapshot capture failed; simulation paused.");
+            return;
         }
-        else SnapshotReady?.Invoke();
+
+        var handlers = SnapshotReady;
+        if (handlers == null) return;
+        foreach (Action handler in handlers.GetInvocationList())
+        {
+            try { handler(); }
+            catch { /* A detached UI notification is best-effort. */ }
+        }
     }
 
     private void Loop()
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         long nextTick = clock.ElapsedMilliseconds;
-        while (!stopping)
+        while (true)
         {
             while (commands.TryTake(out var command))
             {
                 try { command(); }
-                catch (Exception ex) { WorkerError?.Invoke(ex.Message); }
+                catch (Exception ex) { RaiseError(ex.Message); }
             }
 
             if (stopping) break;
+
             long now = clock.ElapsedMilliseconds;
             if (running && now >= nextTick)
             {
                 if (Native.cpusim_step(handle) == 0)
                 {
                     running = false;
-                    WorkerError?.Invoke("Simulation stopped.");
+                    RaiseError("Simulation stopped.");
                 }
                 Publish();
                 nextTick = now + 16;
@@ -95,6 +122,14 @@ internal sealed class SimulatorWorker : IDisposable
             int wait = running ? (int)Math.Clamp(nextTick - now, 1, 16) : Timeout.Infinite;
             wake.WaitOne(wait);
         }
+
+        // Complete any command accepted just before shutdown. No accepted
+        // asynchronous operation is left waiting forever.
+        while (commands.TryTake(out var finalCommand))
+        {
+            try { finalCommand(); }
+            catch (Exception ex) { RaiseError(ex.Message); }
+        }
     }
 
     public void Dispose()
@@ -103,7 +138,8 @@ internal sealed class SimulatorWorker : IDisposable
         disposed = true;
         stopping = true;
         running = false;
-        wake.Set();
+        try { commands.CompleteAdding(); } catch (ObjectDisposedException) { }
+        try { wake.Set(); } catch (ObjectDisposedException) { }
         if (Thread.CurrentThread != thread) thread.Join();
         commands.Dispose();
         wake.Dispose();

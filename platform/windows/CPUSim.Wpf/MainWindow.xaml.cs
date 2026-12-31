@@ -22,12 +22,26 @@ public partial class MainWindow : Window
 
         Simulator.Handle = sim;
         worker = new SimulatorWorker(sim);
-        worker.SnapshotReady += () => Dispatcher.BeginInvoke(RefreshSnapshot);
-        worker.WorkerError += message => Dispatcher.BeginInvoke(() =>
+        worker.SnapshotReady += () =>
         {
-            StatusText.Text = message;
-            RunButton.Content = "Run";
-        });
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            try { Dispatcher.BeginInvoke(RefreshSnapshot); }
+            catch (InvalidOperationException) { }
+        };
+        worker.WorkerError += message =>
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            try
+            {
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (disposed) return;
+                    StatusText.Text = message;
+                    RunButton.Content = "Run";
+                });
+            }
+            catch (InvalidOperationException) { }
+        };
         RefreshSnapshot();
     }
 
