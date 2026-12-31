@@ -437,7 +437,7 @@ jobs:
             --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg windows_url "https://github.com/$REPOSITORY/releases/download/build-windows-v$CPUSIM_VERSION-$SHA/CPUSim.exe" \
             --arg windows_sha "$WINDOWS_SHA256" \
-            --arg release "https://github.com/$REPOSITORY/releases/tag/build-windows-$SHA" \
+            --arg release "https://github.com/$REPOSITORY/releases/tag/build-windows-v$CPUSIM_VERSION-$SHA" \
             '{schema:1,platform:"windows-x64",version:$version,commit:$commit,published_at:$published_at,assets:{windows_x64:$windows_url},sha256:{windows_x64:$windows_sha},release:$release}' \
             > release/update-manifest.json
       - uses: softprops/action-gh-release@v2
@@ -478,12 +478,12 @@ jobs:
           (cd dist/cpusim-psp && zip -qr ../../release/cpusim-psp.zip .)
           PSP_SHA256="$(sha256sum release/cpusim-psp.zip | cut -d' ' -f1)"
           jq -n \
-            --arg version "$REF_NAME" \
+            --arg version "$CPUSIM_VERSION" \
             --arg commit "$SHA" \
             --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg psp_url "https://github.com/$REPOSITORY/releases/download/build-psp-v$CPUSIM_VERSION-$SHA/cpusim-psp.zip" \
             --arg psp_sha "$PSP_SHA256" \
-            --arg release "https://github.com/$REPOSITORY/releases/tag/build-psp-$SHA" \
+            --arg release "https://github.com/$REPOSITORY/releases/tag/build-psp-v$CPUSIM_VERSION-$SHA" \
             '{schema:1,platform:"psp",version:$version,commit:$commit,published_at:$published_at,assets:{psp:$psp_url},sha256:{psp:$psp_sha},release:$release}' \
             > release/update-manifest.json
       - uses: softprops/action-gh-release@v2
@@ -525,12 +525,12 @@ jobs:
           cp dist/android/cpusim-android.zip release/cpusim-android.zip
           ANDROID_SHA256="$(sha256sum release/cpusim-android.zip | cut -d' ' -f1)"
           jq -n \
-            --arg version "$REF_NAME" \
+            --arg version "$CPUSIM_VERSION" \
             --arg commit "$SHA" \
             --arg published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg android_url "https://github.com/$REPOSITORY/releases/download/build-android-v$CPUSIM_VERSION-$SHA/cpusim-android.zip" \
             --arg android_sha "$ANDROID_SHA256" \
-            --arg release "https://github.com/$REPOSITORY/releases/tag/build-android-$SHA" \
+            --arg release "https://github.com/$REPOSITORY/releases/tag/build-android-v$CPUSIM_VERSION-$SHA" \
             '{schema:1,platform:"android",version:$version,commit:$commit,published_at:$published_at,assets:{android:$android_url},sha256:{android:$android_sha},release:$release}' \
             > release/update-manifest.json
       - uses: softprops/action-gh-release@v2
