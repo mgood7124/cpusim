@@ -257,7 +257,7 @@ jobs:
         run: |
           $app = (Resolve-Path dist/windows-x64/CPUSim.exe).Path
           $working = (Resolve-Path dist/windows-x64).Path
-          $process = Start-Process -FilePath $app -ArgumentList '--smoke-test' -WorkingDirectory $working -PassThru
+          $process = Start-Process -FilePath $app -ArgumentList '--smoke-test-demo' -WorkingDirectory $working -PassThru
           if (-not $process.WaitForExit(15000)) {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
             throw 'CPUSim.exe did not complete its startup smoke test within 15 seconds.'
@@ -265,7 +265,7 @@ jobs:
           if ($process.ExitCode -ne 0) {
             throw "CPUSim.exe exited with code $($process.ExitCode)."
           }
-          Write-Host 'CPUSim.exe launched, initialized its native simulator, rendered its initial window, and closed cleanly.'
+          Write-Host 'CPUSim.exe launched, loaded the bundled demo project, rendered it, and closed cleanly.'
       - name: Capture Windows application screenshot
         shell: pwsh
         run: |

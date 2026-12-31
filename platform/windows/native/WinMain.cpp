@@ -28,7 +28,7 @@ struct App {
     std::atomic<bool> running{false}, stopping{false};
     std::thread worker;
     HWND hwnd=nullptr;
-    bool smoke=false;
+    bool smoke=false, smoke_demo=false;
     int preset=0;
     unsigned long long ticks=0;
     std::wstring status=L"Ready";
@@ -139,13 +139,13 @@ HMENU make_menu(){HMENU root=CreateMenu(),file=CreatePopupMenu(),sim=CreatePopup
     AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"&Desktop / Resizable");AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"&PSP (480 x 272)");AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"&Android (412 x 915)");AppendMenuW(root,MF_POPUP,(UINT_PTR)view,L"&Window");return root;}
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
-    App state;app=&state;state.smoke=command&&wcsstr(command,L"--smoke-test");
+    App state;app=&state;state.smoke=command&&wcsstr(command,L"--smoke-test");state.smoke_demo=command&&wcsstr(command,L"--smoke-test-demo");
     SetProcessDPIAware();
     cs_init(&state.sim);cs_render_snapshot_capture(&state.sim,&state.snapshot);
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
     if(!RegisterClassW(&wc))return 2;
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,make_menu(),instance,nullptr);
-    if(!hwnd)return 3;state.hwnd=hwnd;ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);
+    if(!hwnd)return 3;state.hwnd=hwnd;ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);if(state.smoke_demo)load_demo(hwnd);
     state.worker=std::thread(worker_loop,&state);
     if(state.smoke)SetTimer(hwnd,99,2000,nullptr);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(msg.message==WM_TIMER&&msg.wParam==99){DestroyWindow(hwnd);continue;}TranslateMessage(&msg);DispatchMessageW(&msg);}
