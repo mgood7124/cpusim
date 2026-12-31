@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 namespace CPUSim;
 [StructLayout(LayoutKind.Sequential)] internal struct NativeGate{public int X,Y,Type,Value;}
