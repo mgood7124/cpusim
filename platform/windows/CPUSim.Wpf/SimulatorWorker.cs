@@ -47,8 +47,8 @@ internal sealed class SimulatorWorker : IDisposable
             wake.Set();
             return true;
         }
-        catch (InvalidOperationException) { return false; }
         catch (ObjectDisposedException) { return false; }
+        catch (InvalidOperationException) { return false; }
     }
 
     private Task<T> InvokeAsync<T>(Func<T> action)
