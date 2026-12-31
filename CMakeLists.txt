@@ -45,9 +45,13 @@ option(CPUSIM_BUILD_WINDOWS "Build the native Windows GUI application" OFF)
 if(WIN32 AND CPUSIM_BUILD_WINDOWS)
  add_executable(CPUSim WIN32 platform/windows/native/WinMain.cpp)
  target_link_libraries(CPUSim PRIVATE cpusim_core comdlg32 gdi32 user32)
+ target_compile_definitions(CPUSim PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
  if(MSVC)
-  # Static CRT: the published EXE does not depend on a separately installed VC++ runtime.
+  # Retain compatibility for developers who explicitly choose an MSVC toolchain.
   set_property(TARGET CPUSim PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-  target_compile_definitions(CPUSim PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+ else()
+  # MinGW/Clang uses the Unicode GUI entry point and statically links its
+  # runtime so the release EXE does not require a separate MinGW runtime install.
+  target_link_options(CPUSim PRIVATE -municode -static)
  endif()
 endif()
