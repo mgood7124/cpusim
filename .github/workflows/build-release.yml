@@ -318,15 +318,13 @@ jobs:
             test "$width" -ge 480 && test "$height" -ge 272
             ocr="$(tesseract "$image" stdout --psm 6 2>/dev/null || true)"
             printf "%s\\n" "$ocr" > ppsspp-screenshot-ocr.txt
-            # The title is not consistently legible at PSP resolution. Validate
-            # stable in-screen UI labels instead of requiring OCR to read "CPUSim".
-            if ! grep -Eiq "CORE" <<< "$ocr" ||
-               ! grep -Eiq "SELECTION|BLOCKED|MiB|TICKS|GATE" <<< "$ocr"; then
-              echo "Screenshot did not contain enough recognizable simulator UI markers."
+            # FPS is a required, visible runtime metric on the PSP workspace.
+            if ! grep -Eiq "FPS" <<< "$ocr"; then
+              echo "Screenshot did not contain the required visible FPS counter."
               cat ppsspp-screenshot-ocr.txt
               exit 1
             fi
-            echo "Verified simulator UI markers in ${width}x${height} screenshot at ${1}s."
+            echo "Verified visible FPS counter in ${width}x${height} screenshot at ${1}s."
           ' _ "$CAPTURE_DELAY" "$EBOOT_PATH"
       - uses: actions/upload-artifact@v4
         if: always()
