@@ -26,5 +26,10 @@ option(CPUSIM_BUILD_WPF_NATIVE "Build the native core bridge used by the WPF fro
 if(WIN32 AND CPUSIM_BUILD_WPF_NATIVE)
  add_library(cpusim_native SHARED core/sim.cpp platform/windows/native/NativeBridge.cpp)
  target_include_directories(cpusim_native PUBLIC core)
+ # Keep the native bridge self-contained: end users should not need to install
+ # the Visual C++ redistributable just to load cpusim_native.dll.
+ if(MSVC)
+  set_property(TARGET cpusim_native PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+ endif()
  set_target_properties(cpusim_native PROPERTIES OUTPUT_NAME cpusim_native)
 endif()

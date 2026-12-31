@@ -5,7 +5,7 @@ namespace CPUSim;
 
 public partial class MainWindow : Window
 {
-    private readonly IntPtr sim;
+    private IntPtr sim;
     private SimulatorWorker? worker;
     private bool disposed;
     private int refreshQueued;
@@ -13,48 +13,57 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        sim = Native.cpusim_create();
-        if (sim == IntPtr.Zero)
+        try
         {
-            MessageBox.Show("Could not allocate simulator state.", "CPUSim", MessageBoxButton.OK, MessageBoxImage.Error);
-            Close();
-            return;
-        }
+            sim = Native.cpusim_create();
+            if (sim == IntPtr.Zero)
+                throw new InvalidOperationException("The native simulator returned an empty handle. Check that cpusim_native.dll is present beside CPUSim.exe.");
 
-        Simulator.Handle = sim;
-        worker = new SimulatorWorker(sim);
-        worker.SnapshotReady += QueueSnapshotRefresh;
-        worker.WorkerError += message =>
-        {
-            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
-            try
+            Simulator.Handle = sim;
+            worker = new SimulatorWorker(sim);
+            worker.SnapshotReady += QueueSnapshotRefresh;
+            worker.WorkerError += message =>
             {
-                Dispatcher.BeginInvoke(() =>
+                if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+                try
                 {
-                    if (disposed) return;
-                    StatusText.Text = message;
-                    RunButton.Content = "Run";
-                });
-            }
-            catch (InvalidOperationException) { }
-        };
-        RefreshSnapshot();
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (disposed) return;
+                        StatusText.Text = message;
+                        RunButton.Content = "Run";
+                    });
+                }
+                catch (InvalidOperationException) { }
+            };
+            RefreshSnapshot();
 
-        // CI uses this switch to exercise real WPF/native startup and orderly
-        // shutdown on a Windows runner, rather than treating compilation as
-        // proof that the published executable can launch.
-        if (Environment.GetCommandLineArgs().Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
+            // CI startup smoke test exercises native initialization and orderly shutdown.
+            if (Environment.GetCommandLineArgs().Contains("--smoke-test", StringComparer.OrdinalIgnoreCase))
+            {
+                var smokeExit = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(2)
+                };
+                smokeExit.Tick += (_, _) =>
+                {
+                    smokeExit.Stop();
+                    Close();
+                };
+                smokeExit.Start();
+            }
+        }
+        catch (Exception ex)
         {
-            var smokeExit = new System.Windows.Threading.DispatcherTimer
-            {
-                Interval = TimeSpan.FromSeconds(2)
-            };
-            smokeExit.Tick += (_, _) =>
-            {
-                smokeExit.Stop();
-                Close();
-            };
-            smokeExit.Start();
+            sim = IntPtr.Zero;
+            Simulator.Handle = IntPtr.Zero;
+            StatusText.Text = "Startup failed";
+            MetricsText.Text = ex.GetType().Name + ": " + ex.Message;
+            MessageBox.Show(
+                "CPUSim could not initialize its native simulator.\n\n" + ex,
+                "CPUSim startup error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
     }
 
@@ -95,7 +104,7 @@ public partial class MainWindow : Window
                     MessageBox.Show("Could not load project.", "CPUSim", MessageBoxButton.OK, MessageBoxImage.Warning);
                 else StatusText.Text = dialog.FileName;
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "CPUSim", MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex) { MessageBox.Show(ex.ToString(), "CPUSim", MessageBoxButton.OK, MessageBoxImage.Error); }
         }
     }
 
@@ -110,7 +119,7 @@ public partial class MainWindow : Window
                     MessageBox.Show("Could not save project.", "CPUSim", MessageBoxButton.OK, MessageBoxImage.Warning);
                 else StatusText.Text = "Saved " + dialog.FileName;
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "CPUSim", MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex) { MessageBox.Show(ex.ToString(), "CPUSim", MessageBoxButton.OK, MessageBoxImage.Error); }
         }
     }
 
@@ -132,13 +141,17 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        if (!disposed && sim != IntPtr.Zero)
+        if (!disposed)
         {
             disposed = true;
             Simulator.Handle = IntPtr.Zero;
             worker?.Dispose();
             worker = null;
-            Native.cpusim_destroy(sim);
+            if (sim != IntPtr.Zero)
+            {
+                Native.cpusim_destroy(sim);
+                sim = IntPtr.Zero;
+            }
         }
         base.OnClosed(e);
     }

@@ -7,7 +7,13 @@
 #define API extern "C"
 #endif
 struct NativeSim { CsSim sim; CsRenderSnapshot snapshot; std::mutex mutex; };
-API void* cpusim_create(){ NativeSim* n=new(std::nothrow) NativeSim(); if(!n)return nullptr; cs_init(&n->sim); cs_render_snapshot_capture(&n->sim,&n->snapshot); return n; }
+API void* cpusim_create(){
+ NativeSim* n=new(std::nothrow) NativeSim();
+ if(!n)return nullptr;
+ try { cs_init(&n->sim); cs_render_snapshot_capture(&n->sim,&n->snapshot); }
+ catch (...) { delete n; return nullptr; }
+ return n;
+}
 API void cpusim_destroy(void* p){ delete static_cast<NativeSim*>(p); }
 API int cpusim_load(void* p,const char* path){if(!p||!path)return 0;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);return cs_load(&n->sim,path);}
 API int cpusim_save(void* p,const char* path){if(!p||!path)return 0;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);return cs_save(&n->sim,path);}
