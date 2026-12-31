@@ -33,6 +33,7 @@ struct App {
     HWND hwnd=nullptr;
     bool smoke=false, smoke_demo=false, demo_loaded=false;
     int preset=0;
+    int view_x=0,view_y=0;
     unsigned long long ticks=0;
     std::wstring status=L"Ready";
 };
@@ -122,10 +123,16 @@ void render(HWND hwnd,HDC dc){
 
     CsRenderSnapshot snap{};{std::lock_guard<std::mutex> lock(app->sim_mutex);snap=app->snapshot;}
     POINT points[CS_MAX_GATES]{};
-    for(int i=0;i<snap.gate_count;i++)points[i]={80+snap.gates[i].x*2,TOOLBAR_H+45+snap.gates[i].y*2};
-    HPEN wire=CreatePen(PS_SOLID,2,rgb(107,133,151));old=SelectObject(dc,wire);
-    for(int i=0;i<snap.wire_count;i++){int f=snap.wires[i].from,t=snap.wires[i].to;if(f>=0&&f<snap.gate_count&&t>=0&&t<snap.gate_count){MoveToEx(dc,points[f].x,points[f].y,nullptr);LineTo(dc,points[t].x,points[t].y);}}
-    SelectObject(dc,old);DeleteObject(wire);
+    for(int i=0;i<snap.gate_count;i++)points[i]={80+snap.gates[i].x*2-app->view_x,TOOLBAR_H+45+snap.gates[i].y*2-app->view_y};
+    for(int i=0;i<snap.wire_count;i++){
+        int f=snap.wires[i].from,t=snap.wires[i].to;
+        if(f>=0&&f<snap.gate_count&&t>=0&&t<snap.gate_count){
+            bool active=snap.gates[f].value!=0;
+            HPEN wire=CreatePen(PS_SOLID,active?4:2,active?rgb(75,220,145):rgb(83,105,125));
+            old=SelectObject(dc,wire);MoveToEx(dc,points[f].x,points[f].y,nullptr);LineTo(dc,points[t].x,points[t].y);
+            SelectObject(dc,old);DeleteObject(wire);
+        }
+    }
     const COLORREF colors[]={rgb(40,115,190),rgb(45,155,105),rgb(120,85,180),rgb(195,115,35),rgb(170,145,45),rgb(180,75,75),rgb(85,100,180),rgb(35,135,130),rgb(65,125,145),rgb(90,100,110)};
     for(int i=0;i<snap.gate_count;i++){
         const CsGate& g=snap.gates[i];int type=std::clamp((int)g.type,0,9);RECT box{points[i].x-20,points[i].y-13,points[i].x+20,points[i].y+13};
@@ -140,7 +147,7 @@ void render(HWND hwnd,HDC dc){
 LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_CREATE: SetTimer(hwnd,TIMER_FRAME,33,nullptr);return 0;
-    case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(hwnd,&ps);render(hwnd,dc);EndPaint(hwnd,&ps);return 0;}
+    case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(hwnd,&ps);RECT r{};GetClientRect(hwnd,&r);HDC back=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,std::max(1,r.right),std::max(1,r.bottom));HGDIOBJ prior=SelectObject(back,bitmap);render(hwnd,back);BitBlt(dc,0,0,r.right,r.bottom,back,0,0,SRCCOPY);SelectObject(back,prior);DeleteObject(bitmap);DeleteDC(back);EndPaint(hwnd,&ps);return 0;}
     case WM_ERASEBKGND:return 1;
     case WM_TIMER:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
@@ -152,7 +159,15 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:preset(hwnd,2);return 0;case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
-    case WM_SIZE:update_window_title(hwnd);InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    case WM_SIZE:{
+        update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max(1,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    }
+    case WM_MOUSEWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);app->view_y=std::clamp(app->view_y-(delta/WHEEL_DELTA)*72,0,4096);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+    case WM_HSCROLL:case WM_VSCROLL:{
+        bool horizontal=msg==WM_HSCROLL;int& pos=horizontal?app->view_x:app->view_y;SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_ALL;GetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si);
+        switch(LOWORD(wp)){case SB_LINELEFT:case SB_LINEUP:pos=std::max(0,pos-32);break;case SB_LINERIGHT:case SB_LINEDOWN:pos+=32;break;case SB_PAGELEFT:case SB_PAGEUP:pos=std::max(0,pos-(int)si.nPage);break;case SB_PAGERIGHT:case SB_PAGEDOWN:pos+=(int)si.nPage;break;case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=si.nTrackPos;break;case SB_TOP:pos=0;break;case SB_BOTTOM:pos=si.nMax;break;}
+        pos=std::clamp(pos,0,4096);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    }
     case WM_DESTROY:KillTimer(hwnd,TIMER_FRAME);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(hwnd,msg,wp,lp);
@@ -168,7 +183,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     cs_init(&state.sim);cs_render_snapshot_capture(&state.sim,&state.snapshot);
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
     if(!RegisterClassW(&wc))return 2;
-    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,make_menu(),instance,nullptr);
+    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_HSCROLL|WS_VSCROLL,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,make_menu(),instance,nullptr);
     if(!hwnd)return 3;state.hwnd=hwnd;ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo&&!load_demo(hwnd)){DestroyWindow(hwnd);return 4;}
     state.worker=std::thread(worker_loop,&state);
     if(state.smoke)SetTimer(hwnd,99,2000,nullptr);
