@@ -211,6 +211,7 @@ jobs:
         run: |
           Copy-Item README.md dist/windows-x64/README.txt
           if ((Get-Item dist/windows-x64/CPUSim.exe).Length -lt 10000000) { throw 'Single-file CPUSim.exe is unexpectedly small; runtime or native bridge may be missing.' }
+          Copy-Item dist/windows-x64/CPUSim.exe CPUSim.exe
       - name: Launch published WPF executable
         shell: pwsh
         run: |
@@ -254,7 +255,7 @@ jobs:
         with:
           name: cpusim-windows-x64
           path: |
-            dist/windows-x64/CPUSim.exe
+            CPUSim.exe
             cpusim-windows-screenshot.png
 
   ppsspp-smoke:
