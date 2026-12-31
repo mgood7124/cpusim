@@ -106,11 +106,11 @@ void render(HWND hwnd,HDC dc){
     for(int i=0;i<snap.gate_count;i++){
         const CsGate& g=snap.gates[i];int type=std::clamp((int)g.type,0,9);RECT box{points[i].x-20,points[i].y-13,points[i].x+20,points[i].y+13};
         HBRUSH b=CreateSolidBrush(colors[type]);HPEN p=CreatePen(PS_SOLID,1,g.value?RGB(245,250,255):RGB(125,135,145));old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,8,8);SelectObject(dc,old);SelectObject(dc,ob);DeleteObject(p);DeleteObject(b);
-        wchar_t label[8];swprintf_s(label,L"%d",type);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));DrawTextW(dc,label,-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+        wchar_t label[8];std::swprintf(label,sizeof(label)/sizeof(label[0]),L"%d",type);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));DrawTextW(dc,label,-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
     }
     RECT status{0,client.bottom-STATUS_H,client.right,client.bottom};fill(dc,status,rgb(32,40,51));
     CsMemoryStats mem{};cs_memory_stats_get(&mem);
-    wchar_t metrics[256];swprintf_s(metrics,L"Ticks: %llu   Gates: %d   Wires: %d   Memory: %.1f / %.0f MiB (peak %.1f MiB)     %s",snap.ticks,snap.gate_count,snap.wire_count,mem.current_bytes/1048576.0,mem.limit_bytes/1048576.0,mem.peak_bytes/1048576.0,app->status.c_str());
+    wchar_t metrics[256];std::swprintf(metrics,sizeof(metrics)/sizeof(metrics[0]),L"Ticks: %llu   Gates: %d   Wires: %d   Memory: %.1f / %.0f MiB (peak %.1f MiB)     %s",snap.ticks,snap.gate_count,snap.wire_count,mem.current_bytes/1048576.0,mem.limit_bytes/1048576.0,mem.peak_bytes/1048576.0,app->status.c_str());
     text(dc,10,client.bottom-22,metrics,rgb(205,215,225),12);
 }
 LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
