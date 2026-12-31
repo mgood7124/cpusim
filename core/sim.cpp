@@ -828,6 +828,22 @@ int cs_load(CsSim*s,const char*path){
  for(int i=0;ok&&i<wc;i++){int32_t a,b,p;ok=rd32(f,&a)&&rd32(f,&b)&&rd32(f,&p);if(ok&&(a<0||a>=gc||b<0||b>=gc||(p!=0&&p!=1)))ok=0;if(ok){tmp.wires[i].from=(int16_t)a;tmp.wires[i].to=(int16_t)b;tmp.wires[i].input=(int8_t)p;}}
  if(fclose(f)!=0)ok=0;if(!ok)return 0;tmp.history_head=tmp.history_count=0;tmp.stop_reason=0;tmp.stop_gate=-1;tmp.fusion_dirty=1;*s=tmp;return 1;
 }
+
+/* Construct the bundled Basic Logic sample directly in simulator memory.
+   No project file, working-directory lookup, or external asset is required. */
+int cs_load_builtin_demo(CsSim*s){
+ if(!s)return 0;
+ cs_init(s);
+ int a=cs_add_gate(s,CS_INPUT,40,55,"A");
+ int b=cs_add_gate(s,CS_INPUT,40,125,"B");
+ int gate=cs_add_gate(s,CS_AND,145,90,"AND");
+ int output=cs_add_gate(s,CS_OUTPUT,250,90,"Output");
+ if(a<0||b<0||gate<0||output<0)return 0;
+ if(!cs_connect(s,a,gate,0)||!cs_connect(s,b,gate,1)||!cs_connect(s,gate,output,0))return 0;
+ s->fusion_dirty=1;
+ return 1;
+}
+
 void cs_reset(CsSim*s){if(!s)return;s->ticks=0;s->history_head=s->history_count=0;s->total_steps=0;s->stop_reason=0;s->stop_gate=-1;for(int i=0;i<s->gate_count;i++)s->gates[i].value=s->gates[i].previous=0;}
 int cs_render_snapshot_capture_with_trace(const CsSim*s,CsRenderSnapshot*out,int trace_root,int trace_wire){if(!s||!out)return 0;if(s->gate_count<0||s->gate_count>CS_MAX_GATES||s->wire_count<0||s->wire_count>CS_MAX_WIRES||s->group_count<0||s->group_count>CS_MAX_GROUPS)return 0;memset(out,0,sizeof(*out));out->gate_count=s->gate_count;out->wire_count=s->wire_count;out->group_count=s->group_count;out->ticks=s->ticks;out->stop_reason=s->stop_reason;out->stop_gate=s->stop_gate;out->trace_root=-1;out->trace_wire=-1;if(out->gate_count){memcpy(out->gates,s->gates,(size_t)out->gate_count*sizeof(CsGate));memcpy(out->breakpoints,s->breakpoints,(size_t)out->gate_count);memcpy(out->watchpoints,s->watchpoints,(size_t)out->gate_count);}if(out->wire_count)memcpy(out->wires,s->wires,(size_t)out->wire_count*sizeof(CsWire));if(out->group_count){memcpy(out->groups,s->groups,(size_t)out->group_count*sizeof(CsGroup));for(int i=0;i<out->group_count;i++)out->group_bounds_valid[i]=(uint8_t)cs_group_bounds(s,i,&out->group_bounds[i][0],&out->group_bounds[i][1],&out->group_bounds[i][2],&out->group_bounds[i][3]);}if(trace_wire>=0&&trace_wire<out->wire_count&&cs_trace_wire_compute(s,trace_wire,out->trace_gates,CS_MAX_GATES,out->trace_wires,CS_MAX_WIRES))out->trace_wire=trace_wire;else if(trace_root>=0&&trace_root<out->gate_count&&cs_trace_compute(s,trace_root,out->trace_gates,CS_MAX_GATES,out->trace_wires,CS_MAX_WIRES))out->trace_root=trace_root;return 1;}
 int cs_render_snapshot_capture(const CsSim*s,CsRenderSnapshot*out){return cs_render_snapshot_capture_with_trace(s,out,-1,-1);}
