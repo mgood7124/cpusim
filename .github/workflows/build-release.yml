@@ -316,11 +316,14 @@ jobs:
             dimensions="$(identify -format "%w %h" "$image")"
             read -r width height <<< "$dimensions"
             test "$width" -ge 480 && test "$height" -ge 272
-            ocr="$(tesseract "$image" stdout --psm 6 2>/dev/null || true)"
+            # The workspace header is small in a full-screen capture. Enlarge just
+            # its top band before OCR so the FPS label is reliably recognised.
+            convert "$image" -crop "960x120+0+150" +repage -resize 400% -colorspace Gray -contrast-stretch 1%x1% /tmp/ppsspp-header.png
+            ocr="$(tesseract /tmp/ppsspp-header.png stdout --psm 6 2>/dev/null || true)"
             printf "%s\\n" "$ocr" > ppsspp-screenshot-ocr.txt
             # FPS is a required, visible runtime metric on the PSP workspace.
             if ! grep -Eiq "FPS" <<< "$ocr"; then
-              echo "Screenshot did not contain the required visible FPS counter."
+              echo "Screenshot header did not contain the required visible FPS counter."
               cat ppsspp-screenshot-ocr.txt
               exit 1
             fi
