@@ -439,11 +439,10 @@ jobs:
           if-no-files-found: error
 
   publish-windows:
-    needs: [version-policy, windows-x64]
     permissions:
       contents: write
     name: Publish Windows x64 release
-    needs: [windows-x64]
+    needs: [version-policy, windows-x64]
     if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.windows-x64.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -489,9 +488,8 @@ jobs:
           files: release/*
 
   publish-psp:
-    needs: [version-policy, psp, core-tests]
     name: Publish PSP release
-    needs: [psp, core-tests]
+    needs: [version-policy, psp, core-tests]
     if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.psp.result == 'success' && needs.core-tests.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -536,11 +534,10 @@ jobs:
           files: release/*
 
   publish-android:
-    needs: [version-policy, android]
     permissions:
       contents: write
     name: Publish Android release
-    needs: [android]
+    needs: [version-policy, android]
     if: (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/tags/v')) && needs.android.result == 'success'
     runs-on: ubuntu-latest
     steps:
