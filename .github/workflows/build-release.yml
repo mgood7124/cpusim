@@ -241,14 +241,33 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-      # The runner's bundled Clang 20 is too old for the current MSVC STL,
-      # which explicitly requires Clang 22+. Install upstream LLVM Clang/LLD.
-      - name: Install upstream LLVM Clang 22 and LLD
-        uses: KyleMayes/install-llvm-action@v2
-        with:
-          version: "22.1.0"
-          arch: x64
-          cached: false
+      # Use the LLVM toolchain already present on the Windows runner. The
+      # installer action previously used here does not support LLVM 22 on Windows.
+      # Prefer Visual Studio's LLVM toolchain (clang-cl + lld-link), not cl.exe.
+      - name: Select installed upstream LLVM Clang 22+ and LLD
+        shell: pwsh
+        run: |
+          $candidates = @(
+            (Join-Path $env:ProgramFiles 'Microsoft Visual Studio/18/Enterprise/VC/Tools/Llvm/x64/bin'),
+            (Join-Path $env:ProgramFiles 'LLVM/bin')
+          )
+          $selected = $null
+          foreach ($directory in $candidates) {
+            $clangCandidate = Join-Path $directory 'clang-cl.exe'
+            $lldCandidate = Join-Path $directory 'lld-link.exe'
+            if ((Test-Path $clangCandidate) -and (Test-Path $lldCandidate)) {
+              $version = (& $clangCandidate --version | Select-Object -First 1)
+              if ($version -match 'clang version (\d+)\.' -and [int]$Matches[1] -ge 22) {
+                $selected = $directory
+                Write-Host "Selected LLVM Clang: $version"
+                break
+              }
+              Write-Host "Skipping $directory; compiler is too old: $version"
+            }
+          }
+          if (-not $selected) { throw 'No installed LLVM Clang 22+ with LLD was found on this runner.' }
+          $selected | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "CPUSIM_LLVM_BIN=$selected" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Set up Ninja
         uses: seanmiddleditch/gha-setup-ninja@v5
       - name: Configure with upstream LLVM Clang and Ninja
