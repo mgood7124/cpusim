@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <pspdisplay.h>
 #include <pspge.h>
+#include <pspgu.h>
 #include <pspctrl.h>
 #include <pspdebug.h>
 #include <pspiofilemgr.h>
@@ -16,6 +17,53 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define H 272
 static unsigned short *fb=0;
 #define FB_BYTES (W*H*sizeof(*fb))
+/* PSP GU hardware renderer. The UI emits simple 2D primitives into a
+   bounded direct-mode list; the debug font remains a CPU overlay. */
+typedef struct GuVertex { unsigned int color; short x,y,z; } GuVertex;
+static unsigned int __attribute__((aligned(16))) gu_list[32768];
+static GuVertex __attribute__((aligned(64))) gu_points[2048];
+static int gu_point_count=0,gu_frame_active=0,gu_geometry_flushed=0;
+static unsigned int gu_color(unsigned short c,unsigned char alpha){
+ unsigned int r=((c>>11)&31)*255/31,g=((c>>5)&63)*255/63,b=(c&31)*255/31;
+ /* PSP GU 8888 vertex colors are packed ABGR. */
+ return ((unsigned int)alpha<<24)|(b<<16)|(g<<8)|r;
+}
+static void gu_flush_points(void){
+ if(!gu_point_count||!gu_frame_active)return;
+ sceKernelDcacheWritebackRange(gu_points,(gu_point_count*sizeof(GuVertex)+63)&~63);
+ sceGuDrawArray(GU_POINTS,GU_COLOR_8888|GU_VERTEX_16BIT|GU_TRANSFORM_2D,
+                gu_point_count,0,gu_points);
+ gu_point_count=0;
+}
+static void gu_begin_frame(void){
+ sceKernelDcacheWritebackInvalidateRange(fb,FB_BYTES);
+ sceGuStart(GU_DIRECT,gu_list);
+ gu_frame_active=1;gu_geometry_flushed=0;gu_point_count=0;
+ sceGuDisable(GU_BLEND);
+ sceGuClearColor(0xff000000);
+ sceGuClear(GU_COLOR_BUFFER_BIT);
+}
+static void gu_finish_geometry(void){
+ if(!gu_frame_active||gu_geometry_flushed)return;
+ gu_flush_points();
+ sceGuFinish();sceGuSync(0,0);
+ sceKernelDcacheInvalidateRange(fb,FB_BYTES);
+ gu_frame_active=0;gu_geometry_flushed=1;
+}
+static void gu_draw_pair(int primitive,int x0,int y0,int x1,int y1,
+                         unsigned short color,unsigned char alpha){
+ GuVertex *v;
+ if(!gu_frame_active||gu_geometry_flushed)return;
+ gu_flush_points();
+ v=(GuVertex*)sceGuGetMemory(2*sizeof(GuVertex));
+ if(!v)return;
+ v[0].color=gu_color(color,alpha);v[0].x=(short)x0;v[0].y=(short)y0;v[0].z=0;
+ v[1].color=gu_color(color,alpha);v[1].x=(short)x1;v[1].y=(short)y1;v[1].z=0;
+ if(alpha<255){sceGuEnable(GU_BLEND);sceGuBlendFunc(GU_ADD,GU_SRC_ALPHA,GU_ONE_MINUS_SRC_ALPHA,0,0);}
+ else sceGuDisable(GU_BLEND);
+ sceGuDrawArray(primitive,GU_COLOR_8888|GU_VERTEX_16BIT|GU_TRANSFORM_2D,2,0,v);
+ if(alpha<255)sceGuDisable(GU_BLEND);
+}
 /* Persistent startup breadcrumbs for PSP black-screen diagnosis. */
 static const char *psp_boot_log_path="ms0:/PSP/GAME/cpusim/cpusim-boot.log";
 static int psp_boot_log_error=0;
@@ -35,6 +83,7 @@ static void psp_boot_stage(const char *stage){
   pspDebugScreenSetXY(1,4);pspDebugScreenPrintf("Stage: %s",stage);
   pspDebugScreenSetXY(1,8);pspDebugScreenPrintf("Boot log: PSP/GAME/cpusim/cpusim-boot.log");
   pspDebugScreenSetXY(1,10);if(psp_boot_log_error<0)pspDebugScreenPrintf("Log open error: %d",psp_boot_log_error);else pspDebugScreenPrintf("Log: writable");
+  gu_finish_geometry();
   sceKernelDcacheWritebackRange(fb,FB_BYTES);
   sceDisplaySetFrameBuf(fb,W,PSP_DISPLAY_PIXEL_FORMAT_565,PSP_DISPLAY_SETBUF_NEXTFRAME);
   sceDisplayWaitVblankStart();
@@ -128,7 +177,8 @@ static unsigned short blend565(unsigned short dst,unsigned short src,int alpha){
  return (unsigned short)((((dr*(255-alpha)+sr*alpha)/255)<<11)|(((dg*(255-alpha)+sg*alpha)/255)<<5)|((db*(255-alpha)+sb*alpha)/255));
 }
 static void ghost_block(int x,int y,int w,int h,unsigned short c,int alpha){
- for(int j=0;j<h;j++)for(int i=0;i<w;i++)if(x+i>=0&&x+i<W&&y+j>=0&&y+j<H){int k=(y+j)*W+x+i;fb[k]=blend565(fb[k],c,alpha);}
+ if(w<=0||h<=0)return;
+ gu_draw_pair(GU_SPRITES,x,y,x+w,y+h,c,(unsigned char)(alpha<0?0:alpha>255?255:alpha));
 }
 static int can_place(int x,int y){
  if(sim.gate_count>=CS_MAX_GATES)return 0;
@@ -138,9 +188,20 @@ static int can_place(int x,int y){
  }
  return 1;
 }
-static void pixel(int x,int y,unsigned short c){if(x>=0&&x<W&&y>=0&&y<H)fb[y*W+x]=c;}
-static void line(int x0,int y0,int x1,int y1,unsigned short c){int dx=x1-x0,dy=y1-y0,n=dx<0?-dx:dx;if((dy<0?-dy:dy)>n)n=dy<0?-dy:dy;if(!n){pixel(x0,y0,c);return;}for(int i=0;i<=n;i++)pixel(x0+dx*i/n,y0+dy*i/n,c);}
-static void block(int x,int y,int w,int h,unsigned short c){for(int j=0;j<h;j++)for(int i=0;i<w;i++)pixel(x+i,y+j,c);}
+static void pixel(int x,int y,unsigned short c){
+ if(!gu_frame_active||gu_geometry_flushed||x<0||x>=W||y<0||y>=H)return;
+ if(gu_point_count>=2048)gu_flush_points();
+ gu_points[gu_point_count].color=gu_color(c,255);
+ gu_points[gu_point_count].x=(short)x;gu_points[gu_point_count].y=(short)y;gu_points[gu_point_count].z=0;
+ gu_point_count++;
+}
+static void line(int x0,int y0,int x1,int y1,unsigned short c){
+ gu_draw_pair(GU_LINES,x0,y0,x1,y1,c,255);
+}
+static void block(int x,int y,int w,int h,unsigned short c){
+ if(w<=0||h<=0)return;
+ gu_draw_pair(GU_SPRITES,x,y,x+w,y+h,c,255);
+}
 static int pressed(unsigned int buttons,unsigned int mask){return (buttons&mask)&&!(previous_buttons&mask);}
 static void draw_text(int x,int y,const char *s){pspDebugScreenSetXY(x,y);pspDebugScreenPrintf("%s",s);}
 /* Return one PSP-width documentation row, wrapping at word boundaries. */
@@ -159,7 +220,7 @@ static int help_wrapped_line_count(const char *details){
 }
 static unsigned int psp_memory_used_estimate(void){unsigned int free_now=(unsigned int)sceKernelTotalFreeMemSize();unsigned int heap_used=psp_memory_baseline_free>free_now?psp_memory_baseline_free-free_now:0;unsigned int estimate=heap_used+(unsigned int)sizeof(sim)+(unsigned int)sizeof(render_snapshot);if(estimate>psp_memory_peak_estimate)psp_memory_peak_estimate=estimate;return estimate;}
 static void render(void){
- memset(fb,0,FB_BYTES);
+ gu_begin_frame();
  if(keyboard){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   pspDebugScreenSetTextColor(0xffffffff);
@@ -179,11 +240,12 @@ static void render(void){
   pspDebugScreenSetTextColor(0xffffffff);
   draw_text(2,26,"SPACE");draw_text(14,26,"BKSP");draw_text(26,26,"OK");draw_text(38,26,"CANCEL");
   }else if(optimizer_detail){
-  block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);pspDebugScreenSetTextColor(0xffffffff);draw_text(2,1,"CPUSim OPTIMIZER ANALYSIS");
+  block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);gu_finish_geometry();pspDebugScreenSetTextColor(0xffffffff);draw_text(2,1,"CPUSim OPTIMIZER ANALYSIS");
   {const char *q=optimizer_text;char row[61];int line=0,shown=0;while(help_next_wrapped_line(&q,row,sizeof(row))&&shown<21){if(line++<optimizer_scroll)continue;pspDebugScreenSetXY(2,3+shown);pspDebugScreenPrintf("%s",row);shown++;}}
   pspDebugScreenSetXY(2,27);pspDebugScreenPrintf("Row %d | UP/DOWN scroll | CIRCLE/CROSS back",optimizer_scroll+1);
  }else if(help_detail>=0){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
+  gu_finish_geometry();
   pspDebugScreenSetTextColor(0xffffffff);
   pspDebugScreenSetXY(2,1);pspDebugScreenPrintf("CPUSim HELP: %s",cs_help_entries[help_detail].title);
   const char *line=cs_help_entries[help_detail].details;
@@ -200,6 +262,7 @@ static void render(void){
   /* Only the interactive workspace consumes gate/wire snapshots. Menus,
      help and keyboard screens avoid copying the full simulator every frame. */
   if(!cs_render_snapshot_capture_with_trace(&sim,&render_snapshot,trace_root,selected_wire)){
+   gu_finish_geometry();
    pspDebugScreenSetTextColor(0xff8080ff);
    draw_text(2,2,"RENDER SNAPSHOT INVALID - simulation paused");
    running=0;
@@ -230,7 +293,8 @@ static void render(void){
    line(sx,sy,ex,sy,0x07ff);line(ex,sy,ex,ey,0x07ff);
    line(ex,ey,sx,ey,0x07ff);line(sx,ey,sx,sy,0x07ff);
   }
-  for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){int l=render_snapshot.group_bounds[gi][0],t=render_snapshot.group_bounds[gi][1],r=render_snapshot.group_bounds[gi][2],b=render_snapshot.group_bounds[gi][3];int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);if(x0>=0&&x0<W&&y0>=0&&y0<H){pspDebugScreenSetXY(x0/8,y0/8);pspDebugScreenSetTextColor(0xffbfffff);pspDebugScreenPrintf("%s",render_snapshot.groups[gi].name);}}
+  for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){int l=render_snapshot.group_bounds[gi][0],t=render_snapshot.group_bounds[gi][1],r=render_snapshot.group_bounds[gi][2],b=render_snapshot.group_bounds[gi][3];int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);}
+  gu_finish_geometry();
   if(selected_wire>=0&&(selected_wire>=render_snapshot.wire_count||render_snapshot.wires[selected_wire].from!=selected_wire_from||render_snapshot.wires[selected_wire].to!=selected_wire_to||render_snapshot.wires[selected_wire].input!=selected_wire_pin)){selected_wire=-1;selected_wire_from=selected_wire_to=selected_wire_pin=-1;}
   for(int i=0;i<render_snapshot.wire_count;i++){CsWire*w=&render_snapshot.wires[i];if(w->from<0||w->from>=render_snapshot.gate_count||w->to<0||w->to>=render_snapshot.gate_count)continue;CsGate*a=&render_snapshot.gates[w->from],*b=&render_snapshot.gates[w->to];int f=render_snapshot.trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),c);}
   for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
@@ -269,6 +333,7 @@ static void render(void){
   if(selected_wire>=0||trace_root>=0){draw_text(0,12,"TRACE: purple=origin | blue=upstream");draw_text(0,13,"orange=downstream consumers");}
  }else if(menu){
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
+  gu_finish_geometry();
   pspDebugScreenSetTextColor(0xffffffff);
   draw_text(2,1,"CPUSim - CONTROL MENU");
   draw_text(2,3,"D-pad: navigate | CROSS: choose | TRIANGLE: more info | CIRCLE: back");
@@ -298,6 +363,7 @@ static void render(void){
   pspDebugScreenSetXY(2,28);pspDebugScreenPrintf("Gate %d: %s",selected,selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"none");
  }else{
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
+  gu_finish_geometry();
   pspDebugScreenSetTextColor(0xffffffff);draw_text(1,1,"CPUSim - CUSTOM NAME KEYBOARD");
   pspDebugScreenSetXY(1,3);pspDebugScreenPrintf("Name: %s_",edit_name);
   draw_text(1,5,"D-pad moves  CROSS inserts  CIRCLE deletes  START accepts  TRIANGLE cancels");
@@ -379,6 +445,16 @@ int main(void){
  if(!fb)psp_boot_failure("Unable to allocate the PSP video framebuffer.");
  memset(fb,0,FB_BYTES);
  sceKernelDcacheWritebackRange(fb,FB_BYTES);
+ sceGuInit();
+ sceGuStart(GU_DIRECT,gu_list);
+ sceGuDrawBuffer(GU_PSM_5650,fb,W);
+ sceGuOffset(2048-(W/2),2048-(H/2));
+ sceGuViewport(2048,2048,W,H);
+ sceGuScissor(0,0,W,H);
+ sceGuEnable(GU_SCISSOR_TEST);
+ sceGuDisable(GU_DEPTH_TEST);
+ sceGuDisable(GU_TEXTURE_2D);
+ sceGuFinish();sceGuSync(0,0);
  sceDisplaySetFrameBuf(fb,W,PSP_DISPLAY_PIXEL_FORMAT_565,PSP_DISPLAY_SETBUF_IMMEDIATE);
  pspDebugScreenInitEx(fb,PSP_DISPLAY_PIXEL_FORMAT_565,1);
  psp_boot_stage("EDRAM framebuffer and display initialized");
