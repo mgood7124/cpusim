@@ -328,12 +328,19 @@ jobs:
         with:
           name: cpusim-psp
           path: dist/psp
+      - name: Cache PPSSPP Flatpak and application data
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/flatpak
+            ~/.var/app/org.ppsspp.PPSSPP
+          key: ${{ runner.os }}-ppsspp-flatpak-v1
       - name: Install PPSSPP and virtual display
         run: |
           sudo apt-get update
           sudo apt-get install --yes flatpak xvfb
-          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          sudo flatpak install --system --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
       - name: Boot EBOOT.PBP briefly
         shell: bash
         run: |
@@ -396,12 +403,19 @@ jobs:
         with:
           name: cpusim-psp
           path: dist/psp
+      - name: Cache PPSSPP Flatpak and application data
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/flatpak
+            ~/.var/app/org.ppsspp.PPSSPP
+          key: ${{ runner.os }}-ppsspp-flatpak-v1
       - name: Install PPSSPP and virtual display
         run: |
           sudo apt-get update
           sudo apt-get install --yes flatpak xvfb imagemagick tesseract-ocr
-          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          sudo flatpak install --system --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
       - name: Capture screenshot independently
         shell: bash
         env:
