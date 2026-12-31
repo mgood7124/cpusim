@@ -13,6 +13,9 @@
 #include <thread>
 #include <vector>
 #include "sim.h"
+#ifndef CPUSIM_BUILD_COMMIT
+#define CPUSIM_BUILD_COMMIT "unknown"
+#endif
 
 namespace {
 constexpr UINT ID_OPEN=1001, ID_SAVE=1002, ID_STEP=1003, ID_RUN=1004, ID_RESET=1005, ID_DEMO=1006;
@@ -53,7 +56,7 @@ void worker_loop(App* a){
     }
 }
 void update_window_title(HWND hwnd){
-    RECT r{}; GetWindowRect(hwnd,&r);
+    RECT r{}; GetClientRect(hwnd,&r);
     wchar_t title[160];
     std::swprintf(title,sizeof(title)/sizeof(title[0]),L"CPUSim v0.4.0 — %d × %d",r.right-r.left,r.bottom-r.top);
     SetWindowTextW(hwnd,title);
