@@ -38,7 +38,7 @@ App* app=nullptr;
 COLORREF rgb(int r,int g,int b){return RGB(r,g,b);}
 void fill(HDC dc,const RECT& r,COLORREF c){HBRUSH b=CreateSolidBrush(c);FillRect(dc,&r,b);DeleteObject(b);}
 void text(HDC dc,int x,int y,const std::wstring& s,COLORREF c=RGB(225,233,242),int size=14,bool bold=false){
-    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,c);HFONT f=CreateFontW(-size,0,0,0,bold?FW_SEMIBOLD:FW_NORMAL,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,c);HFONT f=CreateFontW(-size,0,0,0,bold?FW_SEMIBOLD:FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
     HGDIOBJ old=SelectObject(dc,f);TextOutW(dc,x,y,s.c_str(),(int)s.size());SelectObject(dc,old);DeleteObject(f);
 }
 void publish(App* a){std::lock_guard<std::mutex> lock(a->sim_mutex);cs_render_snapshot_capture(&a->sim,&a->snapshot);a->ticks=a->snapshot.ticks;}
