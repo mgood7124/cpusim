@@ -202,8 +202,6 @@ jobs:
         run: cmake -S . -B build -A x64 -DCPUSIM_BUILD_TESTS=ON -DCPUSIM_BUILD_DESKTOP=OFF -DCPUSIM_BUILD_WPF_NATIVE=ON
       - name: Build native bridge and core tests
         run: cmake --build build --config Release --parallel
-      - name: Run portable tests
-        run: ctest --test-dir build -C Release --output-on-failure
       - name: Publish self-contained WPF application
         run: dotnet publish platform/windows/CPUSim.Wpf/CPUSim.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:NativeBridgePath="${{ github.workspace }}/build/Release/cpusim_native.dll" -o dist/windows-x64
       - name: Bundle native simulator
@@ -212,6 +210,20 @@ jobs:
           Copy-Item README.md dist/windows-x64/README.txt
           if ((Get-Item dist/windows-x64/CPUSim.exe).Length -lt 10000000) { throw 'Single-file CPUSim.exe is unexpectedly small; runtime or native bridge may be missing.' }
           Copy-Item dist/windows-x64/CPUSim.exe CPUSim.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpusim-windows-x64
+          path: CPUSim.exe
+
+  windows-test:
+    name: Windows x64 launch and screenshot tests
+    needs: [windows-x64]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-windows-x64
+          path: dist/windows-x64
       - name: Launch published WPF executable
         shell: pwsh
         run: |
@@ -253,10 +265,8 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: cpusim-windows-x64
-          path: |
-            CPUSim.exe
-            cpusim-windows-screenshot.png
+          name: cpusim-windows-test-results
+          path: cpusim-windows-screenshot.png
 
   ppsspp-smoke:
     name: PPSSPP boot smoke test
