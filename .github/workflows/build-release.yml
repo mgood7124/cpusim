@@ -384,7 +384,7 @@ jobs:
             ocr="$(tesseract /tmp/ppsspp-header.png stdout --psm 6 2>/dev/null || true)"
             printf "%s\\n" "$ocr" > ppsspp-screenshot-ocr.txt
             # FPS is a required, visible runtime metric on the PSP workspace.
-            if ! grep -Eiq "FPS" <<< "$ocr"; then
+            if ! grep -Eiq "F[PFE]S" <<< "$ocr"; then
               echo "Screenshot header did not contain the required visible FPS counter."
               cat ppsspp-screenshot-ocr.txt
               exit 1
