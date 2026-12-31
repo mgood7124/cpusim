@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.10)
+if(POLICY CMP0091)
+ cmake_policy(SET CMP0091 NEW)
+endif()
 project(cpusim_core C CXX)
 set(CMAKE_CXX_STANDARD 11)
 add_library(cpusim_core STATIC core/sim.cpp)
