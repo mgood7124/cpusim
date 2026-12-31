@@ -59,6 +59,18 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: ''
+      - name: Cache Android SDK, NDK and build tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms
+            ${{ env.ANDROID_HOME }}/build-tools
+            ${{ env.ANDROID_HOME }}/ndk
+            ${{ env.ANDROID_HOME }}/cmake
+            ${{ env.ANDROID_HOME }}/platform-tools
+            ${{ env.ANDROID_HOME }}/licenses
+            ~/.android
+          key: ${{ runner.os }}-android-sdk-api24-ndk27.2-cmake3.22-buildtools35-v1
       - name: Install Android NDK and CMake
         run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
