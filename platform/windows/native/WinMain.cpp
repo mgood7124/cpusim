@@ -48,7 +48,7 @@ void worker_loop(App* a){
         if(!a->running.load()){std::this_thread::sleep_for(std::chrono::milliseconds(8));continue;}
         auto now=std::chrono::steady_clock::now();
         if(now<next){std::this_thread::sleep_until(next);continue;}
-        {std::lock_guard<std::mutex> lock(a->sim_mutex);if(!cs_step(&a->sim)){a->running=false;a->status=L"Simulation stopped.";}}
+        {std::lock_guard<std::mutex> lock(a->sim_mutex);if(!cs_step(&a->sim)){a->running=false;}}
         publish(a);PostMessageW(a->hwnd,WM_APP+1,0,0);next=now+std::chrono::milliseconds(16);
     }
 }
@@ -124,6 +124,7 @@ HMENU make_menu(){HMENU root=CreateMenu(),file=CreatePopupMenu(),sim=CreatePopup
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     App state;app=&state;state.smoke=command&&wcsstr(command,L"--smoke-test");
+    SetProcessDPIAware();
     cs_init(&state.sim);cs_render_snapshot_capture(&state.sim,&state.snapshot);
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
     if(!RegisterClassW(&wc))return 2;
