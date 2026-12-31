@@ -176,13 +176,63 @@ jobs:
           name: cpusim-windows-x64
           path: cpusim-windows-x64.zip
 
-  ppsspp:
-    name: PPSSPP emulator smoke test
+  ppsspp-smoke:
+    name: PPSSPP boot smoke test
     needs: [psp]
     runs-on: ubuntu-24.04
     steps:
-      - name: Download PSP package
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-psp
+          path: dist/psp
+      - name: Install PPSSPP and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes flatpak xvfb
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install --system --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
+      - name: Boot EBOOT.PBP briefly
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/psp/PSP/GAME/cpusim/EBOOT.PBP
+          flatpak run org.ppsspp.PPSSPP --version
+          PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp/PSP/SYSTEM/ppsspp.ini"
+          MEMSTICK_ROOT="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp"
+          mkdir -p "$(dirname "$PPSSPP_CONFIG")" "$MEMSTICK_ROOT/PSP/GAME/cpusim" "$RUNNER_TEMP/ppsspp-runtime"
+          chmod 700 "$RUNNER_TEMP/ppsspp-runtime"
+          printf '[SystemParam]\nPSPModel = 0\n' > "$PPSSPP_CONFIG"
+          cp dist/psp/PSP/GAME/cpusim/EBOOT.PBP "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=x11
+          EBOOT_PATH="$(realpath "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP")"
+          set +e
+          xvfb-run -a timeout --signal=INT --kill-after=3s 20s flatpak run --filesystem=host org.ppsspp.PPSSPP "$EBOOT_PATH" > ppsspp-smoke.log 2>&1
+          status=$?
+          set -e
+          if [ "$status" -ne 124 ] && [ "$status" -ne 130 ]; then
+            cat ppsspp-smoke.log
+            echo "PPSSPP exited unexpectedly with status $status"
+            exit "$status"
+          fi
+          if grep -Eiq 'fatal error|failed to load executable|could not load.*(pbp|elf)' ppsspp-smoke.log; then cat ppsspp-smoke.log; exit 1; fi
+          echo "PPSSPP booted EBOOT.PBP for the 20-second smoke-test window."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ppsspp-smoke-log
+          path: ppsspp-smoke.log
+          if-no-files-found: ignore
+
+  ppsspp-screenshots:
+    name: PPSSPP screenshot at ${{ matrix.delay }}s
+    needs: [psp]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        delay: [5, 15, 30]
+    steps:
+      - uses: actions/download-artifact@v4
         with:
           name: cpusim-psp
           path: dist/psp
@@ -192,69 +242,40 @@ jobs:
           sudo apt-get install --yes flatpak xvfb imagemagick
           sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           sudo flatpak install --system --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
-      - name: Boot EBOOT.PBP in PPSSPP
+      - name: Capture screenshot independently
         shell: bash
+        env:
+          CAPTURE_DELAY: ${{ matrix.delay }}
         run: |
           set -euo pipefail
           test -s dist/psp/PSP/GAME/cpusim/EBOOT.PBP
-          flatpak run org.ppsspp.PPSSPP --version
-          # Flatpak stores PPSSPP settings in its per-app XDG config directory.
-          # PSPModel=0 selects the PSP-1000 hardware identity. PPSSPP's model setting does not guarantee identical firmware/application memory partitions.
           PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp/PSP/SYSTEM/ppsspp.ini"
           MEMSTICK_ROOT="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp"
           mkdir -p "$(dirname "$PPSSPP_CONFIG")" "$MEMSTICK_ROOT/PSP/GAME/cpusim" "$RUNNER_TEMP/ppsspp-runtime"
           chmod 700 "$RUNNER_TEMP/ppsspp-runtime"
           printf '[SystemParam]\nPSPModel = 0\n' > "$PPSSPP_CONFIG"
-          grep -Eq '^PSPModel[[:space:]]*=[[:space:]]*0$' "$PPSSPP_CONFIG"
           cp dist/psp/PSP/GAME/cpusim/EBOOT.PBP "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP"
-          cmp dist/psp/PSP/GAME/cpusim/EBOOT.PBP "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP"
-          export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime"
-          export SDL_AUDIODRIVER=dummy
-          export SDL_VIDEODRIVER=x11
-          set +e
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=x11
           EBOOT_PATH="$(realpath "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP")"
-          test -r "$EBOOT_PATH"
-          echo "Launching PSP package from host path: $EBOOT_PATH"
-          # Run PPSSPP inside a persistent Xvfb session and capture the actual
-          # emulator window/root at several points during the boot window.
           xvfb-run -a bash -o pipefail -c '
             set -euo pipefail
-            timeout --signal=INT --kill-after=5s 90s flatpak run --filesystem=host org.ppsspp.PPSSPP "$1" 2>&1 | tee ppsspp-smoke.log &
+            timeout --signal=INT --kill-after=3s "$(( $1 + 5 ))s" flatpak run --filesystem=host org.ppsspp.PPSSPP "$2" > ppsspp-screenshot.log 2>&1 &
             emulator_pid=$!
-            (
-              for delay in 5 15 45; do
-                sleep "$delay"
-                import -window root "ppsspp-screenshot-${delay}s.png" || true
-              done
-            ) &
-            capture_pid=$!
-            set +e
-            wait "$emulator_pid"
-            emulator_status=$?
-            set -e
-            kill "$capture_pid" 2>/dev/null || true
-            wait "$capture_pid" 2>/dev/null || true
-            exit "$emulator_status"
-          ' _ "$EBOOT_PATH"
-          status=$?
-          set -e
-          if [ "$status" -ne 124 ] && [ "$status" -ne 130 ]; then
-            echo "PPSSPP exited unexpectedly with status $status"
-            exit "$status"
-          fi
-          if grep -Eiq 'fatal error|failed to load executable|could not load.*(pbp|elf)' ppsspp-smoke.log; then
-            echo "PPSSPP reported that the PSP package could not be loaded."
-            exit 1
-          fi
-          echo "PPSSPP booted PSP/GAME/cpusim/EBOOT.PBP with the PSP-1000 hardware identity for the 90-second smoke-test window."
+            sleep "$1"
+            import -window root "ppsspp-screenshot-${1}s.png"
+            kill -INT "$emulator_pid" 2>/dev/null || true
+            wait "$emulator_pid" || true
+            if grep -Eiq "fatal error|failed to load executable|could not load.*(pbp|elf)" ppsspp-screenshot.log; then cat ppsspp-screenshot.log; exit 1; fi
+            test -s "ppsspp-screenshot-${1}s.png"
+          ' _ "$CAPTURE_DELAY" "$EBOOT_PATH"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ppsspp-smoke-log
+          name: ppsspp-screenshot-${{ matrix.delay }}s
           path: |
-            ppsspp-smoke.log
             ppsspp-screenshot-*.png
-          if-no-files-found: ignore
+            ppsspp-screenshot.log
+          if-no-files-found: error
 
   publish-windows:
     name: Publish Windows x64 release
