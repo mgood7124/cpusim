@@ -260,7 +260,7 @@ jobs:
           $version = (& $clang --version | Select-Object -First 1)
           Write-Host "Clang: $version ($clang)"
           Write-Host "LLD: $lld"
-          if ($version -notmatch 'clang version 22\\.') { throw "Expected upstream LLVM Clang 22.x, got: $version" }
+          if ($version -notmatch 'clang version 22\.') { throw "Expected upstream LLVM Clang 22.x, got: $version" }
           cmake -S . -B build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             "-DCMAKE_C_COMPILER=$clang" `
