@@ -304,9 +304,6 @@ jobs:
           Copy-Item $exe dist/windows-x64/CPUSim.exe
           Copy-Item platform/windows/Update.ps1 dist/windows-x64/Update.ps1
           Copy-Item README.md dist/windows-x64/README.txt
-          New-Item -ItemType Directory -Force dist/windows-x64/demo | Out-Null
-          Copy-Item demo/Basic-Logic.cps dist/windows-x64/demo/Basic-Logic.cps
-          Copy-Item demo/README.txt dist/windows-x64/demo/README.txt
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-windows-x64
@@ -340,7 +337,7 @@ jobs:
           if ($process.ExitCode -ne 0) {
             throw "CPUSim.exe exited with code $($process.ExitCode)."
           }
-          Write-Host 'CPUSim.exe (LLVM Clang) launched, loaded the bundled demo project, rendered it, and closed cleanly.'
+          Write-Host 'CPUSim.exe (LLVM Clang) launched, constructed its compiled-in demo, rendered it, and closed cleanly.'
       - name: Capture Windows application screenshot
         shell: pwsh
         run: |
@@ -570,22 +567,19 @@ jobs:
           test -s incoming/psp/PSP/GAME/cpusim/EBOOT.PBP
           cp incoming/windows/CPUSim.exe release/CPUSim.exe
           cp incoming/windows/Update.ps1 release/Update.ps1
-          mkdir -p release/demo
-          cp incoming/windows/demo/Basic-Logic.cps release/demo/Basic-Logic.cps
-          cp incoming/windows/demo/README.txt release/demo/README.txt
           cp incoming/android/cpusim-android.zip release/cpusim-android.zip
           (cd incoming/psp && zip -qr ../../release/cpusim-psp.zip .)
           cat > release/README.txt <<EOF
           CPUSim $version
           Commit: $SHA
 
-          Windows: CPUSim.exe, Update.ps1 and demo/ (keep all beside the executable; Help > Check for Updates verifies and installs Windows updates)
+          Windows: CPUSim.exe and Update.ps1 (the Basic Logic demo is embedded in CPUSim.exe; Help > Check for Updates verifies and installs Windows updates)
           Android: cpusim-android.zip (contains the APK)
           PSP: cpusim-psp.zip (extract to the Memory Stick root; EBOOT is at PSP/GAME/cpusim/EBOOT.PBP)
 
           All three platform packages in this release were built from the same commit.
           EOF
-          (cd release && sha256sum CPUSim.exe Update.ps1 demo/Basic-Logic.cps cpusim-android.zip cpusim-psp.zip > SHA256SUMS)
+          (cd release && sha256sum CPUSim.exe Update.ps1 cpusim-android.zip cpusim-psp.zip > SHA256SUMS)
           # Stable releases use the semantic version tag. Feature builds receive
           # unique prerelease tags so repeated commits never overwrite a release.
           if [[ "$GITHUB_REF" == refs/heads/feature/* ]]; then
@@ -638,8 +632,6 @@ jobs:
           files: |
             release/CPUSim.exe
             release/Update.ps1
-            release/demo/Basic-Logic.cps
-            release/demo/README.txt
             release/cpusim-android.zip
             release/cpusim-psp.zip
             release/README.txt
