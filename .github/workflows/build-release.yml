@@ -244,7 +244,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - name: Configure native Windows application and core tests
-        run: cmake -S . -B build -A x64 -DCPUSIM_BUILD_TESTS=ON -DCPUSIM_BUILD_DESKTOP=OFF -DCPUSIM_BUILD_WPF_NATIVE=OFF -DCPUSIM_BUILD_WINDOWS=ON
+        run: cmake -S . -B build -A x64 -T ClangCL -DCPUSIM_BUILD_TESTS=ON -DCPUSIM_BUILD_DESKTOP=OFF -DCPUSIM_BUILD_WPF_NATIVE=OFF -DCPUSIM_BUILD_WINDOWS=ON
       - name: Build native C++ application and core tests
         run: cmake --build build --config Release --parallel
       - name: Run native core tests
