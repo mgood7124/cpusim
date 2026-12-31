@@ -120,6 +120,41 @@ jobs:
           name: cpusim-android
           path: cpusim-android.zip
 
+  android-screenshot:
+    name: Android application screenshot
+    needs: [android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-android
+          path: dist
+      - name: Extract Android APK
+        run: |
+          set -euo pipefail
+          unzip -q dist/cpusim-android.zip -d dist
+          APK="$(find dist/android -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          arch: x86
+          profile: Nexus 6
+          disable-animations: true
+          script: |
+            adb wait-for-device
+            adb install -r "$APK_PATH"
+            adb shell am start -n org.cpusim/.MainActivity
+            sleep 5
+            adb shell screencap -p /sdcard/cpusim-android-screenshot.png
+            adb pull /sdcard/cpusim-android-screenshot.png ./cpusim-android-screenshot.png
+            test -s cpusim-android-screenshot.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpusim-android-screenshot
+          path: cpusim-android-screenshot.png
+
   core-tests:
     name: Portable core tests
     runs-on: ubuntu-latest
@@ -189,10 +224,37 @@ jobs:
             throw "CPUSim.exe exited with code $($process.ExitCode)."
           }
           Write-Host 'CPUSim.exe launched, initialized its native simulator, rendered its initial window, and closed cleanly.'
+      - name: Capture Windows application screenshot
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $app = (Resolve-Path dist/windows-x64/CPUSim.exe).Path
+          $working = (Resolve-Path dist/windows-x64).Path
+          $process = Start-Process -FilePath $app -WorkingDirectory $working -PassThru
+          try {
+            Start-Sleep -Seconds 3
+            if ($process.HasExited) { throw "CPUSim.exe exited before screenshot capture (code $($process.ExitCode))." }
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bitmap = [System.Drawing.Bitmap]::new($bounds.Width, $bounds.Height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+              $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+              $bitmap.Save("cpusim-windows-screenshot.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            } finally {
+              $graphics.Dispose()
+              $bitmap.Dispose()
+            }
+            if ((Get-Item cpusim-windows-screenshot.png).Length -lt 1000) { throw 'Windows screenshot is unexpectedly small.' }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-windows-x64
-          path: cpusim-windows-x64.zip
+          path: |
+            cpusim-windows-x64.zip
+            cpusim-windows-screenshot.png
 
   ppsspp-smoke:
     name: PPSSPP boot smoke test
