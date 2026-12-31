@@ -20,3 +20,15 @@ API int cpusim_wire_count(void*p){if(!p)return 0;NativeSim*n=static_cast<NativeS
 API int cpusim_gate(void*p,int i,int* x,int*y,int*type,int*value){if(!p)return 0;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);auto&s=n->snapshot;if(i<0||i>=s.gate_count)return 0;const CsGate&v=s.gates[i];if(x)*x=v.x;if(y)*y=v.y;if(type)*type=v.type;if(value)*value=v.value;return 1;}
 API int cpusim_wire(void*p,int i,int*from,int*to,int*input){if(!p)return 0;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);auto&s=n->snapshot;if(i<0||i>=s.wire_count)return 0;const CsWire&v=s.wires[i];if(from)*from=v.from;if(to)*to=v.to;if(input)*input=v.input;return 1;}
 API int cpusim_memory(void*p,unsigned int*current,unsigned int*peak,unsigned int*limit){if(!p)return 0;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);CsMemoryStats s;cs_memory_stats_get(&s);if(current)*current=s.current_bytes;if(peak)*peak=s.peak_bytes;if(limit)*limit=s.limit_bytes;return 1;}
+
+struct CsUiGate { int x, y, type, value; };
+struct CsUiWire { int from, to, input; };
+API int cpusim_snapshot_copy(void* p, CsUiGate* gates, int gate_capacity, CsUiWire* wires, int wire_capacity, int* gate_count, int* wire_count, unsigned long long* ticks) {
+ if (!p || !gate_count || !wire_count || !ticks) return 0;
+ NativeSim* n=static_cast<NativeSim*>(p); std::lock_guard<std::mutex> g(n->mutex);
+ const CsRenderSnapshot& s=n->snapshot;
+ if (s.gate_count<0 || s.gate_count>gate_capacity || s.wire_count<0 || s.wire_count>wire_capacity || (s.gate_count && !gates) || (s.wire_count && !wires)) return 0;
+ for(int i=0;i<s.gate_count;++i) gates[i]={s.gates[i].x,s.gates[i].y,s.gates[i].type,s.gates[i].value};
+ for(int i=0;i<s.wire_count;++i) wires[i]={s.wires[i].from,s.wires[i].to,s.wires[i].input};
+ *gate_count=s.gate_count; *wire_count=s.wire_count; *ticks=s.ticks; return 1;
+}
