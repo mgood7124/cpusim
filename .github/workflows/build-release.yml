@@ -318,12 +318,15 @@ jobs:
             test "$width" -ge 480 && test "$height" -ge 272
             ocr="$(tesseract "$image" stdout --psm 6 2>/dev/null || true)"
             printf "%s\\n" "$ocr" > ppsspp-screenshot-ocr.txt
-            if ! grep -Eiq "CPUSim" <<< "$ocr"; then
-              echo "Screenshot did not contain recognizable CPUSim UI text."
+            # The title is not consistently legible at PSP resolution. Validate
+            # stable in-screen UI labels instead of requiring OCR to read "CPUSim".
+            if ! grep -Eiq "CORE" <<< "$ocr" ||
+               ! grep -Eiq "SELECTION|BLOCKED|MiB|TICKS|GATE" <<< "$ocr"; then
+              echo "Screenshot did not contain enough recognizable simulator UI markers."
               cat ppsspp-screenshot-ocr.txt
               exit 1
             fi
-            echo "Verified CPUSim UI in ${width}x${height} screenshot at ${1}s."
+            echo "Verified simulator UI markers in ${width}x${height} screenshot at ${1}s."
           ' _ "$CAPTURE_DELAY" "$EBOOT_PATH"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -332,6 +335,7 @@ jobs:
           path: |
             ppsspp-screenshot-*.png
             ppsspp-screenshot.log
+            ppsspp-screenshot-ocr.txt
           if-no-files-found: error
 
   publish-windows:
