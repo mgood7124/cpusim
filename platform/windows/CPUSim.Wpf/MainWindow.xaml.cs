@@ -7,7 +7,8 @@ public partial class MainWindow : Window
 {
     private readonly IntPtr sim;
     private SimulatorWorker? worker;
-    private bool disposed;\n    private int refreshQueued;
+    private bool disposed;
+    private int refreshQueued;
 
     public MainWindow()
     {
