@@ -243,31 +243,34 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-      - name: Set up standalone Clang/MinGW toolchain (no Visual Studio or MSBuild)
-        uses: msys2/setup-msys2@v2
+      - name: Set up Windows SDK and MSVC-compatible link environment (no MSBuild)
+        uses: ilammy/msvc-dev-cmd@v1
         with:
-          msystem: CLANG64
-          update: true
-          install: >-
-            mingw-w64-clang-x86_64-toolchain
-            mingw-w64-clang-x86_64-cmake
-            mingw-w64-clang-x86_64-ninja
-      - name: Configure with Clang and Ninja
-        shell: msys2 {0}
+          arch: x64
+      - name: Set up Ninja
+        uses: seanmiddleditch/gha-setup-ninja@v5
+      - name: Configure with upstream LLVM Clang and Ninja
+        shell: pwsh
         run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_CXX_COMPILER=clang++ \
-            -DCPUSIM_BUILD_TESTS=ON \
-            -DCPUSIM_BUILD_DESKTOP=OFF \
-            -DCPUSIM_BUILD_WPF_NATIVE=OFF \
+          $clang = (Get-Command clang-cl.exe -ErrorAction Stop).Source
+          $clangxx = $clang
+          $lld = (Get-Command lld-link.exe -ErrorAction Stop).Source
+          Write-Host "Clang: $clang"
+          Write-Host "LLD: $lld"
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            "-DCMAKE_C_COMPILER=$clang" `
+            "-DCMAKE_CXX_COMPILER=$clangxx" `
+            -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld `
+            -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld `
+            -DCPUSIM_BUILD_TESTS=ON `
+            -DCPUSIM_BUILD_DESKTOP=OFF `
+            -DCPUSIM_BUILD_WPF_NATIVE=OFF `
             -DCPUSIM_BUILD_WINDOWS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build native Windows application and core tests
-        shell: msys2 {0}
         run: cmake --build build --parallel
       - name: Run native core tests
-        shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure
       - name: Stage standalone Windows executable
         shell: pwsh
@@ -295,7 +298,7 @@ jobs:
         with:
           name: cpusim-windows-x64
           path: dist/windows-x64
-      - name: Launch published native Clang executable
+      - name: Launch published native LLVM Clang executable
         shell: pwsh
         run: |
           $app = (Resolve-Path dist/windows-x64/CPUSim.exe).Path
@@ -308,7 +311,7 @@ jobs:
           if ($process.ExitCode -ne 0) {
             throw "CPUSim.exe exited with code $($process.ExitCode)."
           }
-          Write-Host 'CPUSim.exe (Clang/MinGW) launched, loaded the bundled demo project, rendered it, and closed cleanly.'
+          Write-Host 'CPUSim.exe (LLVM Clang) launched, loaded the bundled demo project, rendered it, and closed cleanly.'
       - name: Capture Windows application screenshot
         shell: pwsh
         run: |
