@@ -152,23 +152,27 @@ jobs:
           path: dist/psp/
 
   windows-x64:
-    name: Windows 64-bit executable
+    name: Windows x64 WPF application
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-      - name: Configure x64 build
-        run: cmake -S . -B build -A x64 -DCPUSIM_BUILD_TESTS=ON -DCPUSIM_BUILD_DESKTOP=ON
-      - name: Build executable and tests
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Configure native x64 core bridge
+        run: cmake -S . -B build -A x64 -DCPUSIM_BUILD_TESTS=ON -DCPUSIM_BUILD_DESKTOP=OFF -DCPUSIM_BUILD_WPF_NATIVE=ON
+      - name: Build native bridge and core tests
         run: cmake --build build --config Release --parallel
       - name: Run portable tests
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Package Windows x64 executable
+      - name: Publish self-contained WPF application
+        run: dotnet publish platform/windows/CPUSim.Wpf/CPUSim.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/windows-x64
+      - name: Bundle native simulator
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/windows-x64 | Out-Null
-          Copy-Item build/Release/cpusim.exe dist/windows-x64/cpusim.exe
+          Copy-Item build/Release/cpusim_native.dll dist/windows-x64/cpusim_native.dll
           Copy-Item README.md dist/windows-x64/README.txt
           Compress-Archive -Path dist/windows-x64/* -DestinationPath cpusim-windows-x64.zip
       - uses: actions/upload-artifact@v4
