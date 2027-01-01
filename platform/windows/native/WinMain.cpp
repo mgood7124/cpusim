@@ -57,7 +57,7 @@ struct App {
     int view_x=0,view_y=0;
     std::atomic<unsigned long long> ticks{0};
     double current_tps=0.0,average_tps=0.0;
-    unsigned long long metric_last_ticks=0,metric_start_ticks=0;
+    unsigned long long metric_last_ticks=0,metric_accumulated_ticks=0;
     std::chrono::steady_clock::time_point metric_last_time{},metric_start_time{};
     int context_gate=-1,connection_source=-1,placement_x=0,placement_y=0;
     bool placement_from_context=false;
@@ -314,7 +314,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_CREATE:{ SetTimer(hwnd,TIMER_FRAME,33,nullptr); SetTimer(hwnd,TIMER_METRICS,500,nullptr); GESTURECONFIG gesture{};gesture.dwID=GID_TWOFINGERTAP;gesture.dwWant=GC_TWOFINGERTAP; SetGestureConfig(hwnd,0,1,&gesture,sizeof(gesture)); return 0; }
     case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(hwnd,&ps);RECT r{};GetClientRect(hwnd,&r);HDC back=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,std::max<LONG>(1,r.right),std::max<LONG>(1,r.bottom));HGDIOBJ prior=SelectObject(back,bitmap);render(hwnd,back);BitBlt(dc,0,0,r.right,r.bottom,back,0,0,SRCCOPY);SelectObject(back,prior);DeleteObject(bitmap);DeleteDC(back);EndPaint(hwnd,&ps);return 0;}
     case WM_ERASEBKGND:return 1;
-    case WM_TIMER: if(wp==TIMER_METRICS){auto now=std::chrono::steady_clock::now();auto ticks=app->ticks.load();double elapsed=std::chrono::duration<double>(now-app->metric_last_time).count();if(elapsed>0)app->current_tps=(ticks-app->metric_last_ticks)/elapsed;double total=std::chrono::duration<double>(now-app->metric_start_time).count();app->average_tps=total>0?(ticks-app->metric_start_ticks)/total:0;app->metric_last_ticks=ticks;app->metric_last_time=now;InvalidateRect(hwnd,nullptr,FALSE);return 0;} if(wp==TIMER_LONG_PRESS){ KillTimer(hwnd,TIMER_LONG_PRESS); auto& t=app->touch[0]; if(t.active&&!t.moved&&!app->long_press_fired&&GetTickCount()-t.started>=600){ app->long_press_fired=true;app->suppress_touch_click=true;show_context_menu(hwnd,t.start); } return 0; } InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    case WM_TIMER: if(wp==TIMER_METRICS){auto now=std::chrono::steady_clock::now();auto ticks=app->ticks.load();unsigned long long delta=ticks>=app->metric_last_ticks?ticks-app->metric_last_ticks:ticks;double elapsed=std::chrono::duration<double>(now-app->metric_last_time).count();if(elapsed>0)app->current_tps=delta/elapsed;app->metric_accumulated_ticks+=delta;double total=std::chrono::duration<double>(now-app->metric_start_time).count();app->average_tps=total>0?app->metric_accumulated_ticks/total:0;app->metric_last_ticks=ticks;app->metric_last_time=now;InvalidateRect(hwnd,nullptr,FALSE);return 0;} if(wp==TIMER_LONG_PRESS){ KillTimer(hwnd,TIMER_LONG_PRESS); auto& t=app->touch[0]; if(t.active&&!t.moved&&!app->long_press_fired&&GetTickCount()-t.started>=600){ app->long_press_fired=true;app->suppress_touch_click=true;show_context_menu(hwnd,t.start); } return 0; } InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+2:{std::unique_ptr<std::wstring> value((std::wstring*)lp);if(value)set_status(app,*value);return 0;}
     case WM_LBUTTONUP:{
@@ -419,7 +419,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
     if(!RegisterClassW(&wc))return 2;
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_HSCROLL|WS_VSCROLL,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,make_menu(),instance,nullptr);
-    if(!hwnd)return 3;state.hwnd=hwnd;state.metric_start_time=state.metric_last_time=std::chrono::steady_clock::now();state.metric_start_ticks=state.metric_last_ticks=state.ticks.load();ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo&&!load_demo(hwnd)){DestroyWindow(hwnd);return 4;}
+    if(!hwnd)return 3;state.hwnd=hwnd;state.metric_start_time=state.metric_last_time=std::chrono::steady_clock::now();state.metric_last_ticks=state.ticks.load();ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo&&!load_demo(hwnd)){DestroyWindow(hwnd);return 4;}
     state.worker=std::thread(worker_loop,&state);
     if(state.smoke)SetTimer(hwnd,99,2000,nullptr);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(msg.message==WM_TIMER&&msg.wParam==99){DestroyWindow(hwnd);continue;}TranslateMessage(&msg);DispatchMessageW(&msg);}
