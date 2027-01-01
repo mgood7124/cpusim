@@ -286,8 +286,9 @@ static void render(void){
   if(world_left<0 && world_left%CS_UI_GRID_SPACING)grid_x-=CS_UI_GRID_SPACING;
   if(world_top<0 && world_top%CS_UI_GRID_SPACING)grid_y-=CS_UI_GRID_SPACING;
   for(int wx=grid_x;wx<=world_right;wx+=CS_UI_GRID_SPACING)
-   for(int wy=grid_y;wy<=world_bottom;wy+=CS_UI_GRID_SPACING)
-    pixel(vx(wx),vy(wy),CS_UI_RGB565(CS_UI_GRID_R,CS_UI_GRID_G,CS_UI_GRID_B));
+   line(vx(wx),0,vx(wx),H,CS_UI_RGB565(CS_UI_GRID_R,CS_UI_GRID_G,CS_UI_GRID_B));
+  for(int wy=grid_y;wy<=world_bottom;wy+=CS_UI_GRID_SPACING)
+   line(0,vy(wy),W,vy(wy),CS_UI_RGB565(CS_UI_GRID_R,CS_UI_GRID_G,CS_UI_GRID_B));
   if(area_anchor){
    int l=area_x<cursor_x?area_x:cursor_x,r=area_x>cursor_x?area_x:cursor_x;
    int t=area_y<cursor_y?area_y:cursor_y,b=area_y>cursor_y?area_y:cursor_y;
@@ -303,7 +304,10 @@ static void render(void){
   for(int i=0;i<render_snapshot.wire_count;i++){CsWire*w=&render_snapshot.wires[i];if(w->from<0||w->from>=render_snapshot.gate_count||w->to<0||w->to>=render_snapshot.gate_count)continue;CsGate*a=&render_snapshot.gates[w->from],*b=&render_snapshot.gates[w->to];int f=render_snapshot.trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));int start_x=vx(a->x+CS_UI_GATE_HALF_WIDTH+3),start_y=vy(a->y);
    int end_x=vx(b->x-CS_UI_GATE_HALF_WIDTH-3),end_y=vy(b->y+(gate_input_count(b->type)>1?(w->input==0?-8:8):0));
    int mid_x=(start_x+end_x)/2;line(start_x,start_y,mid_x,start_y,c);line(mid_x,start_y,mid_x,end_y,c);line(mid_x,end_y,end_x,end_y,c);}
-  for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short palette[]={CS_UI_RGB565(40,115,190),CS_UI_RGB565(45,155,105),CS_UI_RGB565(120,85,180),CS_UI_RGB565(195,115,35),CS_UI_RGB565(170,145,45),CS_UI_RGB565(180,75,75),CS_UI_RGB565(85,100,180),CS_UI_RGB565(35,135,130),CS_UI_RGB565(65,125,145),CS_UI_RGB565(90,100,110)};unsigned short c=selected_set[i]?CS_UI_RGB565(CS_UI_SELECT_R,CS_UI_SELECT_G,CS_UI_SELECT_B):((f&4)?CS_UI_RGB565(CS_UI_TRACE_ORIGIN_R,CS_UI_TRACE_ORIGIN_G,CS_UI_TRACE_ORIGIN_B):((f&1)?CS_UI_RGB565(CS_UI_TRACE_UP_R,CS_UI_TRACE_UP_G,CS_UI_TRACE_UP_B):((f&2)?CS_UI_RGB565(CS_UI_TRACE_DOWN_R,CS_UI_TRACE_DOWN_G,CS_UI_TRACE_DOWN_B):(g->value?CS_UI_RGB565(34,145,91):palette[g->type>=0&&g->type<=9?g->type:0]))));block(vx(g->x-CS_UI_GATE_HALF_WIDTH),vy(g->y-CS_UI_GATE_HALF_HEIGHT),(int)(60*view_zoom),(int)(32*view_zoom),c);
+  for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short palette[]={CS_UI_RGB565(40,115,190),CS_UI_RGB565(45,155,105),CS_UI_RGB565(120,85,180),CS_UI_RGB565(195,115,35),CS_UI_RGB565(170,145,45),CS_UI_RGB565(180,75,75),CS_UI_RGB565(85,100,180),CS_UI_RGB565(35,135,130),CS_UI_RGB565(65,125,145),CS_UI_RGB565(90,100,110)};unsigned short c=selected_set[i]?CS_UI_RGB565(CS_UI_SELECT_R,CS_UI_SELECT_G,CS_UI_SELECT_B):((f&4)?CS_UI_RGB565(CS_UI_TRACE_ORIGIN_R,CS_UI_TRACE_ORIGIN_G,CS_UI_TRACE_ORIGIN_B):((f&1)?CS_UI_RGB565(CS_UI_TRACE_UP_R,CS_UI_TRACE_UP_G,CS_UI_TRACE_UP_B):((f&2)?CS_UI_RGB565(CS_UI_TRACE_DOWN_R,CS_UI_TRACE_DOWN_G,CS_UI_TRACE_DOWN_B):(g->value?CS_UI_RGB565(34,145,91):palette[g->type>=0&&g->type<=9?g->type:0]))));int left=vx(g->x-CS_UI_GATE_HALF_WIDTH),top=vy(g->y-CS_UI_GATE_HALF_HEIGHT),right=vx(g->x+CS_UI_GATE_HALF_WIDTH),bottom=vy(g->y+CS_UI_GATE_HALF_HEIGHT);
+   block(left,top,right-left,bottom-top,c);
+   unsigned short edge=selected_set[i]?CS_UI_RGB565(CS_UI_SELECT_R,CS_UI_SELECT_G,CS_UI_SELECT_B):CS_UI_RGB565(CS_UI_MUTED_R,CS_UI_MUTED_G,CS_UI_MUTED_B);
+   line(left,top,right,top,edge);line(right,top,right,bottom,edge);line(right,bottom,left,bottom,edge);line(left,bottom,left,top,edge);
    /* Pin sockets use the same blue-input/orange-output convention as Windows. */
    for(int pin=0;pin<gate_input_count(g->type);pin++){int py=g->y+16+(gate_input_count(g->type)>1?(pin==0?-8:8):0);block(vx(g->x-CS_UI_GATE_HALF_WIDTH-6),vy(py-3),6,6,CS_UI_RGB565(CS_UI_INPUT_PIN_R,CS_UI_INPUT_PIN_G,CS_UI_INPUT_PIN_B));}
    if(g->type!=CS_OUTPUT)block(vx(g->x+CS_UI_GATE_HALF_WIDTH+3),vy(g->y-3),6,6,CS_UI_RGB565(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B));
@@ -317,6 +321,10 @@ static void render(void){
   for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){
    int x0=vx(render_snapshot.group_bounds[gi][0]),y0=vy(render_snapshot.group_bounds[gi][1]);
    if(x0>=0&&x0<W&&y0>=0&&y0<H){pspDebugScreenSetXY(x0/8,y0/8);pspDebugScreenSetTextColor(0xffbfffff);pspDebugScreenPrintf("%s",render_snapshot.groups[gi].name);}
+  }
+  for(int i=0;i<render_snapshot.gate_count;i++){
+   CsGate*g=&render_snapshot.gates[i];int tx=vx(g->x),ty=vy(g->y);
+   if(tx>=0&&tx<W&&ty>=0&&ty<H){pspDebugScreenSetXY((tx-(int)strlen(g->name)*4)/8,ty/8);pspDebugScreenSetTextColor(0xffffffff);pspDebugScreenPrintf("%s",g->name);}
   }
   /* Keep the workspace unobstructed: controls live in the menu/help pages,
      while the canvas gets nearly the full PSP viewport. */
