@@ -61,6 +61,8 @@ struct App {
     std::chrono::steady_clock::time_point metric_last_time{},metric_start_time{};
     int context_gate=-1,connection_source=-1,placement_x=0,placement_y=0;
     double wheel_remainder_x=0.0,wheel_remainder_y=0.0;
+    POINT gesture_pan_last{};
+    bool gesture_pan_active=false;
     bool placement_from_context=false;
     std::wstring status=L"Ready";
     struct TouchContact { UINT32 id=0; POINT start{}; DWORD started=0; bool active=false; bool moved=false; };
@@ -368,11 +370,29 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     }
     case WM_GESTURE:{
         GESTUREINFO gesture{};gesture.cbSize=sizeof(gesture);
-        if(GetGestureInfo((HGESTUREINFO)lp,&gesture)){
-            if(gesture.dwID==GID_TWOFINGERTAP){POINT p{gesture.ptsLocation.x,gesture.ptsLocation.y};CloseGestureInfoHandle((HGESTUREINFO)lp);show_context_menu(hwnd,p);return 0;}
-            CloseGestureInfoHandle((HGESTUREINFO)lp);
+        if(!GetGestureInfo((HGESTUREINFO)lp,&gesture))break;
+        if(gesture.dwID==GID_TWOFINGERTAP){
+            POINT p{gesture.ptsLocation.x,gesture.ptsLocation.y};
+            CloseGestureInfoHandle((HGESTUREINFO)lp);show_context_menu(hwnd,p);return 0;
         }
-        return 0;
+        if(gesture.dwID==GID_PAN){
+            POINT current{gesture.ptsLocation.x,gesture.ptsLocation.y};
+            if(gesture.dwFlags&GF_BEGIN){app->gesture_pan_last=current;app->gesture_pan_active=true;}
+            else if(app->gesture_pan_active){
+                int dx=current.x-app->gesture_pan_last.x,dy=current.y-app->gesture_pan_last.y;
+                app->gesture_pan_last=current;
+                app->view_x=std::clamp(app->view_x-dx,0,4096);
+                app->view_y=std::clamp(app->view_y-dy,0,4096);
+                SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;
+                si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);
+                si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);
+                InvalidateRect(hwnd,nullptr,FALSE);
+            }
+            if(gesture.dwFlags&GF_END)app->gesture_pan_active=false;
+            CloseGestureInfoHandle((HGESTUREINFO)lp);return 0;
+        }
+        CloseGestureInfoHandle((HGESTUREINFO)lp);
+        return DefWindowProcW(hwnd,msg,wp,lp);
     }
     case WM_POINTERDOWN:{
         POINTER_INFO info{};
