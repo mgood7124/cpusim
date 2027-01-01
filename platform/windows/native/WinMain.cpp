@@ -164,7 +164,7 @@ void check_updates(HWND hwnd){
             if(version==installedVersion&&commit==installedCommit){MessageBoxW(hwnd,L"CPUSim is up to date.",L"CPUSim Updates",MB_OK|MB_ICONINFORMATION);update_status(hwnd,L"Up to date.");return;}
             if(notes.empty())notes=L"Release notes are available on the GitHub release page.";
             if(notes.size()>8000){notes.resize(8000);notes+=L"\n\n(Release notes truncated.)";}
-            std::wstring message=L"An update is available.\n\nInstalled: v0.4.0\nAvailable: v"+version+L"\nCommit: "+commit.substr(0,12)+L"\n\nWhat’s new\n\n"+notes+L"\n\nSHA-256 verification will be performed before installation.\n\nDownload and install it now?";
+            std::wstring message=L"An update is available.\n\nInstalled: v"+installedVersion+L"\nAvailable: v"+version+L"\nCommit: "+commit.substr(0,12)+L"\n\nWhat’s new\n\n"+notes+L"\n\nSHA-256 verification will be performed before installation.\n\nDownload and install it now?";
             if(MessageBoxW(hwnd,message.c_str(),L"CPUSim Update Available",MB_YESNO|MB_ICONINFORMATION)!=IDYES){update_status(hwnd,L"Update cancelled.");return;}
             wchar_t exe[MAX_PATH]{};if(!GetModuleFileNameW(nullptr,exe,MAX_PATH))throw std::runtime_error("Could not locate the installed executable.");
             wchar_t tempExe[MAX_PATH]{};GetTempFileNameW(tempDir,L"cpu",0,tempExe);DeleteFileW(tempExe);std::wstring staged=tempExe;staged+=L".exe";
