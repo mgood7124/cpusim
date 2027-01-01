@@ -342,7 +342,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
                 app->mouse_pan_moved=true;
                 if(app->mouse_gate_drag_active&&app->selected_gate>=0){
                     int gx=dx/2,gy=dy/2;
-                    if(gx||gy){std::lock_guard<std::mutex> l(app->sim_mutex);cs_move_gate(&app->sim,app->selected_gate,app->snapshot.gates[app->selected_gate].x+gx,app->snapshot.gates[app->selected_gate].y+gy);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
+                    if(gx||gy){std::lock_guard<std::mutex> l(app->sim_mutex);for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate)cs_move_gate(&app->sim,i,app->snapshot.gates[i].x+gx,app->snapshot.gates[i].y+gy);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
                 }else{
                     app->view_x=std::clamp(app->view_x-dx,0,4096);app->view_y=std::clamp(app->view_y-dy,0,4096);
                     SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);
