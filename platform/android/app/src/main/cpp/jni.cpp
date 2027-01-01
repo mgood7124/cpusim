@@ -23,7 +23,10 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCoreMemory
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeStep(JNIEnv*,jclass,jlong p){if(p)cs_step(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReverse(JNIEnv*,jclass,jlong p){if(p)cs_reverse(sim(p));}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeReset(JNIEnv*,jclass,jlong p){if(p)cs_reset(sim(p));}
-extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeToggleInput(JNIEnv*,jclass,jlong p,jint index){if(!p)return;CsSim*s=sim(p);for(int i=0;i<s->gate_count;i++)if(s->gates[i].type==CS_INPUT){if(index--==0){cs_set_input(s,i,!s->gates[i].value);return;}}}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeToggleInput(JNIEnv*,jclass,jlong p,jint index){if(!p)return;CsSim*s=sim(p);for(int i=0;i<s->gate_count;i++)if(s->gates[i].type==CS_INPUT){if(index--==0){cs_activate_input(s,i);return;}}}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeInputMode(JNIEnv*,jclass,jlong p,jint gate){return p?cs_input_mode(sim(p),gate):-1;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeSetInputMode(JNIEnv*,jclass,jlong p,jint gate,jint mode){return p?cs_set_input_mode(sim(p),gate,mode):0;}
+extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeActivateGateInput(JNIEnv*,jclass,jlong p,jint gate){return p?cs_activate_input(sim(p),gate):0;}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeSetGateInput(JNIEnv*,jclass,jlong p,jint gate,jint value){if(p)cs_set_input(sim(p),gate,value);}
 
 static unsigned long long benchmark_level(const CsSim*source,int level,CsProfile*out){
