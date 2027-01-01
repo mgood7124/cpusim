@@ -227,7 +227,7 @@ void check_updates(HWND hwnd){
             if(commitsEnd==std::string::npos)commitsEnd=comparison.size();
             std::string commitList=comparison.substr(commitsPos,commitsEnd-commitsPos);
             std::wstring allChanges;size_t cursor=0;unsigned changeCount=0;
-            while((cursor=commitList.find("\\"message\\"",cursor))!=std::string::npos){
+            while((cursor=commitList.find("\"message\"",cursor))!=std::string::npos){
                 std::wstring entry=json_string(commitList.substr(cursor),"message");cursor+=9;
                 if(entry.empty())continue;
                 ++changeCount;
