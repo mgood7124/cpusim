@@ -527,12 +527,14 @@ public class MainActivity extends Activity {
         // Mirrors core/ui_theme.h; the shared header is the visual source of truth.
         private static final int UI_CANVAS=Color.rgb(17,24,32), UI_GRID=Color.rgb(29,39,50);
         private static final int UI_PANEL=Color.rgb(32,40,51), UI_TEXT=Color.rgb(225,233,242);
-        private static final int UI_MUTED=Color.rgb(125,145,165), UI_HIGH=UI_HIGH;
-        private static final int UI_LOW=Color.rgb(83,105,125), UI_UP=UI_UP;
-        private static final int UI_DOWN=Color.rgb(255,145,55), UI_ORIGIN=UI_ORIGIN;
+        private static final int UI_MUTED=Color.rgb(125,145,165), UI_HIGH=Color.rgb(65,220,145);
+        private static final int UI_LOW=Color.rgb(83,105,125), UI_UP=Color.rgb(65,170,255);
+        private static final int UI_DOWN=Color.rgb(255,145,55), UI_ORIGIN=Color.rgb(235,70,220);
         private static final int UI_SELECT=Color.rgb(255,215,75), UI_INPUT=Color.rgb(55,165,235);
         private static final int UI_OUTPUT=Color.rgb(245,165,55);
         private static final int GATE_HALF_W=30,GATE_HALF_H=16,GRID_SPACING=24,PIN_RADIUS=6;
+        private boolean typeHasTwoInputs(int type){return type==2||type==3||type==4||type==6||type==7||type==9;}
+        private int gateInputCount(int type){return type==2||type==3||type==4||type==6||type==7||type==9?2:(type==5||type==1?1:0);}
         void text(Canvas c,String s,float x,float y,int size,int color){p.setColor(color);p.setTextSize(size);c.drawText(s,x,y,p);}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);c.drawColor(UI_CANVAS);
@@ -566,9 +568,9 @@ public class MainActivity extends Activity {
             c.save();c.translate(panX,panY);c.scale(zoom,zoom);
             p.setColor(UI_GRID);
             int gx0=(int)Math.floor((-panX/zoom)/24f)*24;
-            int gx1=(int)Math.ceil(((480-panX)/zoom)/20f)*20;
-            int gy0=(int)Math.floor((-panY/zoom)/20f)*20;
-            int gy1=(int)Math.ceil(((272-panY)/zoom)/20f)*20;
+            int gx1=(int)Math.ceil(((480-panX)/zoom)/GRID_SPACING)*GRID_SPACING;
+            int gy0=(int)Math.floor((-panY/zoom)/GRID_SPACING)*GRID_SPACING;
+            int gy1=(int)Math.ceil(((272-panY)/zoom)/GRID_SPACING)*GRID_SPACING;
             for(int gx=gx0;gx<=gx1;gx+=GRID_SPACING)for(int gy=gy0;gy<=gy1;gy+=GRID_SPACING)c.drawCircle(gx,gy,1,p);
             if(areaDragging){
                 float left=Math.min(areaX,areaNowX),right=Math.max(areaX,areaNowX);
@@ -576,9 +578,9 @@ public class MainActivity extends Activity {
                 p.setStyle(Paint.Style.FILL);p.setColor(Color.argb(58,35,155,255));
                 c.drawRect(left,top,right,bottom,p);
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(Color.argb(220,75,205,255));
-                int gridStartX=(int)Math.ceil(left/20f)*20,gridStartY=(int)Math.ceil(top/20f)*20;
-                for(int xx=gridStartX;xx<right;xx+=20)c.drawLine(xx,top,xx,bottom,p);
-                for(int yy=gridStartY;yy<bottom;yy+=20)c.drawLine(left,yy,right,yy,p);
+                int gridStartX=(int)Math.ceil(left/(float)GRID_SPACING)*GRID_SPACING,gridStartY=(int)Math.ceil(top/(float)GRID_SPACING)*GRID_SPACING;
+                for(int xx=gridStartX;xx<right;xx+=GRID_SPACING)c.drawLine(xx,top,xx,bottom,p);
+                for(int yy=gridStartY;yy<bottom;yy+=GRID_SPACING)c.drawLine(left,yy,right,yy,p);
                 p.setStrokeWidth(3);p.setColor(Color.rgb(90,220,255));c.drawRect(left,top,right,bottom,p);
                 p.setStyle(Paint.Style.FILL);
             }
@@ -600,19 +602,26 @@ public class MainActivity extends Activity {
                 int wi=7+gateCount*8+w*3,a=frame[wi],b=frame[wi+1],f=frame[traceBase+gateCount+w];
                 if(a<0||a>=gateCount||b<0||b>=gateCount)continue;
                 int gateAOffset=7+a*8,gateBOffset=7+b*8;
-                p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?UI_DOWN:(frame[gateAOffset+3]==1?Color.rgb(65,220,145):UI_LOW))));
-                c.drawLine(frame[gateAOffset]+34,frame[gateAOffset+1],frame[gateBOffset]-34,frame[gateBOffset+1],p);
+                int input=frame[wi+2],ay=frame[gateAOffset+1],by=frame[gateBOffset+1];
+                int targetY=by+((typeHasTwoInputs(frame[gateBOffset+2]))?(input==0?-8:8):0);
+                int startX=frame[gateAOffset]+GATE_HALF_W+3,endX=frame[gateBOffset]-GATE_HALF_W-3,midX=(startX+endX)/2;
+                p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?UI_ORIGIN:((f&1)!=0?UI_UP:((f&2)!=0?UI_DOWN:(frame[gateAOffset+3]==1?UI_HIGH:UI_LOW))));
+                c.drawLine(startX,ay,midX,ay,p);c.drawLine(midX,ay,midX,targetY,p);c.drawLine(midX,targetY,endX,targetY,p);
             }
             // Gate and wire geometry comes from the same packed frame snapshot above.
             for(int i=0;i<gateCount;i++){
                 int gi=7+i*8,type=frame[gi+2],x=frame[gi],y=frame[gi+1],v=frame[gi+3];
-                int tf=frame[traceBase+i];p.setColor(selected[i]?UI_SELECT:((tf&4)!=0?UI_ORIGIN:((tf&1)!=0?UI_UP:((tf&2)!=0?UI_DOWN:(v==1?UI_HIGH:UI_LOW)))));
+                int tf=frame[traceBase+i];int[] gateColors={Color.rgb(40,115,190),Color.rgb(45,155,105),Color.rgb(120,85,180),Color.rgb(195,115,35),Color.rgb(170,145,45),Color.rgb(180,75,75),Color.rgb(85,100,180),Color.rgb(35,135,130),Color.rgb(65,125,145),Color.rgb(90,100,110)};
+                p.setColor(selected[i]?UI_SELECT:((tf&4)!=0?UI_ORIGIN:((tf&1)!=0?UI_UP:((tf&2)!=0?UI_DOWN:(v==1?Color.rgb(34,145,91):gateColors[Math.max(0,Math.min(9,type))])))));
                 c.drawRoundRect(x-GATE_HALF_W,y-GATE_HALF_H,x+GATE_HALF_W,y+GATE_HALF_H,9,9,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
-                p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
-                if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [P]":" [T]";c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+GATE_HALF_W-3,y-GATE_HALF_H+3,4,p);
+                p.setColor(UI_TEXT);p.setTextSize(12);p.setTextAlign(Paint.Align.CENTER);String label=type>=0&&type<labels.length?labels[type]:"?";
+                if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [P]":" [T]";c.drawText(label,x,y+4,p);p.setTextAlign(Paint.Align.LEFT);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+GATE_HALF_W-3,y-GATE_HALF_H+3,4,p);
                 if(frame[gi+6]!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
-                if(frame[gi+7]!=0){p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
+                if(frame[gi+7]!=0){p.setColor(UI_UP);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
+                int inputCount=gateInputCount(type);
+                for(int pin=0;pin<inputCount;pin++){float py=y+(inputCount>1?(pin==0?-8:8):0);p.setColor(Color.rgb(12,18,26));c.drawCircle(x-GATE_HALF_W-3,py,PIN_RADIUS+1,p);p.setColor(UI_INPUT);c.drawCircle(x-GATE_HALF_W-3,py,PIN_RADIUS-2,p);}
+                if(type!=1){p.setColor(Color.rgb(12,18,26));c.drawCircle(x+GATE_HALF_W+3,y,PIN_RADIUS+1,p);p.setColor(UI_OUTPUT);c.drawCircle(x+GATE_HALF_W+3,y,PIN_RADIUS-2,p);}
             }
             if(areaDragging){p.setColor(Color.argb(65,60,170,255));c.drawRect(Math.min(areaX,areaNowX),Math.min(areaY,areaNowY),Math.max(areaX,areaNowX),Math.max(areaY,areaNowY),p);p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);c.drawRect(Math.min(areaX,areaNowX),Math.min(areaY,areaNowY),Math.max(areaX,areaNowX),Math.max(areaY,areaNowY),p);p.setStyle(Paint.Style.FILL);}
             placementValid=selectedSource<0&&canPlace(cursorX,cursorY);
