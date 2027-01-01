@@ -126,9 +126,13 @@ public class MainActivity extends Activity {
                 String apk=manifest.getJSONObject("assets").optString("android","");
                 String sha=manifest.getJSONObject("sha256").optString("android","");
                 String page=manifest.optString("release","https://github.com/mgood7124/cpusim/releases/latest");
+                String notes=manifest.optString("notes","");
                 if(!apk.startsWith("https://github.com/mgood7124/cpusim/releases/download/") || !page.startsWith("https://github.com/mgood7124/cpusim/releases/") || sha.length()!=64)return;
+                String summary=notes.isEmpty()?"Release notes are available on the GitHub release page.":notes;
+                if(summary.length()>6000)summary=summary.substring(0,6000)+"\\n\\n(Release notes truncated.)";
+                final String releaseSummary=summary;
                 runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this).setTitle("CPUSim update available")
-                    .setMessage("Publisher: mgood7124/cpusim\nBuild: "+commit.substring(0,7)+"\n\nSHA-256 is checked against the manifest hosted in the same release. This detects corruption, but is not independent proof of publisher identity or build authenticity.\n\nKnown limitations: no full drag-and-drop editor, no visual nested-chip editor, and PSP remains a basic demo. Continue to the GitHub release?")
+                    .setMessage("Publisher: mgood7124/cpusim\\nBuild: "+commit.substring(0,7)+"\\n\\nWhat’s new\\n\\n"+releaseSummary+"\\n\\nSHA-256 is checked against the manifest hosted in the same release. This detects corruption, but is not independent proof of publisher identity or build authenticity.")
                     .setNegativeButton("Later",null).setPositiveButton("Update",(d,w)->downloadAndInstall(apk,sha,page)).show());
             } catch(Exception ignored) { }
         }).start();
