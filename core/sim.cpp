@@ -583,6 +583,20 @@ int cs_connect(CsSim*s,int f,int t,int p){
  if(p==0)s->gates[t].in_a=f;else s->gates[t].in_b=f;
  CsWire*w=&s->wires[s->wire_count++];w->from=f;w->to=t;w->input=(int8_t)p;s->fusion_dirty=1;return 1;
 }
+int cs_disconnect(CsSim*s,int t,int p){
+ if(!s||t<0||t>=s->gate_count||(p!=0&&p!=1))return 0;
+ int* source=p==0?(int*)&s->gates[t].in_a:(int*)&s->gates[t].in_b;
+ if(*source<0)return 0;
+ *source=-1;
+ for(int i=0;i<s->wire_count;){
+  if(s->wires[i].to==t&&s->wires[i].input==p){
+   for(int j=i+1;j<s->wire_count;j++)s->wires[j-1]=s->wires[j];
+   s->wire_count--;
+  }else i++;
+ }
+ s->fusion_dirty=1;
+ return 1;
+}
 int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;s->gates[g].value=bit(v);return 1;}
 int cs_set_input_mode(CsSim*s,int g,int mode){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT||(mode!=CS_INPUT_TOGGLE&&mode!=CS_INPUT_PULSE))return 0;s->gates[g].input_mode=(uint8_t)mode;if(mode==CS_INPUT_TOGGLE)s->gates[g].value=0;return 1;}
 int cs_input_mode(const CsSim*s,int g){return s&&g>=0&&g<s->gate_count&&s->gates[g].type==CS_INPUT?s->gates[g].input_mode:-1;}
