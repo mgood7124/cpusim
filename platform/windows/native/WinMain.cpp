@@ -25,10 +25,16 @@
 #ifndef CPUSIM_BUILD_COMMIT
 #define CPUSIM_BUILD_COMMIT "unknown"
 #endif
+#ifndef CPUSIM_BUILD_VERSION
+#define CPUSIM_BUILD_VERSION "unknown"
+#endif
 
 namespace {
 constexpr UINT ID_OPEN=1001, ID_SAVE=1002, ID_STEP=1003, ID_RUN=1004, ID_RESET=1005, ID_DEMO=1006;
-constexpr UINT ID_INPUT_MODE=1021;
+constexpr UINT ID_INPUT_MODE=1021, ID_BREAKPOINT=1022, ID_WATCHPOINT=1023;
+constexpr UINT ID_ADD_INPUT=1030, ID_ADD_OUTPUT=1031, ID_ADD_AND=1032, ID_ADD_OR=1033, ID_ADD_XOR=1034, ID_ADD_NOT=1035, ID_ADD_NAND=1036, ID_ADD_NOR=1037, ID_ADD_CLOCK=1038;
+constexpr UINT ID_OPT_MINIMAL=1040, ID_OPT_ADVANCED=1041, ID_PROFILING=1042;
+constexpr UINT TIMER_METRICS=3;
 constexpr UINT ID_PRESET_DESKTOP=1010, ID_PRESET_PSP=1011, ID_PRESET_ANDROID=1012, ID_REFRESH=1013, ID_CHECK_UPDATES=1020;
 constexpr UINT TIMER_FRAME=1, TIMER_LONG_PRESS=2;
 constexpr int TOOLBAR_H=48, STATUS_H=28;
@@ -48,7 +54,11 @@ struct App {
     bool smoke=false, smoke_demo=false, demo_loaded=false;
     int preset=0;
     int view_x=0,view_y=0;
-    unsigned long long ticks=0;
+    std::atomic<unsigned long long> ticks{0};
+    double current_tps=0.0,average_tps=0.0;
+    unsigned long long metric_last_ticks=0,metric_start_ticks=0;
+    std::chrono::steady_clock::time_point metric_last_time{},metric_start_time{};
+    int context_gate=-1,placement_x=0,placement_y=0;
     std::wstring status=L"Ready";
     struct TouchContact { UINT32 id=0; POINT start{}; DWORD started=0; bool active=false; bool moved=false; };
     TouchContact touch[2]{};
@@ -65,27 +75,29 @@ void text(HDC dc,int x,int y,const std::wstring& s,COLORREF c=RGB(225,233,242),i
     SetBkMode(dc,TRANSPARENT);SetTextColor(dc,c);HFONT f=CreateFontW(-size,0,0,0,bold?FW_SEMIBOLD:FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
     HGDIOBJ old=SelectObject(dc,f);TextOutW(dc,x,y,s.c_str(),(int)s.size());SelectObject(dc,old);DeleteObject(f);
 }
-void publish(App* a){std::lock_guard<std::mutex> lock(a->sim_mutex);cs_render_snapshot_capture(&a->sim,&a->snapshot);a->ticks=a->snapshot.ticks;}
+void publish(App* a){std::lock_guard<std::mutex> lock(a->sim_mutex);cs_render_snapshot_capture(&a->sim,&a->snapshot);a->ticks.store(a->snapshot.ticks);}
 void queue_input_activation(App* a,int gate){
     {std::lock_guard<std::mutex> lock(a->input_mutex);a->pending_inputs.push_back(gate);}
 }
 void worker_loop(App* a){
-    auto next=std::chrono::steady_clock::now();
+    using clock=std::chrono::steady_clock;
+    auto next=clock::now(),last_publish=next;
+    constexpr auto tick_interval=std::chrono::milliseconds(1);
+    constexpr auto publish_interval=std::chrono::milliseconds(16);
     while(!a->stopping.load()){
-        // Apply input changes on the same thread that advances the simulation.
-        // This keeps UI interaction non-blocking and never alters the Run state.
         std::vector<int> inputs;
         {std::lock_guard<std::mutex> lock(a->input_mutex);inputs.swap(a->pending_inputs);}
         if(!inputs.empty()){
             {std::lock_guard<std::mutex> lock(a->sim_mutex);for(int gate:inputs)cs_activate_input(&a->sim,gate);}
-            publish(a);
-            PostMessageW(a->hwnd,WM_APP+1,0,0);
+            publish(a);PostMessageW(a->hwnd,WM_APP+1,0,0);
         }
-        if(!a->running.load()){std::this_thread::sleep_for(std::chrono::milliseconds(8));continue;}
-        auto now=std::chrono::steady_clock::now();
+        if(!a->running.load()){std::this_thread::sleep_for(std::chrono::milliseconds(2));next=clock::now();last_publish=next;continue;}
+        auto now=clock::now();
         if(now<next){std::this_thread::sleep_until(next);continue;}
-        {std::lock_guard<std::mutex> lock(a->sim_mutex);if(!cs_step(&a->sim)){a->running=false;}}
-        publish(a);PostMessageW(a->hwnd,WM_APP+1,0,0);next=now+std::chrono::milliseconds(16);
+        {std::lock_guard<std::mutex> lock(a->sim_mutex);if(!cs_step(&a->sim))a->running=false;}
+        next+=tick_interval;now=clock::now();
+        if(now-next>std::chrono::milliseconds(50))next=now+tick_interval;
+        if(now-last_publish>=publish_interval){publish(a);PostMessageW(a->hwnd,WM_APP+1,0,0);last_publish=now;}
     }
 }
 void update_window_title(HWND hwnd){
@@ -248,13 +260,14 @@ void render(HWND hwnd,HDC dc){
     }
     RECT status{0,client.bottom-STATUS_H,client.right,client.bottom};fill(dc,status,rgb(32,40,51));
     CsMemoryStats mem{};cs_memory_stats_get(&mem);
-    wchar_t metrics[256];std::swprintf(metrics,sizeof(metrics)/sizeof(metrics[0]),L"Ticks: %llu   Gates: %d   Wires: %d   Memory: %.1f / %.0f MiB (peak %.1f MiB)     %s",snap.ticks,snap.gate_count,snap.wire_count,mem.current_bytes/1048576.0,mem.limit_bytes/1048576.0,mem.peak_bytes/1048576.0,app->status.c_str());
+    wchar_t metrics[384];std::swprintf(metrics,sizeof(metrics)/sizeof(metrics[0]),L"Ticks: %llu   TPS: %.0f   Avg TPS: %.0f   Gates: %d   Wires: %d   Memory: %.1f / %.0f MiB (peak %.1f MiB)   %s",snap.ticks,app->current_tps,app->average_tps,snap.gate_count,snap.wire_count,mem.current_bytes/1048576.0,mem.limit_bytes/1048576.0,mem.peak_bytes/1048576.0,app->status.c_str());
     text(dc,10,client.bottom-22,metrics,rgb(205,215,225),12);
 }
 void show_context_menu(HWND hwnd,POINT screen){
-    POINT client=screen;ScreenToClient(hwnd,&client);app->context_input=-1;
+    POINT client=screen;ScreenToClient(hwnd,&client);app->context_input=-1;app->context_gate=-1;
+    app->placement_x=std::clamp((client.x-80+app->view_x)/2,-32768,32767);app->placement_y=std::clamp((client.y-TOOLBAR_H-45+app->view_y)/2,-32768,32767);
     CsRenderSnapshot hit{};{std::lock_guard<std::mutex> lock(app->sim_mutex);hit=app->snapshot;}
-    for(int i=0;i<hit.gate_count;i++)if(hit.gates[i].type==CS_INPUT){int gx=80+hit.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+hit.gates[i].y*2-app->view_y;if(abs(client.x-gx)<=34&&abs(client.y-gy)<=22){app->context_input=i;break;}}
+    for(int i=0;i<hit.gate_count;i++){int gx=80+hit.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+hit.gates[i].y*2-app->view_y;if(abs(client.x-gx)<=34&&abs(client.y-gy)<=22){app->context_gate=i;if(hit.gates[i].type==CS_INPUT)app->context_input=i;break;}}
     HMENU menu=CreatePopupMenu();
     if(!menu)return;
     AppendMenuW(menu,MF_STRING,ID_DEMO,L"Load built-in demo");
@@ -266,6 +279,8 @@ void show_context_menu(HWND hwnd,POINT screen){
     AppendMenuW(menu,MF_STRING,ID_RUN,app->running?L"Pause":L"Run");
     AppendMenuW(menu,MF_STRING,ID_RESET,L"Reset");
     if(app->context_input>=0){AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,ID_INPUT_MODE,hit.gates[app->context_input].input_mode==CS_INPUT_PULSE?L"Change input to Toggle":L"Change input to Pulse");}
+    if(app->context_gate>=0){AppendMenuW(menu,MF_STRING,ID_BREAKPOINT,hit.breakpoints[app->context_gate]?L"Remove breakpoint":L"Set breakpoint");AppendMenuW(menu,MF_STRING,ID_WATCHPOINT,hit.watchpoints[app->context_gate]?L"Remove watchpoint":L"Set watchpoint");}
+    HMENU components=CreatePopupMenu();AppendMenuW(components,MF_STRING,ID_ADD_INPUT,L"Input");AppendMenuW(components,MF_STRING,ID_ADD_OUTPUT,L"Output");AppendMenuW(components,MF_SEPARATOR,0,nullptr);AppendMenuW(components,MF_STRING,ID_ADD_AND,L"AND");AppendMenuW(components,MF_STRING,ID_ADD_OR,L"OR");AppendMenuW(components,MF_STRING,ID_ADD_XOR,L"XOR");AppendMenuW(components,MF_STRING,ID_ADD_NOT,L"NOT");AppendMenuW(components,MF_STRING,ID_ADD_NAND,L"NAND");AppendMenuW(components,MF_STRING,ID_ADD_NOR,L"NOR");AppendMenuW(components,MF_STRING,ID_ADD_CLOCK,L"Clock");AppendMenuW(menu,MF_POPUP,(UINT_PTR)components,L"Add component here");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,ID_PRESET_DESKTOP,L"Desktop viewport");
     AppendMenuW(menu,MF_STRING,ID_PRESET_PSP,L"PSP viewport");
@@ -293,10 +308,10 @@ void finish_touch_gesture(HWND hwnd){
 }
 LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
-    case WM_CREATE:{ SetTimer(hwnd,TIMER_FRAME,33,nullptr); GESTURECONFIG gesture{};gesture.dwID=GID_TWOFINGERTAP;gesture.dwWant=GC_TWOFINGERTAP; SetGestureConfig(hwnd,0,1,&gesture,sizeof(gesture)); return 0; }
+    case WM_CREATE:{ SetTimer(hwnd,TIMER_FRAME,33,nullptr); SetTimer(hwnd,TIMER_METRICS,500,nullptr); GESTURECONFIG gesture{};gesture.dwID=GID_TWOFINGERTAP;gesture.dwWant=GC_TWOFINGERTAP; SetGestureConfig(hwnd,0,1,&gesture,sizeof(gesture)); return 0; }
     case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(hwnd,&ps);RECT r{};GetClientRect(hwnd,&r);HDC back=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,std::max<LONG>(1,r.right),std::max<LONG>(1,r.bottom));HGDIOBJ prior=SelectObject(back,bitmap);render(hwnd,back);BitBlt(dc,0,0,r.right,r.bottom,back,0,0,SRCCOPY);SelectObject(back,prior);DeleteObject(bitmap);DeleteDC(back);EndPaint(hwnd,&ps);return 0;}
     case WM_ERASEBKGND:return 1;
-    case WM_TIMER: if(wp==TIMER_LONG_PRESS){ KillTimer(hwnd,TIMER_LONG_PRESS); auto& t=app->touch[0]; if(t.active&&!t.moved&&!app->long_press_fired&&GetTickCount()-t.started>=600){ app->long_press_fired=true;app->suppress_touch_click=true;show_context_menu(hwnd,t.start); } return 0; } InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    case WM_TIMER: if(wp==TIMER_METRICS){auto now=std::chrono::steady_clock::now();auto ticks=app->ticks.load();double elapsed=std::chrono::duration<double>(now-app->metric_last_time).count();if(elapsed>0)app->current_tps=(ticks-app->metric_last_ticks)/elapsed;double total=std::chrono::duration<double>(now-app->metric_start_time).count();app->average_tps=total>0?(ticks-app->metric_start_ticks)/total:0;app->metric_last_ticks=ticks;app->metric_last_time=now;InvalidateRect(hwnd,nullptr,FALSE);return 0;} if(wp==TIMER_LONG_PRESS){ KillTimer(hwnd,TIMER_LONG_PRESS); auto& t=app->touch[0]; if(t.active&&!t.moved&&!app->long_press_fired&&GetTickCount()-t.started>=600){ app->long_press_fired=true;app->suppress_touch_click=true;show_context_menu(hwnd,t.start); } return 0; } InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+2:{std::unique_ptr<std::wstring> value((std::wstring*)lp);if(value)set_status(app,*value);return 0;}
     case WM_LBUTTONUP:{
@@ -319,18 +334,24 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         }
         InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
+    case WM_KEYDOWN:if(wp==VK_SPACE&&!(lp&(1L<<30))){app->running=!app->running;set_status(app,app->running?L"Running (Space pauses).":L"Paused (Space runs).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}break;
     case WM_COMMAND:switch(LOWORD(wp)){
       case ID_DEMO:load_demo(hwnd);return 0;case ID_OPEN:choose_file(hwnd,false);return 0;case ID_SAVE:choose_file(hwnd,true);return 0;
       case ID_STEP:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_RUN:app->running=!app->running;InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_INPUT_MODE:if(app->context_input>=0){std::lock_guard<std::mutex> l(app->sim_mutex);int mode=cs_input_mode(&app->sim,app->context_input);cs_set_input_mode(&app->sim,app->context_input,mode==CS_INPUT_PULSE?CS_INPUT_TOGGLE:CS_INPUT_PULSE);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,mode==CS_INPUT_PULSE?L"Input mode: Toggle":L"Input mode: Pulse");}return 0;
+      case ID_BREAKPOINT:if(app->context_gate>=0){std::lock_guard<std::mutex> l(app->sim_mutex);int on=!app->snapshot.breakpoints[app->context_gate];cs_set_breakpoint(&app->sim,app->context_gate,on);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,on?L"Breakpoint enabled.":L"Breakpoint removed.");InvalidateRect(hwnd,nullptr,FALSE);}return 0;
+      case ID_WATCHPOINT:if(app->context_gate>=0){std::lock_guard<std::mutex> l(app->sim_mutex);int on=!app->snapshot.watchpoints[app->context_gate];cs_set_watchpoint(&app->sim,app->context_gate,on,app->snapshot.gates[app->context_gate].value);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,on?L"Watchpoint enabled.":L"Watchpoint removed.");InvalidateRect(hwnd,nullptr,FALSE);}return 0;
+      case ID_OPT_MINIMAL:case ID_OPT_ADVANCED:{std::lock_guard<std::mutex> l(app->sim_mutex);cs_set_optimization_level(&app->sim,LOWORD(wp)==ID_OPT_ADVANCED?1:0);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,LOWORD(wp)==ID_OPT_ADVANCED?L"Optimization: Advanced":L"Optimization: Minimal");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+      case ID_PROFILING:{std::lock_guard<std::mutex> l(app->sim_mutex);int enabled=!app->sim.profile_enabled;cs_set_profiling(&app->sim,enabled);set_status(app,enabled?L"Profiling enabled.":L"Profiling disabled.");return 0;}
+      case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],app->placement_x,app->placement_y,name);cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:preset(hwnd,2);return 0;case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
     case WM_SIZE:{
         update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max<LONG>(1L,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max<LONG>(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_MOUSEWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);app->view_y=std::clamp(app->view_y-(delta/WHEEL_DELTA)*72,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+    case WM_MOUSEWHEEL:case WM_MOUSEHWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);int movement=(int)std::lround(delta*0.35);bool horizontal=msg==WM_MOUSEHWHEEL;int& pos=horizontal?app->view_x:app->view_y;pos=std::clamp(pos-movement,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
     case WM_RBUTTONUP:{
         POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ClientToScreen(hwnd,&p);show_context_menu(hwnd,p);return 0;
     }
@@ -371,13 +392,15 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         switch(LOWORD(wp)){case SB_LINELEFT:pos=std::max(0,pos-32);break;case SB_LINERIGHT:pos+=32;break;case SB_PAGELEFT:pos=std::max(0,pos-(int)si.nPage);break;case SB_PAGERIGHT:pos+=(int)si.nPage;break;case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=si.nTrackPos;break;case SB_TOP:pos=0;break;case SB_BOTTOM:pos=si.nMax;break;}
         pos=std::clamp(pos,0,4096);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_DESTROY:KillTimer(hwnd,TIMER_FRAME);KillTimer(hwnd,TIMER_LONG_PRESS);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
+    case WM_DESTROY:KillTimer(hwnd,TIMER_FRAME);KillTimer(hwnd,TIMER_LONG_PRESS);KillTimer(hwnd,TIMER_METRICS);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
-HMENU make_menu(){HMENU root=CreateMenu(),file=CreatePopupMenu(),sim=CreatePopupMenu(),view=CreatePopupMenu(),help=CreatePopupMenu();
+HMENU make_menu(){HMENU root=CreateMenu(),file=CreatePopupMenu(),sim=CreatePopupMenu(),components=CreatePopupMenu(),options=CreatePopupMenu(),view=CreatePopupMenu(),help=CreatePopupMenu();
     AppendMenuW(file,MF_STRING,ID_DEMO,L"Load built-in demo");AppendMenuW(file,MF_SEPARATOR,0,nullptr);AppendMenuW(file,MF_STRING,ID_OPEN,L"&Open...\tCtrl+O");AppendMenuW(file,MF_STRING,ID_SAVE,L"&Save...\tCtrl+S");AppendMenuW(root,MF_POPUP,(UINT_PTR)file,L"&File");
-    AppendMenuW(sim,MF_STRING,ID_STEP,L"&Step");AppendMenuW(sim,MF_STRING,ID_RUN,L"&Run / Pause");AppendMenuW(sim,MF_STRING,ID_RESET,L"&Reset");AppendMenuW(root,MF_POPUP,(UINT_PTR)sim,L"&Simulation");
+    AppendMenuW(sim,MF_STRING,ID_STEP,L"&Step");AppendMenuW(sim,MF_STRING,ID_RUN,L"&Run / Pause\\tSpace");AppendMenuW(sim,MF_STRING,ID_RESET,L"&Reset");AppendMenuW(root,MF_POPUP,(UINT_PTR)sim,L"&Simulation");
+    AppendMenuW(components,MF_STRING,ID_ADD_INPUT,L"&Input");AppendMenuW(components,MF_STRING,ID_ADD_OUTPUT,L"&Output");AppendMenuW(components,MF_SEPARATOR,0,nullptr);AppendMenuW(components,MF_STRING,ID_ADD_AND,L"&AND");AppendMenuW(components,MF_STRING,ID_ADD_OR,L"&OR");AppendMenuW(components,MF_STRING,ID_ADD_XOR,L"&XOR");AppendMenuW(components,MF_STRING,ID_ADD_NOT,L"&NOT");AppendMenuW(components,MF_STRING,ID_ADD_NAND,L"&NAND");AppendMenuW(components,MF_STRING,ID_ADD_NOR,L"&NOR");AppendMenuW(components,MF_STRING,ID_ADD_CLOCK,L"&Clock");AppendMenuW(root,MF_POPUP,(UINT_PTR)components,L"&Components");
+    AppendMenuW(options,MF_STRING,ID_OPT_MINIMAL,L"&Minimal optimization");AppendMenuW(options,MF_STRING,ID_OPT_ADVANCED,L"&Advanced optimization");AppendMenuW(options,MF_SEPARATOR,0,nullptr);AppendMenuW(options,MF_STRING,ID_PROFILING,L"Toggle &profiling");AppendMenuW(root,MF_POPUP,(UINT_PTR)options,L"&Options");
     AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"&Desktop / Resizable");AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"&PSP (480 x 272)");AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"&Android (412 x 915)");AppendMenuW(root,MF_POPUP,(UINT_PTR)view,L"&Window");AppendMenuW(help,MF_STRING,ID_CHECK_UPDATES,L"Check for &Updates...");AppendMenuW(root,MF_POPUP,(UINT_PTR)help,L"&Help");return root;}
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
@@ -390,7 +413,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
     if(!RegisterClassW(&wc))return 2;
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_HSCROLL|WS_VSCROLL,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,make_menu(),instance,nullptr);
-    if(!hwnd)return 3;state.hwnd=hwnd;ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo&&!load_demo(hwnd)){DestroyWindow(hwnd);return 4;}
+    if(!hwnd)return 3;state.hwnd=hwnd;state.metric_start_time=state.metric_last_time=std::chrono::steady_clock::now();state.metric_start_ticks=state.metric_last_ticks=state.ticks.load();ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo&&!load_demo(hwnd)){DestroyWindow(hwnd);return 4;}
     state.worker=std::thread(worker_loop,&state);
     if(state.smoke)SetTimer(hwnd,99,2000,nullptr);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(msg.message==WM_TIMER&&msg.wParam==99){DestroyWindow(hwnd);continue;}TranslateMessage(&msg);DispatchMessageW(&msg);}
