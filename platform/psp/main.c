@@ -276,14 +276,14 @@ static void render(void){
    return;
   }
   /* Draw only grid intersections visible in the 480x272 viewport. */
-  int world_left=(int)((0.0f-view_x)/view_zoom)-20;
-  int world_right=(int)((W-view_x)/view_zoom)+20;
-  int world_top=(int)((0.0f-view_y)/view_zoom)-20;
-  int world_bottom=(int)((H-view_y)/view_zoom)+20;
+  int world_left=(int)((0.0f-view_x)/view_zoom)-CS_UI_GRID_SPACING;
+  int world_right=(int)((W-view_x)/view_zoom)+CS_UI_GRID_SPACING;
+  int world_top=(int)((0.0f-view_y)/view_zoom)-CS_UI_GRID_SPACING;
+  int world_bottom=(int)((H-view_y)/view_zoom)+CS_UI_GRID_SPACING;
   int grid_x=(world_left/CS_UI_GRID_SPACING)*CS_UI_GRID_SPACING;
   int grid_y=(world_top/CS_UI_GRID_SPACING)*CS_UI_GRID_SPACING;
-  if(world_left<0 && world_left%20)grid_x-=CS_UI_GRID_SPACING;
-  if(world_top<0 && world_top%20)grid_y-=CS_UI_GRID_SPACING;
+  if(world_left<0 && world_left%CS_UI_GRID_SPACING)grid_x-=CS_UI_GRID_SPACING;
+  if(world_top<0 && world_top%CS_UI_GRID_SPACING)grid_y-=CS_UI_GRID_SPACING;
   for(int wx=grid_x;wx<=world_right;wx+=CS_UI_GRID_SPACING)
    for(int wy=grid_y;wy<=world_bottom;wy+=CS_UI_GRID_SPACING)
     pixel(vx(wx),vy(wy),CS_UI_RGB565(CS_UI_GRID_R,CS_UI_GRID_G,CS_UI_GRID_B));
@@ -292,19 +292,25 @@ static void render(void){
    int t=area_y<cursor_y?area_y:cursor_y,b=area_y>cursor_y?area_y:cursor_y;
    int sx=vx(l),ex=vx(r),sy=vy(t),ey=vy(b);
    ghost_block(sx,sy,ex-sx+1,ey-sy+1,0x07ff,48);
-   for(int wx=((l+19)/20)*20;wx<r;wx+=20)line(vx(wx),sy,vx(wx),ey,0x3dff);
-   for(int wy=((t+19)/20)*20;wy<b;wy+=20)line(sx,vy(wy),ex,vy(wy),0x3dff);
+   for(int wx=((l+CS_UI_GRID_SPACING-1)/CS_UI_GRID_SPACING)*CS_UI_GRID_SPACING;wx<r;wx+=CS_UI_GRID_SPACING)line(vx(wx),sy,vx(wx),ey,0x3dff);
+   for(int wy=((t+CS_UI_GRID_SPACING-1)/CS_UI_GRID_SPACING)*CS_UI_GRID_SPACING;wy<b;wy+=CS_UI_GRID_SPACING)line(sx,vy(wy),ex,vy(wy),0x3dff);
    line(sx,sy,ex,sy,0x07ff);line(ex,sy,ex,ey,0x07ff);
    line(ex,ey,sx,ey,0x07ff);line(sx,ey,sx,sy,0x07ff);
   }
   for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){int l=render_snapshot.group_bounds[gi][0],t=render_snapshot.group_bounds[gi][1],r=render_snapshot.group_bounds[gi][2],b=render_snapshot.group_bounds[gi][3];int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);}
   if(selected_wire>=0&&(selected_wire>=render_snapshot.wire_count||render_snapshot.wires[selected_wire].from!=selected_wire_from||render_snapshot.wires[selected_wire].to!=selected_wire_to||render_snapshot.wires[selected_wire].input!=selected_wire_pin)){selected_wire=-1;selected_wire_from=selected_wire_to=selected_wire_pin=-1;}
-  for(int i=0;i<render_snapshot.wire_count;i++){CsWire*w=&render_snapshot.wires[i];if(w->from<0||w->from>=render_snapshot.gate_count||w->to<0||w->to>=render_snapshot.gate_count)continue;CsGate*a=&render_snapshot.gates[w->from],*b=&render_snapshot.gates[w->to];int f=render_snapshot.trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),c);}
-  for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(60*view_zoom),(int)(32*view_zoom),c);}
+  for(int i=0;i<render_snapshot.wire_count;i++){CsWire*w=&render_snapshot.wires[i];if(w->from<0||w->from>=render_snapshot.gate_count||w->to<0||w->to>=render_snapshot.gate_count)continue;CsGate*a=&render_snapshot.gates[w->from],*b=&render_snapshot.gates[w->to];int f=render_snapshot.trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));int start_x=vx(a->x+63),start_y=vy(a->y+16);
+   int end_x=vx(b->x-3),end_y=vy(b->y+16+(gate_input_count(b->type)>1?(w->input==0?-8:8):0));
+   int mid_x=(start_x+end_x)/2;line(start_x,start_y,mid_x,start_y,c);line(mid_x,start_y,mid_x,end_y,c);line(mid_x,end_y,end_x,end_y,c);}
+  for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short palette[]={CS_UI_RGB565(40,115,190),CS_UI_RGB565(45,155,105),CS_UI_RGB565(120,85,180),CS_UI_RGB565(195,115,35),CS_UI_RGB565(170,145,45),CS_UI_RGB565(180,75,75),CS_UI_RGB565(85,100,180),CS_UI_RGB565(35,135,130),CS_UI_RGB565(65,125,145),CS_UI_RGB565(90,100,110)};unsigned short c=selected_set[i]?CS_UI_RGB565(CS_UI_SELECT_R,CS_UI_SELECT_G,CS_UI_SELECT_B):((f&4)?CS_UI_RGB565(CS_UI_TRACE_ORIGIN_R,CS_UI_TRACE_ORIGIN_G,CS_UI_TRACE_ORIGIN_B):((f&1)?CS_UI_RGB565(CS_UI_TRACE_UP_R,CS_UI_TRACE_UP_G,CS_UI_TRACE_UP_B):((f&2)?CS_UI_RGB565(CS_UI_TRACE_DOWN_R,CS_UI_TRACE_DOWN_G,CS_UI_TRACE_DOWN_B):(g->value?CS_UI_RGB565(34,145,91):palette[g->type>=0&&g->type<=9?g->type:0]))));block(vx(g->x),vy(g->y),(int)(60*view_zoom),(int)(32*view_zoom),c);
+   /* Pin sockets use the same blue-input/orange-output convention as Windows. */
+   for(int pin=0;pin<gate_input_count(g->type);pin++){int py=g->y+16+(gate_input_count(g->type)>1?(pin==0?-8:8):0);block(vx(g->x-3),vy(py-3),6,6,CS_UI_RGB565(CS_UI_INPUT_PIN_R,CS_UI_INPUT_PIN_G,CS_UI_INPUT_PIN_B));}
+   if(g->type!=CS_OUTPUT)block(vx(g->x+57),vy(g->y+13),6,6,CS_UI_RGB565(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B));
+  }
   placement_valid=can_place(cursor_x,cursor_y);
-  ghost_block(vx(cursor_x),vy(cursor_y),(int)(34*view_zoom),(int)(24*view_zoom),placement_valid?0x07e0:0xf800,96);
-  line(vx(cursor_x+17),vy(cursor_y-5),vx(cursor_x+17),vy(cursor_y+29),0xffff);
-  line(vx(cursor_x-5),vy(cursor_y+12),vx(cursor_x+39),vy(cursor_y+12),0xffff);
+  ghost_block(vx(cursor_x),vy(cursor_y),(int)(60*view_zoom),(int)(32*view_zoom),placement_valid?0x07e0:0xf800,96);
+  line(vx(cursor_x+30),vy(cursor_y-5),vx(cursor_x+30),vy(cursor_y+37),0xffff);
+  line(vx(cursor_x-5),vy(cursor_y+16),vx(cursor_x+65),vy(cursor_y+16),0xffff);
   /* Flush the GPU scene before the CPU debug-font overlay. */
   gu_finish_geometry();
   for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){
