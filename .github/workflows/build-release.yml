@@ -1,7 +1,4 @@
 name: Build and publish packages
-env:
-  CPUSIM_VERSION: '0.4.0'
-
 on:
   push:
     branches: [main, "feature/**"]
@@ -585,6 +582,7 @@ jobs:
             tag="v${version}"
             prerelease=false
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           python3 - "$version" "$SHA" "$tag" "$REPOSITORY" <<'PY'
@@ -617,7 +615,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag }}
-          name: CPUSim v${{ env.CPUSIM_VERSION }} (all platforms)
+          name: CPUSim v${{ steps.release.outputs.version }} (all platforms)
           target_commitish: ${{ github.sha }}
           prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
           make_latest: ${{ steps.release.outputs.prerelease != 'true' }}
@@ -629,3 +627,23 @@ jobs:
             release/README.txt
             release/SHA256SUMS
             release/update-manifest.json
+
+      # Reserve the next patch version only after every platform has built and
+      # the combined release has been published. [skip ci] prevents a second
+      # release workflow from being started by this bookkeeping commit.
+      - name: Increment VERSION for the next successful release
+        if: github.ref_type == 'branch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$GITHUB_REF_NAME"
+          git checkout -B "$GITHUB_REF_NAME" FETCH_HEAD
+          IFS=. read -r major minor patch < VERSION
+          [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || { echo "VERSION must be plain MAJOR.MINOR.PATCH"; exit 1; }
+          next="$major.$minor.$((patch + 1))"
+          printf '%s\\n' "$next" > VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git commit -m "Bump version to $next [skip ci]"
+          git push origin "HEAD:$GITHUB_REF_NAME"
