@@ -220,10 +220,10 @@ void check_updates(HWND hwnd){
             if(installedCommit.size()!=40)throw std::runtime_error("This build does not contain a valid source commit, so the complete update history cannot be calculated safely.");
             std::wstring compareUrl=L"https://api.github.com/repos/mgood7124/cpusim/compare/"+installedCommit+L"..."+commit;
             std::string comparison=read_url(compareUrl.c_str());
-            size_t commitsPos=comparison.find("\\"commits\\"");
-            if(comparison.empty()||commitsPos==std::string::npos||comparison.find("\\"ahead_by\\"")==std::string::npos)
+            size_t commitsPos=comparison.find("\"commits\"");
+            if(comparison.empty()||commitsPos==std::string::npos||comparison.find("\"ahead_by\"")==std::string::npos)
                 throw std::runtime_error("GitHub could not provide the complete commit history between this installation and the latest release. The update has not been offered to avoid showing incomplete change information.");
-            size_t commitsEnd=comparison.find("\\"files\\"",commitsPos);
+            size_t commitsEnd=comparison.find("\"files\"",commitsPos);
             if(commitsEnd==std::string::npos)commitsEnd=comparison.size();
             std::string commitList=comparison.substr(commitsPos,commitsEnd-commitsPos);
             std::wstring allChanges;size_t cursor=0;unsigned changeCount=0;
