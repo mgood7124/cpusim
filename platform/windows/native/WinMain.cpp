@@ -218,23 +218,37 @@ void check_updates(HWND hwnd){
             std::wstring installedVersion(CPUSIM_BUILD_VERSION,CPUSIM_BUILD_VERSION+std::char_traits<char>::length(CPUSIM_BUILD_VERSION));
             if(version==installedVersion&&commit==installedCommit){MessageBoxW(hwnd,L"CPUSim is up to date.",L"CPUSim Updates",MB_OK|MB_ICONINFORMATION);update_status(hwnd,L"Up to date.");return;}
             if(installedCommit.size()!=40)throw std::runtime_error("This build does not contain a valid source commit, so the complete update history cannot be calculated safely.");
-            std::wstring compareUrl=L"https://api.github.com/repos/mgood7124/cpusim/compare/"+installedCommit+L"..."+commit;
-            std::string comparison=read_url(compareUrl.c_str());
-            size_t commitsPos=comparison.find("\"commits\"");
-            if(comparison.empty()||commitsPos==std::string::npos||comparison.find("\"ahead_by\"")==std::string::npos)
-                throw std::runtime_error("GitHub could not provide the complete commit history between this installation and the latest release. The update has not been offered to avoid showing incomplete change information.");
-            size_t commitsEnd=comparison.find("\"files\"",commitsPos);
-            if(commitsEnd==std::string::npos)commitsEnd=comparison.size();
-            std::string commitList=comparison.substr(commitsPos,commitsEnd-commitsPos);
-            std::wstring allChanges;size_t cursor=0;unsigned changeCount=0;
-            while((cursor=commitList.find("\"message\"",cursor))!=std::string::npos){
-                std::wstring entry=json_string(commitList.substr(cursor),"message");cursor+=9;
-                if(entry.empty())continue;
-                ++changeCount;
-                allChanges+=L"• "+entry+L"\r\n\r\n";
+            std::wstring compareBase=L"https://api.github.com/repos/mgood7124/cpusim/compare/"+installedCommit+L"..."+commit;
+            std::wstring allChanges;unsigned changeCount=0,totalCommits=0;
+            for(unsigned page=1;;++page){
+                std::wstring pageUrl=compareBase+L"?per_page=100&page="+std::to_wstring(page);
+                std::string comparison=read_url(pageUrl.c_str());
+                size_t commitsPos=comparison.find("\"commits\"");
+                if(comparison.empty()||commitsPos==std::string::npos||comparison.find("\"ahead_by\"")==std::string::npos)
+                    throw std::runtime_error("GitHub could not provide the complete commit history between this installation and the latest release. The update has not been offered to avoid showing incomplete change information.");
+                if(page==1){
+                    size_t totalPos=comparison.find("\"total_commits\"");
+                    if(totalPos==std::string::npos)throw std::runtime_error("GitHub did not report the total number of commits in this update.");
+                    totalPos=comparison.find(':',totalPos);
+                    if(totalPos==std::string::npos)throw std::runtime_error("The update history response is malformed.");
+                    totalCommits=(unsigned)std::stoul(comparison.substr(totalPos+1));
+                    if(totalCommits==0)throw std::runtime_error("No commits were found between this installation and the latest release.");
+                }
+                size_t commitsEnd=comparison.find("\"files\"",commitsPos);
+                if(commitsEnd==std::string::npos)commitsEnd=comparison.size();
+                std::string commitList=comparison.substr(commitsPos,commitsEnd-commitsPos);
+                size_t cursor=0;
+                while((cursor=commitList.find("\"message\"",cursor))!=std::string::npos){
+                    std::wstring entry=json_string(commitList.substr(cursor),"message");cursor+=9;
+                    if(entry.empty())continue;
+                    ++changeCount;
+                    allChanges+=L"• "+entry+L"\r\n\r\n";
+                }
+                if(changeCount>=totalCommits)break;
+                if(page>=(totalCommits+99)/100)throw std::runtime_error("GitHub returned fewer commits than its reported total; the update details are incomplete.");
             }
-            if(changeCount==0)throw std::runtime_error("The update history contained no readable commit messages; update details cannot be verified.");
-            if(allChanges.size()>18000){allChanges.resize(18000);allChanges+=L"\r\n[The change list is longer than this display limit. View the full commit history on GitHub.]";}
+            if(changeCount!=totalCommits)throw std::runtime_error("The complete update history could not be verified; update details are incomplete.");
+            if(allChanges.size()>18000){allChanges.resize(18000);allChanges+=L"\r\n[The change list exceeds the display limit. The full commit history is available on GitHub.]";}
             std::wstring message=L"An update is available.\r\n\r\nInstalled: v"+installedVersion+L"\r\nAvailable: v"+version+L"\r\nChanges since installed commit ("+std::to_wstring(changeCount)+L" commits):\r\n\r\n"+allChanges+L"\r\nRelease summary:\r\n"+(notes.empty()?L"No separate release summary.":notes)+L"\r\n\r\nSHA-256 verification will be performed before installation.\r\n\r\nDownload and install it now?";
             if(MessageBoxW(hwnd,message.c_str(),L"CPUSim Update Available",MB_YESNO|MB_ICONINFORMATION)!=IDYES){update_status(hwnd,L"Update cancelled.");return;}
             wchar_t exe[MAX_PATH]{};if(!GetModuleFileNameW(nullptr,exe,MAX_PATH))throw std::runtime_error("Could not locate the installed executable.");
