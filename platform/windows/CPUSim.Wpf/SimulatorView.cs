@@ -81,12 +81,12 @@ public sealed class SimulatorView : FrameworkElement
 
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Right)
+        if (e.ChangedButton == MouseButton.Left || e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Right)
         {
             dragging = true;
             lastPointer = e.GetPosition(this);
             Mouse.Capture(this);
-            Cursor = Cursors.SizeAll;
+            Cursor = Cursors.ScrollAll;
             e.Handled = true;
             return;
         }
@@ -110,7 +110,7 @@ public sealed class SimulatorView : FrameworkElement
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
-        if (dragging && (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Right))
+        if (dragging && (e.ChangedButton == MouseButton.Left || e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Right))
         {
             dragging = false;
             Mouse.Capture(null);
