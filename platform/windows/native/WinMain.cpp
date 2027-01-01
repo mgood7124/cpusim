@@ -208,8 +208,8 @@ void render(HWND hwnd,HDC dc){
     for(int i=0;i<snap.wire_count;i++){
         int f=snap.wires[i].from,t=snap.wires[i].to;
         if(f>=0&&f<snap.gate_count&&t>=0&&t<snap.gate_count){
-            bool active=snap.gates[f].value!=0;
-            HPEN wire=CreatePen(PS_SOLID,active?4:2,active?rgb(75,220,145):rgb(83,105,125));
+            /* Signal state is shown on the gates; keep connection geometry visually stable. */
+            HPEN wire=CreatePen(PS_SOLID,2,rgb(83,105,125));
             old=SelectObject(dc,wire);MoveToEx(dc,points[f].x,points[f].y,nullptr);LineTo(dc,points[t].x,points[t].y);
             SelectObject(dc,old);DeleteObject(wire);
         }
@@ -292,9 +292,8 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT){
                 int gx=80+snap.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+snap.gates[i].y*2-app->view_y;
                 if(abs(x-gx)<=34&&abs(y-gy)<=22){
-                    app->running=false;
                     {std::lock_guard<std::mutex> l(app->sim_mutex);cs_activate_input(&app->sim,i);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
-                    set_status(app,snap.gates[i].input_mode==CS_INPUT_PULSE?L"Pulse triggered. Press Step or Run to propagate it.":L"Toggle input changed. Press Step or Run to propagate the change.");break;
+                    set_status(app,snap.gates[i].input_mode==CS_INPUT_PULSE?L"Pulse triggered; simulation continues.":L"Toggle input changed; simulation continues.");break;
                 }
             }
         }
