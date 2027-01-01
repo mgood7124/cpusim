@@ -59,7 +59,9 @@ struct App {
     double current_tps=0.0,average_tps=0.0;
     unsigned long long metric_last_ticks=0,metric_accumulated_ticks=0;
     std::chrono::steady_clock::time_point metric_last_time{},metric_start_time{};
-    int context_gate=-1,connection_source=-1,placement_x=0,placement_y=0;
+    int context_gate=-1,connection_source=-1,placement_x=0,placement_y=0,selected_gate=-1;
+    POINT mouse_down{};
+    bool mouse_pan_active=false,mouse_pan_moved=false;
     double wheel_remainder_x=0.0,wheel_remainder_y=0.0;
     POINT gesture_pan_last{};
     bool gesture_pan_active=false;
@@ -256,7 +258,7 @@ void render(HWND hwnd,HDC dc){
         const CsGate& g=snap.gates[i];int type=std::clamp((int)g.type,0,9);
         RECT box{points[i].x-30,points[i].y-16,points[i].x+30,points[i].y+16};
         COLORREF face=g.value?rgb(34,145,91):colors[type];
-        HBRUSH b=CreateSolidBrush(face);HPEN p=CreatePen(PS_SOLID,g.value?2:1,g.value?rgb(155,255,205):rgb(125,145,165));
+        HBRUSH b=CreateSolidBrush(face);HPEN p=CreatePen(PS_SOLID,(i==app->selected_gate)?3:(g.value?2:1),(i==app->selected_gate)?rgb(255,215,75):(g.value?rgb(155,255,205):rgb(125,145,165)));
         old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,9,9);
         SelectObject(dc,old);SelectObject(dc,ob);DeleteObject(p);DeleteObject(b);
         wchar_t label[CS_NAME+12]{};for(int q=0;q<CS_NAME&&g.name[q];q++)label[q]=(unsigned char)g.name[q];
@@ -320,7 +322,28 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_TIMER: if(wp==TIMER_METRICS){auto now=std::chrono::steady_clock::now();auto ticks=app->ticks.load();unsigned long long delta=ticks>=app->metric_last_ticks?ticks-app->metric_last_ticks:ticks;double elapsed=std::chrono::duration<double>(now-app->metric_last_time).count();if(elapsed>0)app->current_tps=delta/elapsed;app->metric_accumulated_ticks+=delta;double total=std::chrono::duration<double>(now-app->metric_start_time).count();app->average_tps=total>0?app->metric_accumulated_ticks/total:0;app->metric_last_ticks=ticks;app->metric_last_time=now;InvalidateRect(hwnd,nullptr,FALSE);return 0;} if(wp==TIMER_LONG_PRESS){ KillTimer(hwnd,TIMER_LONG_PRESS); auto& t=app->touch[0]; if(t.active&&!t.moved&&!app->long_press_fired&&GetTickCount()-t.started>=600){ app->long_press_fired=true;app->suppress_touch_click=true;show_context_menu(hwnd,t.start); } return 0; } InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+2:{std::unique_ptr<std::wstring> value((std::wstring*)lp);if(value)set_status(app,*value);return 0;}
+    case WM_LBUTTONDOWN:{
+        if(app->suppress_touch_click){app->suppress_touch_click=false;return 0;}
+        int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);app->mouse_down={x,y};app->mouse_pan_active=false;app->mouse_pan_moved=false;
+        RECT client{};GetClientRect(hwnd,&client);
+        if(y>=TOOLBAR_H&&y<client.bottom-STATUS_H){
+            CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
+            int hit=-1;for(int i=0;i<snap.gate_count;i++){int gx=80+snap.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+snap.gates[i].y*2-app->view_y;if(abs(x-gx)<=34&&abs(y-gy)<=22){hit=i;break;}}
+            if(hit>=0){app->selected_gate=hit;set_status(app,L"Component selected.");InvalidateRect(hwnd,nullptr,FALSE);}
+            else {app->mouse_pan_active=true;SetCapture(hwnd);}
+        }
+        return 0;
+    }
+    case WM_MOUSEMOVE:{
+        if(app->mouse_pan_active&&(wp&MK_LBUTTON)){
+            int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp),dx=x-app->mouse_down.x,dy=y-app->mouse_down.y;
+            if(dx||dy){app->mouse_pan_moved=true;app->view_x=std::clamp(app->view_x-dx,0,4096);app->view_y=std::clamp(app->view_y-dy,0,4096);app->mouse_down={x,y};SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);}
+            return 0;
+        }
+        break;
+    }
     case WM_LBUTTONUP:{
+        if(app->mouse_pan_active){app->mouse_pan_active=false;ReleaseCapture();if(app->mouse_pan_moved)return 0;}
         if(app->suppress_touch_click){app->suppress_touch_click=false;return 0;}
         int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);RECT client{};GetClientRect(hwnd,&client);
         if(y<TOOLBAR_H){
