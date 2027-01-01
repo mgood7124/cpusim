@@ -380,6 +380,42 @@ LRESULT CALLBACK gallery_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_NCDESTROY){if(app&&app->gallery_window==hwnd)app->gallery_window=nullptr;}
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
+HWND rename_edit=nullptr;
+int rename_target=-1;
+LRESULT CALLBACK rename_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
+    switch(msg){
+    case WM_CREATE:{
+        rename_edit=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,16,18,300,26,hwnd,(HMENU)1,GetModuleHandleW(nullptr),nullptr);
+        CreateWindowW(L"BUTTON",L"OK",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_DEFPUSHBUTTON,154,58,76,28,hwnd,(HMENU)IDOK,GetModuleHandleW(nullptr),nullptr);
+        CreateWindowW(L"BUTTON",L"Cancel",WS_CHILD|WS_VISIBLE|WS_TABSTOP,240,58,76,28,hwnd,(HMENU)IDCANCEL,GetModuleHandleW(nullptr),nullptr);
+        if(rename_edit){CsRenderSnapshot snap{};{std::lock_guard<std::mutex> lock(app->sim_mutex);snap=app->snapshot;}if(rename_target>=0&&rename_target<snap.gate_count){wchar_t name[CS_NAME]{};MultiByteToWideChar(CP_UTF8,0,snap.gates[rename_target].name,-1,name,CS_NAME);SetWindowTextW(rename_edit,name);}SendMessageW(rename_edit,EM_SETSEL,0,-1);SetFocus(rename_edit);}
+        return 0;
+    }
+    case WM_COMMAND:
+        if(LOWORD(wp)==IDOK&&rename_edit&&rename_target>=0){
+            wchar_t wide[CS_NAME*2]{};GetWindowTextW(rename_edit,wide,(int)(sizeof(wide)/sizeof(wide[0])));
+            char utf8[CS_NAME]{};int bytes=WideCharToMultiByte(CP_UTF8,0,wide,-1,utf8,sizeof(utf8),nullptr,nullptr);
+            if(bytes<=0||bytes>CS_NAME){MessageBoxW(hwnd,L"Names must fit within 23 UTF-8 bytes.",L"Rename component",MB_OK|MB_ICONWARNING);return 0;}
+            history_record(app);
+            {std::lock_guard<std::mutex> lock(app->sim_mutex);if(rename_target<app->sim.gate_count){std::memset(app->sim.gates[rename_target].name,0,CS_NAME);std::memcpy(app->sim.gates[rename_target].name,utf8,(size_t)bytes);cs_render_snapshot_capture(&app->sim,&app->snapshot);}}
+            set_status(app,L"Component renamed.");InvalidateRect(app->hwnd,nullptr,FALSE);DestroyWindow(hwnd);return 0;
+        }
+        if(LOWORD(wp)==IDCANCEL){DestroyWindow(hwnd);return 0;}
+        break;
+    case WM_CLOSE:DestroyWindow(hwnd);return 0;
+    case WM_NCDESTROY:rename_edit=nullptr;rename_target=-1;break;
+    }
+    return DefWindowProcW(hwnd,msg,wp,lp);
+}
+void show_rename_dialog(HWND owner,int gate){
+    if(gate<0)return;rename_target=gate;
+    HWND dialog=CreateWindowExW(WS_EX_DLGMODALFRAME,L"CPUSimRenameDialog",L"Rename component",WS_CAPTION|WS_SYSMENU|WS_POPUP, CW_USEDEFAULT,CW_USEDEFAULT,340,132,owner,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if(!dialog){rename_target=-1;return;}
+    RECT wr{};GetWindowRect(owner,&wr);SetWindowPos(dialog,nullptr,wr.left+(wr.right-wr.left-340)/2,wr.top+(wr.bottom-wr.top-132)/2,340,132,SWP_NOZORDER|SWP_SHOWWINDOW);
+    EnableWindow(owner,FALSE);SetFocus(rename_edit);
+    MSG message{};while(IsWindow(dialog)&&GetMessageW(&message,nullptr,0,0)>0){if(!IsDialogMessageW(dialog,&message)){TranslateMessage(&message);DispatchMessageW(&message);}}
+    EnableWindow(owner,TRUE);SetForegroundWindow(owner);
+}
 void show_feature_gallery(HWND owner){
     if(app->gallery_window&&IsWindow(app->gallery_window)){ShowWindow(app->gallery_window,SW_SHOW);SetForegroundWindow(app->gallery_window);return;}
     app->gallery_window=CreateWindowExW(WS_EX_DLGMODALFRAME,L"CPUSimFeatureGallery",L"CPUSim Feature Gallery and Tutorials",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,710,510,owner,nullptr,GetModuleHandleW(nullptr),nullptr);
@@ -503,6 +539,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_GROUP:{int ids[CS_MAX_GATES],count=0;for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate)ids[count++]=i;if(!count){set_status(app,L"Select one or more components before grouping.");return 0;}history_record(app);bool ok=false;{std::lock_guard<std::mutex> lock(app->sim_mutex);ok=cs_create_group(&app->sim,ids,count,"Commentary")>=0;if(ok)cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Commentary box created. Grouped components move together; logic is unchanged.":L"Could not create group. Select components from the same existing group.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_UNGROUP:{int gate=app->selected_gate;if(gate<0){set_status(app,L"Select a grouped component first.");return 0;}history_record(app);bool ok=false;{std::lock_guard<std::mutex> lock(app->sim_mutex);int group=cs_gate_group(&app->sim,gate);ok=cs_ungroup(&app->sim,group)!=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Commentary box removed.":L"Selected component is not grouped.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_FEATURE_GALLERY:show_feature_gallery(hwnd);return 0;case ID_COPY:{bool ok=clipboard_copy(app,false);set_status(app,ok?L"Components copied.":L"Select components before copying.");return 0;}case ID_CUT:{bool ok=clipboard_copy(app,true);set_status(app,ok?L"Components cut.":L"Select components before cutting.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_PASTE:clipboard_paste(app,false);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_DUPLICATE:if(clipboard_copy(app,false))clipboard_paste(app,true);else set_status(app,L"Select components before duplicating.");InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_UNDO:case ID_REDO:{bool undo=LOWORD(wp)==ID_UNDO;bool ok=history_restore(app,undo);publish(app);set_status(app,ok?(undo?L"Undo applied.":L"Redo applied."):(undo?L"Nothing to undo.":L"Nothing to redo."));InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_SELECT_ALL:{CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}std::fill(app->selected_gates,app->selected_gates+CS_MAX_GATES,false);for(int i=0;i<snap.gate_count;i++)app->selected_gates[i]=true;app->selected_gate=snap.gate_count?0:-1;set_status(app,L"All components selected.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_NEW:app->running=false;history_record(app);{std::lock_guard<std::mutex> l(app->sim_mutex);cs_init(&app->sim);cs_render_snapshot_capture(&app->sim,&app->snapshot);}app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;app->view_x=app->view_y=0;set_status(app,L"New blank project created.");InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_DELETE:{int removed=0;history_record(app);{std::lock_guard<std::mutex> l(app->sim_mutex);if(app->selected_wire>=0&&app->selected_wire<app->sim.wire_count){CsWire wire=app->sim.wires[app->selected_wire];removed=cs_disconnect(&app->sim,wire.to,wire.input);}else for(int i=app->snapshot.gate_count-1;i>=0;i--)if(app->selected_gates[i]||i==app->selected_gate)removed+=cs_remove_gate(&app->sim,i)!=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}app->selected_wire=-1;app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,removed?L"Deleted/disconnected "+std::to_wstring(removed)+L" selected item(s).":L"No components or wires selected.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_REVERSE:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);bool ok=cs_reverse(&app->sim)!=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,ok?L"Reversed one simulation step.":L"No earlier simulation state is available.");}InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_DEMO:load_demo(hwnd);return 0;case ID_OPEN:choose_file(hwnd,false);return 0;case ID_SAVE:choose_file(hwnd,true);return 0;
       case ID_STEP:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_RUN:app->running=!app->running;InvalidateRect(hwnd,nullptr,FALSE);return 0;
+      case ID_RENAME:if(app->context_gate>=0)show_rename_dialog(hwnd,app->context_gate);return 0;
       case ID_INPUT_MODE:if(app->context_input>=0){history_record(app);std::lock_guard<std::mutex> l(app->sim_mutex);int mode=cs_input_mode(&app->sim,app->context_input);cs_set_input_mode(&app->sim,app->context_input,mode==CS_INPUT_PULSE?CS_INPUT_TOGGLE:CS_INPUT_PULSE);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,mode==CS_INPUT_PULSE?L"Input mode: Toggle":L"Input mode: Pulse");}return 0;
       case ID_SET_WIRE_SOURCE:if(app->context_gate>=0){app->connection_source=app->context_gate;set_status(app,L"Wire source selected. Right-click a target gate to connect input A or B.");}return 0;
       case ID_CONNECT_A:case ID_CONNECT_B:if(app->connection_source>=0&&app->context_gate>=0){history_record(app);std::lock_guard<std::mutex> l(app->sim_mutex);bool ok=cs_connect(&app->sim,app->connection_source,app->context_gate,LOWORD(wp)==ID_CONNECT_A?0:1);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,ok?L"Wire connected.":L"Could not connect that input.");InvalidateRect(hwnd,nullptr,FALSE);}return 0;
@@ -596,7 +633,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     SetProcessDPIAware();
     if(!cs_load_builtin_demo(&state.sim))return 5;cs_render_snapshot_capture(&state.sim,&state.snapshot);
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
-    if(!RegisterClassW(&wc))return 2;WNDCLASSW gwc{};gwc.lpfnWndProc=gallery_proc;gwc.hInstance=instance;gwc.lpszClassName=L"CPUSimFeatureGallery";gwc.hCursor=LoadCursor(nullptr,IDC_ARROW);gwc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);if(!RegisterClassW(&gwc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;
+    if(!RegisterClassW(&wc))return 2;WNDCLASSW rwc{};rwc.lpfnWndProc=rename_proc;rwc.hInstance=instance;rwc.lpszClassName=L"CPUSimRenameDialog";rwc.hCursor=LoadCursor(nullptr,IDC_ARROW);rwc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);if(!RegisterClassW(&rwc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;WNDCLASSW gwc{};gwc.lpfnWndProc=gallery_proc;gwc.hInstance=instance;gwc.lpszClassName=L"CPUSimFeatureGallery";gwc.hCursor=LoadCursor(nullptr,IDC_ARROW);gwc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);if(!RegisterClassW(&gwc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_HSCROLL|WS_VSCROLL,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,make_menu(),instance,nullptr);
     if(!hwnd)return 3;state.hwnd=hwnd;state.metric_start_time=state.metric_last_time=std::chrono::steady_clock::now();state.metric_last_ticks=state.ticks.load();ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo&&!load_demo(hwnd)){DestroyWindow(hwnd);return 4;}
     state.worker=std::thread(worker_loop,&state);
