@@ -217,9 +217,25 @@ void check_updates(HWND hwnd){
             std::wstring installedCommit(CPUSIM_BUILD_COMMIT,CPUSIM_BUILD_COMMIT+std::char_traits<char>::length(CPUSIM_BUILD_COMMIT));
             std::wstring installedVersion(CPUSIM_BUILD_VERSION,CPUSIM_BUILD_VERSION+std::char_traits<char>::length(CPUSIM_BUILD_VERSION));
             if(version==installedVersion&&commit==installedCommit){MessageBoxW(hwnd,L"CPUSim is up to date.",L"CPUSim Updates",MB_OK|MB_ICONINFORMATION);update_status(hwnd,L"Up to date.");return;}
-            if(notes.empty())notes=L"Release notes are available on the GitHub release page.";
-            if(notes.size()>8000){notes.resize(8000);notes+=L"\n\n(Release notes truncated.)";}
-            std::wstring message=L"An update is available.\n\nInstalled: v"+installedVersion+L"\nAvailable: v"+version+L"\nCommit: "+commit.substr(0,12)+L"\n\nWhat’s new\n\n"+notes+L"\n\nSHA-256 verification will be performed before installation.\n\nDownload and install it now?";
+            if(installedCommit.size()!=40)throw std::runtime_error("This build does not contain a valid source commit, so the complete update history cannot be calculated safely.");
+            std::wstring compareUrl=L"https://api.github.com/repos/mgood7124/cpusim/compare/"+installedCommit+L"..."+commit;
+            std::string comparison=read_url(compareUrl.c_str());
+            size_t commitsPos=comparison.find("\\"commits\\"");
+            if(comparison.empty()||commitsPos==std::string::npos||comparison.find("\\"ahead_by\\"")==std::string::npos)
+                throw std::runtime_error("GitHub could not provide the complete commit history between this installation and the latest release. The update has not been offered to avoid showing incomplete change information.");
+            size_t commitsEnd=comparison.find("\\"files\\"",commitsPos);
+            if(commitsEnd==std::string::npos)commitsEnd=comparison.size();
+            std::string commitList=comparison.substr(commitsPos,commitsEnd-commitsPos);
+            std::wstring allChanges;size_t cursor=0;unsigned changeCount=0;
+            while((cursor=commitList.find("\\"message\\"",cursor))!=std::string::npos){
+                std::wstring entry=json_string(commitList.substr(cursor),"message");cursor+=9;
+                if(entry.empty())continue;
+                ++changeCount;
+                allChanges+=L"• "+entry+L"\r\n\r\n";
+            }
+            if(changeCount==0)throw std::runtime_error("The update history contained no readable commit messages; update details cannot be verified.");
+            if(allChanges.size()>18000){allChanges.resize(18000);allChanges+=L"\r\n[The change list is longer than this display limit. View the full commit history on GitHub.]";}
+            std::wstring message=L"An update is available.\r\n\r\nInstalled: v"+installedVersion+L"\r\nAvailable: v"+version+L"\r\nChanges since installed commit ("+std::to_wstring(changeCount)+L" commits):\r\n\r\n"+allChanges+L"\r\nRelease summary:\r\n"+(notes.empty()?L"No separate release summary.":notes)+L"\r\n\r\nSHA-256 verification will be performed before installation.\r\n\r\nDownload and install it now?";
             if(MessageBoxW(hwnd,message.c_str(),L"CPUSim Update Available",MB_YESNO|MB_ICONINFORMATION)!=IDYES){update_status(hwnd,L"Update cancelled.");return;}
             wchar_t exe[MAX_PATH]{};if(!GetModuleFileNameW(nullptr,exe,MAX_PATH))throw std::runtime_error("Could not locate the installed executable.");
             wchar_t tempExe[MAX_PATH]{};GetTempFileNameW(tempDir,L"cpu",0,tempExe);DeleteFileW(tempExe);std::wstring staged=tempExe;staged+=L".exe";
@@ -245,7 +261,7 @@ bool load_demo(HWND hwnd){
     }
     app->demo_loaded=ok;
     if(ok){app->selected_gate=-1;std::fill(app->selected_gates,app->selected_gates+CS_MAX_GATES,false);app->connection_source=-1;}
-    set_status(app,ok?L"Built-in demo loaded: two inputs, AND gate and output.":L"Could not construct the built-in demo.");
+    set_status(app,ok?L"Built-in demo loaded: A/B toggles, C pulse, AND/OR logic and output.":L"Could not construct the built-in demo.");
     InvalidateRect(hwnd,nullptr,FALSE);
     return ok;
 }
@@ -274,7 +290,7 @@ void render(HWND hwnd,HDC dc){
     RECT client{};GetClientRect(hwnd,&client);fill(dc,client,rgb(17,24,32));
     RECT toolbar{0,0,client.right,TOOLBAR_H};fill(dc,toolbar,rgb(32,40,51));
     draw_button(dc,8,L"Open");draw_button(dc,92,L"Save");draw_button(dc,176,L"Step");draw_button(dc,260,app->running?L"Pause":L"Run",app->running);draw_button(dc,344,L"Reset");draw_button(dc,590,L"Zoom -");draw_button(dc,674,L"Zoom +");draw_button(dc,758,L"Fit view");
-    RECT pulse_button{440,7,568,41};fill(dc,pulse_button,rgb(48,105,95));SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(240,250,245));DrawTextW(dc,L"Pulse B",-1,&pulse_button,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+    RECT pulse_button{440,7,568,41};fill(dc,pulse_button,rgb(48,105,95));SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(240,250,245));DrawTextW(dc,L"Pulse C",-1,&pulse_button,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
     RECT canvas{0,TOOLBAR_H,client.right,client.bottom-STATUS_H};fill(dc,canvas,rgb(17,24,32));
     HPEN grid=CreatePen(PS_SOLID,1,rgb(29,39,50));HGDIOBJ old=SelectObject(dc,grid);
     int grid_step=std::max(12,(int)std::lround(24*app->zoom));for(int x=(80-app->view_x%grid_step+grid_step)%grid_step;x<client.right;x+=grid_step){MoveToEx(dc,x,TOOLBAR_H,nullptr);LineTo(dc,x,client.bottom-STATUS_H);}
@@ -328,7 +344,7 @@ LRESULT CALLBACK gallery_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     static const wchar_t* titles[]={L"Getting started",L"Inputs and pulse controls",L"Wiring and editing",L"Groups and commentary boxes",L"Simulation speed and stepping",L"Debugging and signal tracing",L"Zoom, pan and navigation",L"Undo, redo and clipboard"};
     static const wchar_t* pages[]={
       L"BUILD A CIRCUIT\\r\\n\\r\\n1. Right-click an empty area and choose Add component.\\r\\n2. Add Input, logic gates and Output components.\\r\\n3. Right-click a source, choose Use as wire source, then right-click a target and connect input A or B.\\r\\n4. Click Run or press Space. Use Step to advance exactly one tick.",
-      L"TOGGLE AND PULSE INPUTS\\r\\n\\r\\nToggle inputs keep their selected value until clicked again. Pulse inputs briefly activate and then return low automatically.\\r\\n\\r\\nThe built-in Basic Logic demo has A as a toggle and B as a pulse control. Click B to send a pulse into the AND gate; use Step or Run to observe the output.",
+      L"TOGGLE AND PULSE INPUTS\\r\\n\\r\\nToggle inputs keep their selected value until clicked again. Pulse inputs briefly activate and then return low automatically.\\r\\n\\r\\nThe built-in Basic Logic demo has A and B as independent toggle inputs, plus a dedicated C pulse input. Click Pulse C (or the C input) to send a one-tick pulse into the OR gate. The AND gate combines A and B; its output is ORed with C.",
       L"CONNECT AND EDIT\\r\\n\\r\\nRight-click a component to access wiring and component actions. Select a wire to highlight it; press Delete to disconnect it. Select a wire and drag one of its endpoint handles onto another component to reconnect it.\\r\\n\\r\\nDrag components to move them. Ctrl-click adds or removes components from a multi-selection.",
       L"COMMENTARY BOXES (GROUPS)\\r\\n\\r\\nSelect one or more components, then choose Edit > Group selected components into commentary box. The simulator draws a labelled outline around the components; the group is only an annotation and does not create a chip or change logic.\\r\\n\\r\\nClick a grouped component to select and move the group together. Choose Edit > Ungroup selected component to remove the box.",
       L"RUNNING THE SIMULATION\\r\\n\\r\\nRun continuously with Space or the Run button. Space toggles run/pause. Step advances one tick and pauses continuous execution. Reset clears the simulation state. Reverse one step restores the previous recorded state when available.\\r\\n\\r\\nThe status bar reports ticks, current and average TPS, gate and wire counts, and memory use.",
@@ -449,7 +465,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             if(x<88)choose_file(hwnd,false);else if(x<172)choose_file(hwnd,true);
             else if(x<256){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);}
             else if(x<340)app->running=!app->running;
-            else if(x<424){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);set_status(app,L"Simulation reset.");}else if(x>=440&&x<580){int pulse=-1;{CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT&&snap.gates[i].input_mode==CS_INPUT_PULSE&&snap.gates[i].name[0]=='B'){pulse=i;break;}}if(pulse>=0){queue_input_activation(app,pulse);set_status(app,L"Pulse sent to demo input B.");}else set_status(app,L"No pulse input B found. Load the built-in demo.");}else if(x>=590&&x<668){app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=674&&x<752){app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=758&&x<842)fit_view(hwnd);
+            else if(x<424){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);set_status(app,L"Simulation reset.");}else if(x>=440&&x<580){int pulse=-1;{CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT&&snap.gates[i].input_mode==CS_INPUT_PULSE&&snap.gates[i].name[0]=='C'){pulse=i;break;}}if(pulse>=0){queue_input_activation(app,pulse);set_status(app,L"One-tick pulse sent to demo input C.");}else set_status(app,L"No pulse input C found. Load the built-in demo.");}else if(x>=590&&x<668){app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=674&&x<752){app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=758&&x<842)fit_view(hwnd);
         }else if(y<client.bottom-STATUS_H){
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
             for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT){
