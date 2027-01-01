@@ -67,6 +67,7 @@ struct App {
     std::vector<CsGate> clipboard_gates;
     std::vector<CsWire> clipboard_wires;
     int selected_wire=-1;
+    int highlighted_input_gate=-1,highlighted_input_index=-1;
     bool wire_drag_active=false;int wire_drag_endpoint=-1,wire_drag_target=-1;CsWire wire_drag_original{};
     bool connection_drag_active=false;int connection_drag_source=-1,connection_drag_target=-1,connection_drag_input=-1;POINT connection_drag_cursor{};
     bool input_rewire_active=false;int input_rewire_target=-1;CsWire input_rewire_original{};POINT input_rewire_cursor{};
@@ -322,12 +323,26 @@ bool find_input_pin(App* a,const CsRenderSnapshot& snap,int x,int y,int& gate,in
     return gate>=0&&best<=100.0;
 }
 bool find_output_pin(App* a,const CsRenderSnapshot& snap,int x,int y,int& gate){
-    double best=100.0;gate=-1;
+    double best=196.0;gate=-1;
     for(int i=0;i<snap.gate_count;i++)if(gate_has_output(snap.gates[i])){
         POINT q=gate_output_pin(a,snap.gates[i]);double dx=x-q.x,dy=y-q.y,d=dx*dx+dy*dy;
         if(d<best){best=d;gate=i;}
     }
-    return gate>=0&&best<=100.0;
+    return gate>=0&&best<=196.0;
+}
+double segment_distance_squared(double x,double y,double ax,double ay,double bx,double by){
+    double dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
+    double u=len?std::clamp(((x-ax)*dx+(y-ay)*dy)/len,0.0,1.0):0.0;
+    double ex=x-(ax+u*dx),ey=y-(ay+u*dy);
+    return ex*ex+ey*ey;
+}
+double wire_distance_squared(const App* a,const CsRenderSnapshot& snap,const CsWire& w,int x,int y){
+    if(w.from<0||w.from>=snap.gate_count||w.to<0||w.to>=snap.gate_count)return 1e30;
+    POINT start=gate_output_pin(a,snap.gates[w.from]),end=gate_input_pin(a,snap.gates[w.to],w.input);
+    int middle=(start.x+end.x)/2;
+    return std::min({segment_distance_squared(x,y,start.x,start.y,middle,start.y),
+                     segment_distance_squared(x,y,middle,start.y,middle,end.y),
+                     segment_distance_squared(x,y,middle,end.y,end.x,end.y)});
 }
 
 void fit_view(HWND hwnd){CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}RECT r{};GetClientRect(hwnd,&r);if(snap.gate_count<=0){app->zoom=1.0;app->view_x=app->view_y=0;}else{int minx=32767,miny=32767,maxx=-32768,maxy=-32768;for(int i=0;i<snap.gate_count;i++){minx=std::min(minx,(int)snap.gates[i].x);miny=std::min(miny,(int)snap.gates[i].y);maxx=std::max(maxx,(int)snap.gates[i].x);maxy=std::max(maxy,(int)snap.gates[i].y);}double w=std::max(1,(maxx-minx)*2+80),h=std::max(1,(maxy-miny)*2+64);app->zoom=std::clamp(std::min((r.right-100)/w,(r.bottom-TOOLBAR_H-STATUS_H-90)/h),0.25,3.0);app->view_x=std::max(0,(int)std::lround(80+(minx+maxx)*app->zoom-r.right/2.0));app->view_y=std::max(0,(int)std::lround(TOOLBAR_H+45+(miny+maxy)*app->zoom-(TOOLBAR_H+(r.bottom-STATUS_H))/2.0));}InvalidateRect(hwnd,nullptr,FALSE);}
@@ -362,8 +377,9 @@ void render(HWND hwnd,HDC dc){
         if(f>=0&&f<snap.gate_count&&t>=0&&t<snap.gate_count){
             /* Show live signal flow without animation: HIGH is green, LOW is muted grey.
                The color comes from the source gate's current latched logic value. */
-            COLORREF signal=(i==app->selected_wire)?rgb(255,215,75):(snap.gates[f].value?rgb(65,220,145):rgb(83,105,125));
-            HPEN wire=CreatePen(PS_SOLID,2,signal);
+            bool input_highlight=(w.to==app->highlighted_input_gate&&w.input==app->highlighted_input_index);
+            COLORREF signal=(i==app->selected_wire)?rgb(255,245,125):input_highlight?rgb(255,145,55):(snap.gates[f].value?rgb(65,220,145):rgb(83,105,125));
+            HPEN wire=CreatePen(PS_SOLID,(i==app->selected_wire||input_highlight)?5:2,signal);
             old=SelectObject(dc,wire);
             POINT start=gate_output_pin(app,snap.gates[f]),end=gate_input_pin(app,snap.gates[t],snap.wires[i].input);
             int middle=(start.x+end.x)/2;
@@ -531,11 +547,18 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
             int input_gate=-1,input_index=-1;
             if(find_input_pin(app,snap,x,y,input_gate,input_index)){
-                int connected=-1;
-                for(int wi=0;wi<snap.wire_count;wi++)if(snap.wires[wi].to==input_gate&&snap.wires[wi].input==input_index){connected=wi;break;}
-                if(connected>=0){
+                int connected=-1,connection_count=0;
+                for(int wi=0;wi<snap.wire_count;wi++)if(snap.wires[wi].to==input_gate&&snap.wires[wi].input==input_index){connected=wi;connection_count++;}
+                if(connection_count>1){
+                    app->highlighted_input_gate=input_gate;app->highlighted_input_index=input_index;
+                    set_status(app,L"Cannot drag this input: multiple output wires are connected. All incoming wires are highlighted.");
+                    MessageBoxW(hwnd,L"This input has multiple output connections. Dragging it would be ambiguous. All wires connected to this input have been highlighted.",L"Multiple connections",MB_OK|MB_ICONWARNING);
+                    InvalidateRect(hwnd,nullptr,FALSE);return 0;
+                }
+                if(connection_count==1){
+                    app->highlighted_input_gate=-1;app->highlighted_input_index=-1;
                     history_record(app);app->input_rewire_active=true;app->input_rewire_original=snap.wires[connected];app->input_rewire_target=-1;app->input_rewire_cursor={x,y};
-                    SetCapture(hwnd);set_status(app,L"Drag this blue input pin onto an orange output pin. Release elsewhere to remove its wire.");InvalidateRect(hwnd,nullptr,FALSE);return 0;
+                    SetCapture(hwnd);set_status(app,L"Drag the blue input pin to move its connected orange output wire. Release elsewhere to remove it.");InvalidateRect(hwnd,nullptr,FALSE);return 0;
                 }
             }
             int output_source=-1;
@@ -547,7 +570,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             if(endpoint_wire>=0&&endpoint_best<=100.0){history_record(app);app->wire_drag_active=true;app->wire_drag_endpoint=endpoint_side;app->wire_drag_original=snap.wires[endpoint_wire];app->wire_drag_target=-1;app->selected_wire=endpoint_wire;SetCapture(hwnd);set_status(app,L"Dragging wire endpoint. Release on a component to reconnect.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
             int hit=-1;for(int i=0;i<snap.gate_count;i++){int gx=canvas_x(app,snap.gates[i].x),gy=canvas_y(app,snap.gates[i].y);if(abs(x-gx)<=gate_hit_radius_x(app)&&abs(y-gy)<=gate_hit_radius_y(app)){hit=i;break;}}
             if(hit>=0){history_record(app);app->selected_wire=-1;app->gate_drag_anchor={x,y};for(int gi=0;gi<snap.gate_count;gi++){app->gate_drag_start_x[gi]=snap.gates[gi].x;app->gate_drag_start_y[gi]=snap.gates[gi].y;}bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(!ctrl){std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);int group=snap.gates[hit].group;if(group>=0){for(int gi=0;gi<snap.gate_count;gi++)if(snap.gates[gi].group==group)app->selected_gates[gi]=true;}else app->selected_gates[hit]=true;app->selected_gate=hit;}else{app->selected_gates[hit]=!app->selected_gates[hit];app->selected_gate=app->selected_gates[hit]?hit:-1;}app->mouse_gate_drag_active=app->selected_gates[hit];SetCapture(hwnd);set_status(app,ctrl?L"Selection toggled. Ctrl-click adds or removes components.":L"Component selected. Drag to move.");InvalidateRect(hwnd,nullptr,FALSE);}
-            else {int wire_hit=-1;double best=9.0;for(int i=0;i<snap.wire_count;i++){int f=snap.wires[i].from,t=snap.wires[i].to;if(f<0||f>=snap.gate_count||t<0||t>=snap.gate_count)continue;double ax=canvas_x(app,snap.gates[f].x),ay=canvas_y(app,snap.gates[f].y),bx=canvas_x(app,snap.gates[t].x),by=canvas_y(app,snap.gates[t].y),dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy,u=len?std::clamp(((x-ax)*dx+(y-ay)*dy)/len,0.0,1.0):0.0,ex=x-(ax+u*dx),ey=y-(ay+u*dy),dist=ex*ex+ey*ey;if(dist<best){best=dist;wire_hit=i;}}if(wire_hit>=0){app->selected_wire=wire_hit;app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);set_status(app,L"Wire selected. Press Delete to disconnect it.");InvalidateRect(hwnd,nullptr,FALSE);}else{app->selected_wire=-1;app->mouse_pan_active=true;SetCapture(hwnd);}}
+            else {int wire_hit=-1;double best=144.0;for(int i=0;i<snap.wire_count;i++){double dist=wire_distance_squared(app,snap,snap.wires[i],x,y);if(dist<best){best=dist;wire_hit=i;}}if(wire_hit>=0){app->selected_wire=wire_hit;app->selected_gate=-1;app->highlighted_input_gate=-1;app->highlighted_input_index=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);set_status(app,L"Wire selected. Press Delete to disconnect it.");InvalidateRect(hwnd,nullptr,FALSE);}else{app->selected_wire=-1;app->highlighted_input_gate=-1;app->highlighted_input_index=-1;app->mouse_pan_active=true;SetCapture(hwnd);}}
         }
         return 0;
     }
@@ -594,7 +617,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
                 std::lock_guard<std::mutex> l(app->sim_mutex);
                 if(source<0)changed=cs_disconnect(&app->sim,original.to,original.input)!=0;
                 else if(source!=original.from){
-                    if(cs_disconnect(&app->sim,original.from,original.to)){
+                    if(cs_disconnect(&app->sim,original.to,original.input)){
                         changed=cs_connect(&app->sim,source,original.to,original.input)!=0;
                         if(!changed)cs_connect(&app->sim,original.from,original.to,original.input);
                     }
