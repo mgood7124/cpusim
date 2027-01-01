@@ -265,7 +265,7 @@ void finish_touch_gesture(HWND hwnd){
 }
 LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
-    case WM_CREATE:{ SetTimer(hwnd,TIMER_FRAME,33,nullptr); GESTURECONFIG gesture{};gesture.dwID=GID_TWOFINGERTAP;gesture.dwWant=GC_TWOFINGERTAP; RegisterGestureConfig(hwnd,0,1,&gesture,sizeof(gesture)); return 0; }
+    case WM_CREATE:{ SetTimer(hwnd,TIMER_FRAME,33,nullptr); GESTURECONFIG gesture{};gesture.dwID=GID_TWOFINGERTAP;gesture.dwWant=GC_TWOFINGERTAP; SetGestureConfig(hwnd,0,1,&gesture,sizeof(gesture)); return 0; }
     case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(hwnd,&ps);RECT r{};GetClientRect(hwnd,&r);HDC back=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,std::max<LONG>(1,r.right),std::max<LONG>(1,r.bottom));HGDIOBJ prior=SelectObject(back,bitmap);render(hwnd,back);BitBlt(dc,0,0,r.right,r.bottom,back,0,0,SRCCOPY);SelectObject(back,prior);DeleteObject(bitmap);DeleteDC(back);EndPaint(hwnd,&ps);return 0;}
     case WM_ERASEBKGND:return 1;
     case WM_TIMER: if(wp==TIMER_LONG_PRESS){ KillTimer(hwnd,TIMER_LONG_PRESS); auto& t=app->touch[0]; if(t.active&&!t.moved&&!app->long_press_fired&&GetTickCount()-t.started>=600){ app->long_press_fired=true;app->suppress_touch_click=true;show_context_menu(hwnd,t.start); } return 0; } InvalidateRect(hwnd,nullptr,FALSE);return 0;
@@ -314,7 +314,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_GESTURE:{
         GESTUREINFO gesture{};gesture.cbSize=sizeof(gesture);
         if(GetGestureInfo((HGESTUREINFO)lp,&gesture)){
-            if(gesture.dwID==GID_TWOFINGERTAP){POINT p=gesture.ptsLocation;CloseGestureInfoHandle((HGESTUREINFO)lp);show_context_menu(hwnd,p);return 0;}
+            if(gesture.dwID==GID_TWOFINGERTAP){POINT p{gesture.ptsLocation.x,gesture.ptsLocation.y};CloseGestureInfoHandle((HGESTUREINFO)lp);show_context_menu(hwnd,p);return 0;}
             CloseGestureInfoHandle((HGESTUREINFO)lp);
         }
         return 0;
@@ -323,7 +323,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         POINTER_INFO info{};
         if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){
             int slot=-1;for(int i=0;i<2;i++)if(!app->touch[i].active){slot=i;break;}
-            if(slot>=0){auto& t=app->touch[slot];t.id=info.pointerId;t.start=info.ptPixelLocation;t.started=GetTickCount();t.active=true;t.moved=false;SetPointerCapture(hwnd,info.pointerId);if(slot==0){app->long_press_fired=false;app->suppress_touch_click=false;SetTimer(hwnd,TIMER_LONG_PRESS,600,nullptr);}else KillTimer(hwnd,TIMER_LONG_PRESS);}
+            if(slot>=0){auto& t=app->touch[slot];t.id=info.pointerId;t.start=info.ptPixelLocation;t.started=GetTickCount();t.active=true;t.moved=false;if(slot==0){app->long_press_fired=false;app->suppress_touch_click=false;SetTimer(hwnd,TIMER_LONG_PRESS,600,nullptr);}else KillTimer(hwnd,TIMER_LONG_PRESS);}
             return 0;
         }
         break;
@@ -335,7 +335,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     }
     case WM_POINTERUP:{
         POINTER_INFO info{};
-        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){int slot=touch_slot(info.pointerId);if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>144)app->touch[slot].moved=true;app->touch[slot].active=false;ReleasePointerCapture(hwnd,info.pointerId);if(slot==0)KillTimer(hwnd,TIMER_LONG_PRESS);}return 0;}
+        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){int slot=touch_slot(info.pointerId);if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>144)app->touch[slot].moved=true;app->touch[slot].active=false;if(slot==0)KillTimer(hwnd,TIMER_LONG_PRESS);}return 0;}
         break;
     }
     case WM_HSCROLL:case WM_VSCROLL:{
