@@ -591,7 +591,7 @@ public class MainActivity extends Activity {
                 int wi=7+gateCount*8+w*3,a=frame[wi],b=frame[wi+1],f=frame[traceBase+gateCount+w];
                 if(a<0||a>=gateCount||b<0||b>=gateCount)continue;
                 int gateAOffset=7+a*8,gateBOffset=7+b*8;
-                p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):Color.rgb(65,85,105))));
+                p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):(frame[gateAOffset+3]==1?Color.rgb(65,220,145):Color.rgb(65,85,105)))));
                 c.drawLine(frame[gateAOffset]+34,frame[gateAOffset+1],frame[gateBOffset]-34,frame[gateBOffset+1],p);
             }
             // Gate and wire geometry comes from the same packed frame snapshot above.
