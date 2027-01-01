@@ -310,7 +310,7 @@ static void render(void){
    line(left,top,right,top,edge);line(right,top,right,bottom,edge);line(right,bottom,left,bottom,edge);line(left,bottom,left,top,edge);
    /* Pin sockets use the same blue-input/orange-output convention as Windows. */
    for(int pin=0;pin<gate_input_count(g->type);pin++){int py=g->y+16+(gate_input_count(g->type)>1?(pin==0?-8:8):0);block(vx(g->x-CS_UI_GATE_HALF_WIDTH-6),vy(py-3),6,6,CS_UI_RGB565(CS_UI_INPUT_PIN_R,CS_UI_INPUT_PIN_G,CS_UI_INPUT_PIN_B));}
-   if(g->type!=CS_OUTPUT)block(vx(g->x+CS_UI_GATE_HALF_WIDTH+3),vy(g->y-3),6,6,CS_UI_RGB565(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B));
+   if(g->type!=CS_OUTPUT)block(vx(g->x+CS_UI_GATE_HALF_WIDTH),vy(g->y-3),6,6,CS_UI_RGB565(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B));
   }
   placement_valid=can_place(cursor_x,cursor_y);
   ghost_block(vx(cursor_x-CS_UI_GATE_HALF_WIDTH),vy(cursor_y-CS_UI_GATE_HALF_HEIGHT),(int)(60*view_zoom),(int)(32*view_zoom),placement_valid?0x07e0:0xf800,96);
