@@ -863,6 +863,9 @@ int cs_load_builtin_demo(CsSim*s){
  int gate=cs_add_gate(s,CS_AND,145,90,"AND");
  int output=cs_add_gate(s,CS_OUTPUT,250,90,"Output");
  if(a<0||b<0||gate<0||output<0)return 0;
+ /* B is a momentary pulse control in the sample so users can try both
+    persistent toggle inputs and one-tick pulse inputs immediately. */
+ cs_set_input_mode(s,b,CS_INPUT_PULSE);
  if(!cs_connect(s,a,gate,0)||!cs_connect(s,b,gate,1)||!cs_connect(s,gate,output,0))return 0;
  s->fusion_dirty=1;
  return 1;
