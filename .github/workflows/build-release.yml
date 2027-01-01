@@ -300,6 +300,699 @@ jobs:
           if ((Get-Item $exe).Length -lt 100000) { throw "Native CPUSim.exe is unexpectedly small." }
           Copy-Item $exe dist/windows-x64/CPUSim.exe
           Copy-Item README.md dist/windows-x64/README.txt
+      - name: Authenticode-sign Windows executable when a certificate is configured
+        id: windows-sign
+        shell: pwsh
+        env:
+          WINDOWS_CODESIGN_CERT_PFX_B64: ${{ secrets.WINDOWS_CODESIGN_CERT_PFX_B64 }}
+          WINDOWS_CODESIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_CODESIGN_CERT_PASSWORD }}
+        run: |
+          $hasCertificate = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CODESIGN_CERT_PFX_B64)
+          $hasPassword = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CODESIGN_CERT_PASSWORD)
+          if (-not $hasCertificate -and -not $hasPassword) {
+            Write-Warning 'No Windows code-signing certificate configured. CPUSim.exe will be unsigned and SmartScreen may display the unrecognized-app warning.'
+            "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            exit 0
+          }
+          if (-not $hasCertificate -or -not $hasPassword) {
+            throw 'Both WINDOWS_CODESIGN_CERT_PFX_B64 and WINDOWS_CODESIGN_CERT_PASSWORD secrets must be configured.'
+          }
+
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'cpusim-codesign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CODESIGN_CERT_PFX_B64))
+            $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+            if (-not $signtool) {
+              $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+              $signtool = Get-ChildItem $sdkRoot -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '/x64/signtool.exe
+  windows-test:
+    name: Windows x64 launch and screenshot tests
+    needs: [windows-x64, android, psp]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-windows-x64
+          path: dist/windows-x64
+      - name: Launch published native LLVM Clang executable
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path dist/windows-x64/CPUSim.exe).Path
+          $working = (Resolve-Path dist/windows-x64).Path
+          $process = Start-Process -FilePath $app -ArgumentList '--smoke-test-demo' -WorkingDirectory $working -PassThru
+          if (-not $process.WaitForExit(15000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw 'CPUSim.exe did not complete its startup smoke test within 15 seconds.'
+          }
+          if ($process.ExitCode -ne 0) {
+            throw "CPUSim.exe exited with code $($process.ExitCode)."
+          }
+          Write-Host 'CPUSim.exe (LLVM Clang) launched, constructed its compiled-in demo, rendered it, and closed cleanly.'
+      - name: Capture Windows application screenshot
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $app = (Resolve-Path dist/windows-x64/CPUSim.exe).Path
+          $working = (Resolve-Path dist/windows-x64).Path
+          $process = Start-Process -FilePath $app -WorkingDirectory $working -PassThru
+          try {
+            Start-Sleep -Seconds 3
+            if ($process.HasExited) { throw "CPUSim.exe exited before screenshot capture (code $($process.ExitCode))." }
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bitmap = [System.Drawing.Bitmap]::new($bounds.Width, $bounds.Height)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+              $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+              $bitmap.Save("cpusim-windows-screenshot.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            } finally {
+              $graphics.Dispose()
+              $bitmap.Dispose()
+            }
+            if ((Get-Item cpusim-windows-screenshot.png).Length -lt 1000) { throw 'Windows screenshot is unexpectedly small.' }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpusim-windows-test-results
+          path: cpusim-windows-screenshot.png
+
+  ppsspp-smoke:
+    name: PPSSPP boot smoke test
+    needs: [windows-x64, android, psp]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-psp
+          path: dist/psp
+      - name: Install PPSSPP and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes flatpak xvfb
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
+      - name: Boot EBOOT.PBP briefly
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/psp/PSP/GAME/cpusim/EBOOT.PBP
+          flatpak run org.ppsspp.PPSSPP --version
+          PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp/PSP/SYSTEM/ppsspp.ini"
+          MEMSTICK_ROOT="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp"
+          mkdir -p "$(dirname "$PPSSPP_CONFIG")" "$MEMSTICK_ROOT/PSP/GAME/cpusim" "$RUNNER_TEMP/ppsspp-runtime"
+          chmod 700 "$RUNNER_TEMP/ppsspp-runtime"
+          printf '[SystemParam]\nPSPModel = 0\n' > "$PPSSPP_CONFIG"
+          cp dist/psp/PSP/GAME/cpusim/EBOOT.PBP "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=x11
+          EBOOT_PATH="$(realpath "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP")"
+          xvfb-run -a bash -o pipefail -c '
+            set -euo pipefail
+            log="ppsspp-smoke.log"
+            setsid flatpak run --filesystem=host org.ppsspp.PPSSPP "$1" > "$log" 2>&1 &
+            emulator_pid=$!
+            cleanup() {
+              kill -INT -- "-$emulator_pid" 2>/dev/null || true
+              for attempt in $(seq 1 80); do
+                kill -0 "$emulator_pid" 2>/dev/null || break
+                sleep 0.1
+              done
+              if kill -0 "$emulator_pid" 2>/dev/null; then
+                kill -TERM -- "-$emulator_pid" 2>/dev/null || true
+              fi
+              wait "$emulator_pid" 2>/dev/null || true
+            }
+            trap cleanup EXIT
+            sleep 20
+            cleanup
+            trap - EXIT
+            if grep -Eiq "fatal error|failed to load executable|could not load.*(pbp|elf)|terminate called|X connection.*broken" "$log"; then
+              cat "$log"
+              echo "PPSSPP boot or shutdown reported an error."
+              exit 1
+            fi
+            grep -Fq "Booted " "$log" || { cat "$log"; echo "PPSSPP did not report booting EBOOT.PBP."; exit 1; }
+            echo "PPSSPP booted EBOOT.PBP and shut down cleanly after the 20-second smoke-test window."
+          ' _ "$EBOOT_PATH"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ppsspp-smoke-log
+          path: ppsspp-smoke.log
+          if-no-files-found: ignore
+
+  ppsspp-screenshots:
+    name: PPSSPP screenshot at ${{ matrix.delay }}s
+    needs: [windows-x64, android, psp]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        delay: [5, 15, 30]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-psp
+          path: dist/psp
+      - name: Install PPSSPP and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes flatpak xvfb imagemagick tesseract-ocr
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive --assumeyes flathub org.ppsspp.PPSSPP
+      - name: Capture screenshot independently
+        shell: bash
+        env:
+          CAPTURE_DELAY: ${{ matrix.delay }}
+        run: |
+          set -euo pipefail
+          test -s dist/psp/PSP/GAME/cpusim/EBOOT.PBP
+          PPSSPP_CONFIG="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp/PSP/SYSTEM/ppsspp.ini"
+          MEMSTICK_ROOT="$HOME/.var/app/org.ppsspp.PPSSPP/config/ppsspp"
+          mkdir -p "$(dirname "$PPSSPP_CONFIG")" "$MEMSTICK_ROOT/PSP/GAME/cpusim" "$RUNNER_TEMP/ppsspp-runtime"
+          chmod 700 "$RUNNER_TEMP/ppsspp-runtime"
+          printf '[SystemParam]\nPSPModel = 0\n' > "$PPSSPP_CONFIG"
+          cp dist/psp/PSP/GAME/cpusim/EBOOT.PBP "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/ppsspp-runtime" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=x11
+          EBOOT_PATH="$(realpath "$MEMSTICK_ROOT/PSP/GAME/cpusim/EBOOT.PBP")"
+          xvfb-run -a bash -o pipefail -c '
+            set -euo pipefail
+            image="ppsspp-screenshot-${1}s.png"
+            log="ppsspp-screenshot.log"
+            setsid flatpak run --filesystem=host org.ppsspp.PPSSPP "$2" > "$log" 2>&1 &
+            emulator_pid=$!
+            cleanup() {
+              kill -INT -- "-$emulator_pid" 2>/dev/null || true
+              for attempt in $(seq 1 80); do
+                kill -0 "$emulator_pid" 2>/dev/null || break
+                sleep 0.1
+              done
+              if kill -0 "$emulator_pid" 2>/dev/null; then
+                kill -TERM -- "-$emulator_pid" 2>/dev/null || true
+              fi
+              wait "$emulator_pid" 2>/dev/null || true
+            }
+            trap cleanup EXIT
+            sleep "$1"
+            import -window root "$image"
+            test -s "$image"
+            dimensions="$(identify -format "%w %h" "$image")"
+            read -r width height <<< "$dimensions"
+            test "$width" -ge 480 && test "$height" -ge 272
+            # The workspace header is small in a full-screen capture. Enlarge just
+            # its top band before OCR so the FPS label is reliably recognised.
+            convert "$image" -crop "960x120+0+150" +repage -resize 400% -colorspace Gray -contrast-stretch 1%x1% /tmp/ppsspp-header.png
+            ocr="$(tesseract /tmp/ppsspp-header.png stdout --psm 6 2>/dev/null || true)"
+            printf "%s\\n" "$ocr" > ppsspp-screenshot-ocr.txt
+            # FPS is a required, visible runtime metric on the PSP workspace.
+            if ! grep -Eiq "F[PFE]S" <<< "$ocr"; then
+              echo "Screenshot header did not contain the required visible FPS counter."
+              cat ppsspp-screenshot-ocr.txt
+              exit 1
+            fi
+            echo "Verified visible FPS counter in ${width}x${height} screenshot at ${1}s."
+          ' _ "$CAPTURE_DELAY" "$EBOOT_PATH"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ppsspp-screenshot-${{ matrix.delay }}s
+          path: |
+            ppsspp-screenshot-*.png
+            ppsspp-screenshot.log
+            ppsspp-screenshot-ocr.txt
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish combined Windows, Android and PSP release
+    needs: [version-policy, windows-x64, android, psp]
+    timeout-minutes: 10
+    if: >-
+      (github.event_name == 'workflow_dispatch' ||
+       github.ref == 'refs/heads/main' ||
+       startsWith(github.ref, 'refs/heads/feature/') ||
+       startsWith(github.ref, 'refs/tags/v')) &&
+      needs.windows-x64.result == 'success' &&
+      needs.android.result == 'success' &&
+      needs.psp.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Final latest-commit gate
+        if: github.ref_type == 'branch'
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" || { echo "Ref moved; refusing to publish stale combined release"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-windows-x64
+          path: incoming/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-android
+          path: incoming/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpusim-psp
+          path: incoming/psp
+      - name: Assemble combined release and checksums
+        id: release
+        env:
+          SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          git fetch --force --tags origin
+          previous_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+)"
+          if [[ -n "$previous_tag" ]]; then
+            change_range="$previous_tag..$SHA"
+          else
+            change_range="$SHA"
+          fi
+          git log --format='%s%n%b' "$change_range" > /tmp/release-commits.txt
+          mkdir -p release
+          {
+            echo "# CPUSim $version"
+            echo
+            echo "## Changes"
+            git log --pretty=format:'- %s' "$change_range"
+            echo
+            if grep -Eiq 'BREAKING CHANGE:|^[a-zA-Z]+([^(]+)?\\(!\\):' /tmp/release-commits.txt; then
+              echo
+              echo "## Breaking changes"
+              grep -Ein -A2 'BREAKING CHANGE:' /tmp/release-commits.txt || true
+              grep -Ein '^[a-zA-Z]+([^(]+)?\\(!\\):' /tmp/release-commits.txt || true
+            fi
+          } > release/RELEASE_NOTES.md
+          test -s incoming/windows/CPUSim.exe
+          test -s incoming/android/cpusim-android.zip
+          test -s incoming/psp/PSP/GAME/cpusim/EBOOT.PBP
+          cp incoming/windows/CPUSim.exe release/CPUSim.exe
+          cp incoming/android/cpusim-android.zip release/cpusim-android.zip
+          (cd incoming/psp && zip -qr ../../release/cpusim-psp.zip .)
+          cat > release/README.txt <<EOF
+          CPUSim $version
+          Commit: $SHA
+
+          Windows: CPUSim.exe (the Basic Logic demo and verified self-updater are embedded in the executable; Help > Check for Updates checks and installs updates)
+          Android: cpusim-android.zip (contains the APK)
+          PSP: cpusim-psp.zip (extract to the Memory Stick root; EBOOT is at PSP/GAME/cpusim/EBOOT.PBP)
+
+          All three platform packages in this release were built from the same commit.
+          EOF
+          (cd release && sha256sum CPUSim.exe cpusim-android.zip cpusim-psp.zip > SHA256SUMS)
+          # Stable releases use the semantic version tag. Feature builds receive
+          # unique prerelease tags so repeated commits never overwrite a release.
+          if [[ "$GITHUB_REF" == refs/heads/feature/* ]]; then
+            tag="v${version}-feature.${GITHUB_SHA:0:12}"
+            prerelease=true
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+            prerelease=false
+          else
+            tag="v${version}"
+            prerelease=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          python3 - "$version" "$SHA" "$tag" "$REPOSITORY" <<'PY'
+          import hashlib, json, pathlib, sys
+          version, commit, tag, repository = sys.argv[1:]
+          root = pathlib.Path("release")
+          assets = {}
+          hashes = {}
+          for key, filename in (
+              ("windows_x64", "CPUSim.exe"),
+              ("android", "cpusim-android.zip"),
+              ("psp", "cpusim-psp.zip"),
+          ):
+              data = (root / filename).read_bytes()
+              assets[key] = f"https://github.com/{repository}/releases/download/{tag}/{filename}"
+              hashes[key] = hashlib.sha256(data).hexdigest()
+          manifest = {
+              "schema": 1,
+              "version": version,
+              "commit": commit,
+              "release_tag": tag,
+              "assets": assets,
+              "sha256": hashes,
+          }
+          (root / "update-manifest.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+      - name: Publish one release containing all platforms
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: CPUSim v${{ steps.release.outputs.version }} (all platforms)
+          body_path: release/RELEASE_NOTES.md
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.release.outputs.prerelease != 'true' }}
+          fail_on_unmatched_files: true
+          files: |
+            release/CPUSim.exe
+            release/cpusim-android.zip
+            release/cpusim-psp.zip
+            release/README.txt
+            release/RELEASE_NOTES.md
+            release/SHA256SUMS
+            release/update-manifest.json
+
+      # Reserve the next patch version only after every platform has built and
+      # the combined release has been published. [skip ci] prevents a second
+      # release workflow from being started by this bookkeeping commit.
+      - name: Increment VERSION for the next successful release
+        if: github.ref_type == 'branch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$GITHUB_REF_NAME"
+          git checkout -B "$GITHUB_REF_NAME" FETCH_HEAD
+          IFS=. read -r major minor patch < VERSION
+          [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || { echo "VERSION must be plain MAJOR.MINOR.PATCH"; exit 1; }
+          # Conventional Commit breaking markers: type!: or BREAKING CHANGE:.
+          # For 0.x, the minor component is the breaking-change line.
+          git fetch --force --tags origin
+          previous_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+)"
+          breaking=false
+          if [[ -n "$previous_tag" ]]; then
+            if git log --format='%s%n%b' "$previous_tag..$GITHUB_SHA" | grep -Eiq 'BREAKING CHANGE:|^[a-zA-Z]+([^(]+)?\\(!\\):'; then breaking=true; fi
+          fi
+          if [[ "$breaking" == true ]]; then
+            if (( major == 0 )); then next="0.$((minor + 1)).0"; else next="$((major + 1)).0.0"; fi
+          else
+            next="$major.$minor.$((patch + 1))"
+          fi
+          printf '%s\\n' "$next" > VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git commit -m "Bump version to $next [skip ci]"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+ | head -n1)"
+          if [[ -n "$previous_tag" ]]; then
+            change_range="$previous_tag..$SHA"
+          else
+            change_range="$SHA"
+          fi
+          git log --format='%s%n%b' "$change_range" > /tmp/release-commits.txt
+          mkdir -p release
+          {
+            echo "# CPUSim $version"
+            echo
+            echo "## Changes"
+            git log --pretty=format:'- %s' "$change_range"
+            echo
+            if grep -Eiq 'BREAKING CHANGE:|^[a-zA-Z]+([^(]+)?\\(!\\):' /tmp/release-commits.txt; then
+              echo
+              echo "## Breaking changes"
+              grep -Ein -A2 'BREAKING CHANGE:' /tmp/release-commits.txt || true
+              grep -Ein '^[a-zA-Z]+([^(]+)?\\(!\\):' /tmp/release-commits.txt || true
+            fi
+          } > release/RELEASE_NOTES.md
+          test -s incoming/windows/CPUSim.exe
+          test -s incoming/android/cpusim-android.zip
+          test -s incoming/psp/PSP/GAME/cpusim/EBOOT.PBP
+          cp incoming/windows/CPUSim.exe release/CPUSim.exe
+          cp incoming/android/cpusim-android.zip release/cpusim-android.zip
+          (cd incoming/psp && zip -qr ../../release/cpusim-psp.zip .)
+          cat > release/README.txt <<EOF
+          CPUSim $version
+          Commit: $SHA
+
+          Windows: CPUSim.exe (the Basic Logic demo and verified self-updater are embedded in the executable; Help > Check for Updates checks and installs updates)
+          Android: cpusim-android.zip (contains the APK)
+          PSP: cpusim-psp.zip (extract to the Memory Stick root; EBOOT is at PSP/GAME/cpusim/EBOOT.PBP)
+
+          All three platform packages in this release were built from the same commit.
+          EOF
+          (cd release && sha256sum CPUSim.exe cpusim-android.zip cpusim-psp.zip > SHA256SUMS)
+          # Stable releases use the semantic version tag. Feature builds receive
+          # unique prerelease tags so repeated commits never overwrite a release.
+          if [[ "$GITHUB_REF" == refs/heads/feature/* ]]; then
+            tag="v${version}-feature.${GITHUB_SHA:0:12}"
+            prerelease=true
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+            prerelease=false
+          else
+            tag="v${version}"
+            prerelease=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          python3 - "$version" "$SHA" "$tag" "$REPOSITORY" <<'PY'
+          import hashlib, json, pathlib, sys
+          version, commit, tag, repository = sys.argv[1:]
+          root = pathlib.Path("release")
+          assets = {}
+          hashes = {}
+          for key, filename in (
+              ("windows_x64", "CPUSim.exe"),
+              ("android", "cpusim-android.zip"),
+              ("psp", "cpusim-psp.zip"),
+          ):
+              data = (root / filename).read_bytes()
+              assets[key] = f"https://github.com/{repository}/releases/download/{tag}/{filename}"
+              hashes[key] = hashlib.sha256(data).hexdigest()
+          manifest = {
+              "schema": 1,
+              "version": version,
+              "commit": commit,
+              "release_tag": tag,
+              "assets": assets,
+              "sha256": hashes,
+          }
+          (root / "update-manifest.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+      - name: Publish one release containing all platforms
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: CPUSim v${{ steps.release.outputs.version }} (all platforms)
+          body_path: release/RELEASE_NOTES.md
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.release.outputs.prerelease != 'true' }}
+          fail_on_unmatched_files: true
+          files: |
+            release/CPUSim.exe
+            release/cpusim-android.zip
+            release/cpusim-psp.zip
+            release/README.txt
+            release/RELEASE_NOTES.md
+            release/SHA256SUMS
+            release/update-manifest.json
+
+      # Reserve the next patch version only after every platform has built and
+      # the combined release has been published. [skip ci] prevents a second
+      # release workflow from being started by this bookkeeping commit.
+      - name: Increment VERSION for the next successful release
+        if: github.ref_type == 'branch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$GITHUB_REF_NAME"
+          git checkout -B "$GITHUB_REF_NAME" FETCH_HEAD
+          IFS=. read -r major minor patch < VERSION
+          [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || { echo "VERSION must be plain MAJOR.MINOR.PATCH"; exit 1; }
+          # Conventional Commit breaking markers: type!: or BREAKING CHANGE:.
+          # For 0.x, the minor component is the breaking-change line.
+          git fetch --force --tags origin
+          previous_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -vx "v$(tr -d '[:space:]' < VERSION)" | head -n1 || true)"
+          breaking=false
+          if [[ -n "$previous_tag" ]]; then
+            if git log --format='%s%n%b' "$previous_tag..$GITHUB_SHA" | grep -Eiq 'BREAKING CHANGE:|^[a-zA-Z]+([^(]+)?\\(!\\):'; then breaking=true; fi
+          fi
+          if [[ "$breaking" == true ]]; then
+            if (( major == 0 )); then next="0.$((minor + 1)).0"; else next="$((major + 1)).0.0"; fi
+          else
+            next="$major.$minor.$((patch + 1))"
+          fi
+          printf '%s\\n' "$next" > VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git commit -m "Bump version to $next [skip ci]"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+ | grep -vx "v$(tr -d '[:space:]' < VERSION)" | head -n1 || true)"
+          breaking=false
+          if [[ -n "$previous_tag" ]]; then
+            if git log --format='%s%n%b' "$previous_tag..$GITHUB_SHA" | grep -Eiq 'BREAKING CHANGE:|^[a-zA-Z]+([^(]+)?\\(!\\):'; then breaking=true; fi
+          fi
+          if [[ "$breaking" == true ]]; then
+            if (( major == 0 )); then next="0.$((minor + 1)).0"; else next="$((major + 1)).0.0"; fi
+          else
+            next="$major.$minor.$((patch + 1))"
+          fi
+          printf '%s\\n' "$next" > VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git commit -m "Bump version to $next [skip ci]"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+ | head -n1)"
+          if [[ -n "$previous_tag" ]]; then
+            change_range="$previous_tag..$SHA"
+          else
+            change_range="$SHA"
+          fi
+          git log --format='%s%n%b' "$change_range" > /tmp/release-commits.txt
+          mkdir -p release
+          {
+            echo "# CPUSim $version"
+            echo
+            echo "## Changes"
+            git log --pretty=format:'- %s' "$change_range"
+            echo
+            if grep -Eiq 'BREAKING CHANGE:|^[a-zA-Z]+([^(]+)?\\(!\\):' /tmp/release-commits.txt; then
+              echo
+              echo "## Breaking changes"
+              grep -Ein -A2 'BREAKING CHANGE:' /tmp/release-commits.txt || true
+              grep -Ein '^[a-zA-Z]+([^(]+)?\\(!\\):' /tmp/release-commits.txt || true
+            fi
+          } > release/RELEASE_NOTES.md
+          test -s incoming/windows/CPUSim.exe
+          test -s incoming/android/cpusim-android.zip
+          test -s incoming/psp/PSP/GAME/cpusim/EBOOT.PBP
+          cp incoming/windows/CPUSim.exe release/CPUSim.exe
+          cp incoming/android/cpusim-android.zip release/cpusim-android.zip
+          (cd incoming/psp && zip -qr ../../release/cpusim-psp.zip .)
+          cat > release/README.txt <<EOF
+          CPUSim $version
+          Commit: $SHA
+
+          Windows: CPUSim.exe (the Basic Logic demo and verified self-updater are embedded in the executable; Help > Check for Updates checks and installs updates)
+          Android: cpusim-android.zip (contains the APK)
+          PSP: cpusim-psp.zip (extract to the Memory Stick root; EBOOT is at PSP/GAME/cpusim/EBOOT.PBP)
+
+          All three platform packages in this release were built from the same commit.
+          EOF
+          (cd release && sha256sum CPUSim.exe cpusim-android.zip cpusim-psp.zip > SHA256SUMS)
+          # Stable releases use the semantic version tag. Feature builds receive
+          # unique prerelease tags so repeated commits never overwrite a release.
+          if [[ "$GITHUB_REF" == refs/heads/feature/* ]]; then
+            tag="v${version}-feature.${GITHUB_SHA:0:12}"
+            prerelease=true
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="$GITHUB_REF_NAME"
+            prerelease=false
+          else
+            tag="v${version}"
+            prerelease=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          python3 - "$version" "$SHA" "$tag" "$REPOSITORY" <<'PY'
+          import hashlib, json, pathlib, sys
+          version, commit, tag, repository = sys.argv[1:]
+          root = pathlib.Path("release")
+          assets = {}
+          hashes = {}
+          for key, filename in (
+              ("windows_x64", "CPUSim.exe"),
+              ("android", "cpusim-android.zip"),
+              ("psp", "cpusim-psp.zip"),
+          ):
+              data = (root / filename).read_bytes()
+              assets[key] = f"https://github.com/{repository}/releases/download/{tag}/{filename}"
+              hashes[key] = hashlib.sha256(data).hexdigest()
+          manifest = {
+              "schema": 1,
+              "version": version,
+              "commit": commit,
+              "release_tag": tag,
+              "assets": assets,
+              "sha256": hashes,
+          }
+          (root / "update-manifest.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+      - name: Publish one release containing all platforms
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: CPUSim v${{ steps.release.outputs.version }} (all platforms)
+          body_path: release/RELEASE_NOTES.md
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.release.outputs.prerelease != 'true' }}
+          fail_on_unmatched_files: true
+          files: |
+            release/CPUSim.exe
+            release/cpusim-android.zip
+            release/cpusim-psp.zip
+            release/README.txt
+            release/RELEASE_NOTES.md
+            release/SHA256SUMS
+            release/update-manifest.json
+
+      # Reserve the next patch version only after every platform has built and
+      # the combined release has been published. [skip ci] prevents a second
+      # release workflow from being started by this bookkeeping commit.
+      - name: Increment VERSION for the next successful release
+        if: github.ref_type == 'branch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$GITHUB_REF_NAME"
+          git checkout -B "$GITHUB_REF_NAME" FETCH_HEAD
+          IFS=. read -r major minor patch < VERSION
+          [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || { echo "VERSION must be plain MAJOR.MINOR.PATCH"; exit 1; }
+          # Conventional Commit breaking markers: type!: or BREAKING CHANGE:.
+          # For 0.x, the minor component is the breaking-change line.
+          git fetch --force --tags origin
+          previous_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -vx "v$(tr -d '[:space:]' < VERSION)" | head -n1 || true)"
+          breaking=false
+          if [[ -n "$previous_tag" ]]; then
+            if git log --format='%s%n%b' "$previous_tag..$GITHUB_SHA" | grep -Eiq 'BREAKING CHANGE:|^[a-zA-Z]+([^(]+)?\\(!\\):'; then breaking=true; fi
+          fi
+          if [[ "$breaking" == true ]]; then
+            if (( major == 0 )); then next="0.$((minor + 1)).0"; else next="$((major + 1)).0.0"; fi
+          else
+            next="$major.$minor.$((patch + 1))"
+          fi
+          printf '%s\\n' "$next" > VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git commit -m "Bump version to $next [skip ci]"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+ } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+            }
+            if (-not $signtool) { throw 'Windows SDK signtool.exe was not found.' }
+
+            & $signtool.Source sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfxPath /p $env:WINDOWS_CODESIGN_CERT_PASSWORD /v dist/windows-x64/CPUSim.exe
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed with exit code $LASTEXITCODE." }
+
+            & $signtool.Source verify /pa /all /v dist/windows-x64/CPUSim.exe
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode signature verification failed with exit code $LASTEXITCODE." }
+            "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            Write-Host 'CPUSim.exe has a verified SHA-256 Authenticode signature.'
+          } finally {
+            Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: cpusim-windows-x64
