@@ -379,6 +379,8 @@ void render(HWND hwnd,HDC dc){
             /* Show live signal flow without animation: HIGH is green, LOW is muted grey.
                The color comes from the source gate's current latched logic value. */
             bool input_highlight=(w.to==app->highlighted_input_gate&&w.input==app->highlighted_input_index);
+            bool being_rewired=app->input_rewire_active&&w.from==app->input_rewire_original.from&&w.to==app->input_rewire_original.to&&w.input==app->input_rewire_original.input;
+            if(being_rewired)continue;
             COLORREF signal=(i==app->selected_wire)?rgb(255,245,125):input_highlight?rgb(CS_UI_TRACE_DOWN_R,CS_UI_TRACE_DOWN_G,CS_UI_TRACE_DOWN_B):(snap.gates[f].value?rgb(CS_UI_SIGNAL_HIGH_R,CS_UI_SIGNAL_HIGH_G,CS_UI_SIGNAL_HIGH_B):rgb(CS_UI_SIGNAL_LOW_R,CS_UI_SIGNAL_LOW_G,CS_UI_SIGNAL_LOW_B));
             HPEN wire=CreatePen(PS_SOLID,(i==app->selected_wire||input_highlight)?5:2,signal);
             old=SelectObject(dc,wire);
@@ -417,6 +419,27 @@ void render(HWND hwnd,HDC dc){
         const CsGate& g=snap.gates[i];
         for(int pin=0;pin<gate_input_count(g);pin++)draw_node_pin(gate_input_pin(app,g,pin),rgb(CS_UI_INPUT_PIN_R,CS_UI_INPUT_PIN_G,CS_UI_INPUT_PIN_B));
         if(gate_has_output(g))draw_node_pin(gate_output_pin(app,g),rgb(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B));
+    }
+    if(app->input_rewire_active&&app->input_rewire_original.from>=0&&app->input_rewire_original.from<snap.gate_count){
+        /* Dragging a connected blue input is the inverse gesture of dragging its
+           orange source: keep the source visibly grabbed and preview its wire
+           toward the pointer instead of leaving the existing wire looking idle. */
+        POINT start=gate_output_pin(app,snap.gates[app->input_rewire_original.from]);
+        HPEN preview=CreatePen(PS_SOLID,std::max(3,(int)std::lround(3*app->zoom)),rgb(255,178,65));
+        HGDIOBJ op=SelectObject(dc,preview);int mid=(start.x+app->input_rewire_cursor.x)/2;
+        MoveToEx(dc,start.x,start.y,nullptr);LineTo(dc,mid,start.y);LineTo(dc,mid,app->input_rewire_cursor.y);LineTo(dc,app->input_rewire_cursor.x,app->input_rewire_cursor.y);
+        SelectObject(dc,op);DeleteObject(preview);
+        int source_radius=std::max(9,(int)std::lround(10*app->zoom));
+        HPEN halo=CreatePen(PS_SOLID,std::max(2,(int)std::lround(3*app->zoom)),rgb(255,220,145));
+        HBRUSH clear=(HBRUSH)GetStockObject(HOLLOW_BRUSH);op=SelectObject(dc,halo);HGDIOBJ ob=SelectObject(dc,clear);
+        Ellipse(dc,start.x-source_radius,start.y-source_radius,start.x+source_radius,start.y+source_radius);
+        SelectObject(dc,op);SelectObject(dc,ob);DeleteObject(halo);
+        if(app->input_rewire_target>=0&&app->input_rewire_target<snap.gate_count){
+            POINT target=gate_output_pin(app,snap.gates[app->input_rewire_target]);int r=std::max(8,(int)std::lround(9*app->zoom));
+            HBRUSH h=CreateSolidBrush(rgb(90,220,160));HPEN edge=CreatePen(PS_SOLID,2,rgb(235,255,245));
+            ob=SelectObject(dc,h);op=SelectObject(dc,edge);Ellipse(dc,target.x-r,target.y-r,target.x+r,target.y+r);
+            SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(h);DeleteObject(edge);
+        }
     }
     if(app->connection_drag_active&&app->connection_drag_source>=0&&app->connection_drag_source<snap.gate_count){
         POINT start=gate_output_pin(app,snap.gates[app->connection_drag_source]);HPEN preview=CreatePen(PS_DOT,2,rgb(245,190,90));HGDIOBJ op=SelectObject(dc,preview);int mid=(start.x+app->connection_drag_cursor.x)/2;MoveToEx(dc,start.x,start.y,nullptr);LineTo(dc,mid,start.y);LineTo(dc,mid,app->connection_drag_cursor.y);LineTo(dc,app->connection_drag_cursor.x,app->connection_drag_cursor.y);SelectObject(dc,op);DeleteObject(preview);
