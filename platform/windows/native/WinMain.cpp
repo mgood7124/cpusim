@@ -29,7 +29,7 @@
 namespace {
 constexpr UINT ID_OPEN=1001, ID_SAVE=1002, ID_STEP=1003, ID_RUN=1004, ID_RESET=1005, ID_DEMO=1006;
 constexpr UINT ID_PRESET_DESKTOP=1010, ID_PRESET_PSP=1011, ID_PRESET_ANDROID=1012, ID_REFRESH=1013, ID_CHECK_UPDATES=1020;
-constexpr UINT TIMER_FRAME=1;
+constexpr UINT TIMER_FRAME=1, TIMER_LONG_PRESS=2;
 constexpr int TOOLBAR_H=48, STATUS_H=28;
 struct GateView { int x,y,type,value; };
 struct WireView { int from,to,input; };
@@ -48,6 +48,8 @@ struct App {
     struct TouchContact { UINT32 id=0; POINT start{}; DWORD started=0; bool active=false; bool moved=false; };
     TouchContact touch[2]{};
     bool touch_context_candidate=false;
+    bool long_press_fired=false;
+    bool suppress_touch_click=false;
 };
 App* app=nullptr;
 
@@ -263,13 +265,14 @@ void finish_touch_gesture(HWND hwnd){
 }
 LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
-    case WM_CREATE: SetTimer(hwnd,TIMER_FRAME,33,nullptr);return 0;
+    case WM_CREATE:{ SetTimer(hwnd,TIMER_FRAME,33,nullptr); GESTURECONFIG gesture{};gesture.dwID=GID_TWOFINGERTAP;gesture.dwWant=GC_TWOFINGERTAP; RegisterGestureConfig(hwnd,0,1,&gesture,sizeof(gesture)); return 0; }
     case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(hwnd,&ps);RECT r{};GetClientRect(hwnd,&r);HDC back=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,std::max<LONG>(1,r.right),std::max<LONG>(1,r.bottom));HGDIOBJ prior=SelectObject(back,bitmap);render(hwnd,back);BitBlt(dc,0,0,r.right,r.bottom,back,0,0,SRCCOPY);SelectObject(back,prior);DeleteObject(bitmap);DeleteDC(back);EndPaint(hwnd,&ps);return 0;}
     case WM_ERASEBKGND:return 1;
-    case WM_TIMER:InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    case WM_TIMER: if(wp==TIMER_LONG_PRESS){ KillTimer(hwnd,TIMER_LONG_PRESS); auto& t=app->touch[0]; if(t.active&&!t.moved&&!app->long_press_fired&&GetTickCount()-t.started>=600){ app->long_press_fired=true;app->suppress_touch_click=true;show_context_menu(hwnd,t.start); } return 0; } InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+2:{std::unique_ptr<std::wstring> value((std::wstring*)lp);if(value)set_status(app,*value);return 0;}
     case WM_LBUTTONUP:{
+        if(app->suppress_touch_click){app->suppress_touch_click=false;return 0;}
         int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);RECT client{};GetClientRect(hwnd,&client);
         if(y<TOOLBAR_H){
             if(x<88)choose_file(hwnd,false);else if(x<172)choose_file(hwnd,true);
@@ -308,35 +311,31 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         if(p.x==-1&&p.y==-1){RECT r{};GetWindowRect(hwnd,&r);p={(r.left+r.right)/2,(r.top+r.bottom)/2};}
         show_context_menu(hwnd,p);return 0;
     }
+    case WM_GESTURE:{
+        GESTUREINFO gesture{};gesture.cbSize=sizeof(gesture);
+        if(GetGestureInfo((HGESTUREINFO)lp,&gesture)){
+            if(gesture.dwID==GID_TWOFINGERTAP){POINT p=gesture.ptsLocation;CloseGestureInfoHandle((HGESTUREINFO)lp);show_context_menu(hwnd,p);return 0;}
+            CloseGestureInfoHandle((HGESTUREINFO)lp);
+        }
+        return 0;
+    }
     case WM_POINTERDOWN:{
         POINTER_INFO info{};
         if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){
             int slot=-1;for(int i=0;i<2;i++)if(!app->touch[i].active){slot=i;break;}
-            if(slot>=0){
-                auto& t=app->touch[slot];t.id=info.pointerId;t.start=info.ptPixelLocation;t.started=GetTickCount();t.active=true;t.moved=false;
-                SetPointerCapture(hwnd,info.pointerId);
-                if(slot==1)app->touch_context_candidate=true;
-            }else app->touch_context_candidate=false;
+            if(slot>=0){auto& t=app->touch[slot];t.id=info.pointerId;t.start=info.ptPixelLocation;t.started=GetTickCount();t.active=true;t.moved=false;SetPointerCapture(hwnd,info.pointerId);if(slot==0){app->long_press_fired=false;app->suppress_touch_click=false;SetTimer(hwnd,TIMER_LONG_PRESS,600,nullptr);}else KillTimer(hwnd,TIMER_LONG_PRESS);}
             return 0;
         }
         break;
     }
     case WM_POINTERUPDATE:{
         POINTER_INFO info{};
-        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){
-            int slot=touch_slot(info.pointerId);
-            if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>400)app->touch[slot].moved=true;}
-            return 0;
-        }
+        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){int slot=touch_slot(info.pointerId);if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>144){app->touch[slot].moved=true;if(slot==0)KillTimer(hwnd,TIMER_LONG_PRESS);}}return 0;}
         break;
     }
     case WM_POINTERUP:{
         POINTER_INFO info{};
-        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){
-            int slot=touch_slot(info.pointerId);
-            if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>400)app->touch[slot].moved=true;app->touch[slot].active=false;ReleasePointerCapture(hwnd,info.pointerId);finish_touch_gesture(hwnd);}
-            return 0;
-        }
+        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){int slot=touch_slot(info.pointerId);if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>144)app->touch[slot].moved=true;app->touch[slot].active=false;ReleasePointerCapture(hwnd,info.pointerId);if(slot==0)KillTimer(hwnd,TIMER_LONG_PRESS);}return 0;}
         break;
     }
     case WM_HSCROLL:case WM_VSCROLL:{
@@ -344,7 +343,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         switch(LOWORD(wp)){case SB_LINELEFT:pos=std::max(0,pos-32);break;case SB_LINERIGHT:pos+=32;break;case SB_PAGELEFT:pos=std::max(0,pos-(int)si.nPage);break;case SB_PAGERIGHT:pos+=(int)si.nPage;break;case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=si.nTrackPos;break;case SB_TOP:pos=0;break;case SB_BOTTOM:pos=si.nMax;break;}
         pos=std::clamp(pos,0,4096);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_DESTROY:KillTimer(hwnd,TIMER_FRAME);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
+    case WM_DESTROY:KillTimer(hwnd,TIMER_FRAME);KillTimer(hwnd,TIMER_LONG_PRESS);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
