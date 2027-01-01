@@ -31,7 +31,7 @@
 
 namespace {
 constexpr UINT ID_OPEN=1001, ID_SAVE=1002, ID_STEP=1003, ID_RUN=1004, ID_RESET=1005, ID_DEMO=1006;
-constexpr UINT ID_INPUT_MODE=1021, ID_BREAKPOINT=1022, ID_WATCHPOINT=1023;
+constexpr UINT ID_INPUT_MODE=1021, ID_BREAKPOINT=1022, ID_WATCHPOINT=1023, ID_SET_WIRE_SOURCE=1024, ID_CONNECT_A=1025, ID_CONNECT_B=1026;
 constexpr UINT ID_ADD_INPUT=1030, ID_ADD_OUTPUT=1031, ID_ADD_AND=1032, ID_ADD_OR=1033, ID_ADD_XOR=1034, ID_ADD_NOT=1035, ID_ADD_NAND=1036, ID_ADD_NOR=1037, ID_ADD_CLOCK=1038;
 constexpr UINT ID_OPT_MINIMAL=1040, ID_OPT_ADVANCED=1041, ID_PROFILING=1042;
 constexpr UINT TIMER_METRICS=3;
@@ -58,7 +58,8 @@ struct App {
     double current_tps=0.0,average_tps=0.0;
     unsigned long long metric_last_ticks=0,metric_start_ticks=0;
     std::chrono::steady_clock::time_point metric_last_time{},metric_start_time{};
-    int context_gate=-1,placement_x=0,placement_y=0;
+    int context_gate=-1,connection_source=-1,placement_x=0,placement_y=0;
+    bool placement_from_context=false;
     std::wstring status=L"Ready";
     struct TouchContact { UINT32 id=0; POINT start{}; DWORD started=0; bool active=false; bool moved=false; };
     TouchContact touch[2]{};
@@ -265,7 +266,7 @@ void render(HWND hwnd,HDC dc){
 }
 void show_context_menu(HWND hwnd,POINT screen){
     POINT client=screen;ScreenToClient(hwnd,&client);app->context_input=-1;app->context_gate=-1;
-    app->placement_x=std::clamp((client.x-80+app->view_x)/2,-32768,32767);app->placement_y=std::clamp((client.y-TOOLBAR_H-45+app->view_y)/2,-32768,32767);
+    app->placement_x=std::clamp((client.x-80+app->view_x)/2,-32768,32767);app->placement_y=std::clamp((client.y-TOOLBAR_H-45+app->view_y)/2,-32768,32767);app->placement_from_context=true;
     CsRenderSnapshot hit{};{std::lock_guard<std::mutex> lock(app->sim_mutex);hit=app->snapshot;}
     for(int i=0;i<hit.gate_count;i++){int gx=80+hit.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+hit.gates[i].y*2-app->view_y;if(abs(client.x-gx)<=34&&abs(client.y-gy)<=22){app->context_gate=i;if(hit.gates[i].type==CS_INPUT)app->context_input=i;break;}}
     HMENU menu=CreatePopupMenu();
@@ -279,7 +280,7 @@ void show_context_menu(HWND hwnd,POINT screen){
     AppendMenuW(menu,MF_STRING,ID_RUN,app->running?L"Pause":L"Run");
     AppendMenuW(menu,MF_STRING,ID_RESET,L"Reset");
     if(app->context_input>=0){AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,ID_INPUT_MODE,hit.gates[app->context_input].input_mode==CS_INPUT_PULSE?L"Change input to Toggle":L"Change input to Pulse");}
-    if(app->context_gate>=0){AppendMenuW(menu,MF_STRING,ID_BREAKPOINT,hit.breakpoints[app->context_gate]?L"Remove breakpoint":L"Set breakpoint");AppendMenuW(menu,MF_STRING,ID_WATCHPOINT,hit.watchpoints[app->context_gate]?L"Remove watchpoint":L"Set watchpoint");}
+    if(app->context_gate>=0){AppendMenuW(menu,MF_STRING,ID_SET_WIRE_SOURCE,L"Use as wire source");if(app->connection_source>=0&&app->connection_source!=app->context_gate){AppendMenuW(menu,MF_STRING,ID_CONNECT_A,L"Connect source to input A");AppendMenuW(menu,MF_STRING,ID_CONNECT_B,L"Connect source to input B");}AppendMenuW(menu,MF_STRING,ID_BREAKPOINT,hit.breakpoints[app->context_gate]?L"Remove breakpoint":L"Set breakpoint");AppendMenuW(menu,MF_STRING,ID_WATCHPOINT,hit.watchpoints[app->context_gate]?L"Remove watchpoint":L"Set watchpoint");}
     HMENU components=CreatePopupMenu();AppendMenuW(components,MF_STRING,ID_ADD_INPUT,L"Input");AppendMenuW(components,MF_STRING,ID_ADD_OUTPUT,L"Output");AppendMenuW(components,MF_SEPARATOR,0,nullptr);AppendMenuW(components,MF_STRING,ID_ADD_AND,L"AND");AppendMenuW(components,MF_STRING,ID_ADD_OR,L"OR");AppendMenuW(components,MF_STRING,ID_ADD_XOR,L"XOR");AppendMenuW(components,MF_STRING,ID_ADD_NOT,L"NOT");AppendMenuW(components,MF_STRING,ID_ADD_NAND,L"NAND");AppendMenuW(components,MF_STRING,ID_ADD_NOR,L"NOR");AppendMenuW(components,MF_STRING,ID_ADD_CLOCK,L"Clock");AppendMenuW(menu,MF_POPUP,(UINT_PTR)components,L"Add component here");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,ID_PRESET_DESKTOP,L"Desktop viewport");
@@ -291,6 +292,7 @@ void show_context_menu(HWND hwnd,POINT screen){
     UINT command=TrackPopupMenu(menu,TPM_RIGHTBUTTON|TPM_RETURNCMD|TPM_NONOTIFY,screen.x,screen.y,0,hwnd,nullptr);
     DestroyMenu(menu);
     if(command)SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(command,0),0);
+    if(command<ID_ADD_INPUT||command>ID_ADD_CLOCK)app->placement_from_context=false;
 }
 int touch_slot(UINT32 id){
     for(int i=0;i<2;i++)if(app->touch[i].active&&app->touch[i].id==id)return i;
@@ -340,11 +342,13 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_STEP:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_RUN:app->running=!app->running;InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_INPUT_MODE:if(app->context_input>=0){std::lock_guard<std::mutex> l(app->sim_mutex);int mode=cs_input_mode(&app->sim,app->context_input);cs_set_input_mode(&app->sim,app->context_input,mode==CS_INPUT_PULSE?CS_INPUT_TOGGLE:CS_INPUT_PULSE);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,mode==CS_INPUT_PULSE?L"Input mode: Toggle":L"Input mode: Pulse");}return 0;
+      case ID_SET_WIRE_SOURCE:if(app->context_gate>=0){app->connection_source=app->context_gate;set_status(app,L"Wire source selected. Right-click a target gate to connect input A or B.");}return 0;
+      case ID_CONNECT_A:case ID_CONNECT_B:if(app->connection_source>=0&&app->context_gate>=0){std::lock_guard<std::mutex> l(app->sim_mutex);bool ok=cs_connect(&app->sim,app->connection_source,app->context_gate,LOWORD(wp)==ID_CONNECT_A?0:1);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,ok?L"Wire connected.":L"Could not connect that input.");InvalidateRect(hwnd,nullptr,FALSE);}return 0;
       case ID_BREAKPOINT:if(app->context_gate>=0){std::lock_guard<std::mutex> l(app->sim_mutex);int on=!app->snapshot.breakpoints[app->context_gate];cs_set_breakpoint(&app->sim,app->context_gate,on);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,on?L"Breakpoint enabled.":L"Breakpoint removed.");InvalidateRect(hwnd,nullptr,FALSE);}return 0;
       case ID_WATCHPOINT:if(app->context_gate>=0){std::lock_guard<std::mutex> l(app->sim_mutex);int on=!app->snapshot.watchpoints[app->context_gate];cs_set_watchpoint(&app->sim,app->context_gate,on,app->snapshot.gates[app->context_gate].value);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,on?L"Watchpoint enabled.":L"Watchpoint removed.");InvalidateRect(hwnd,nullptr,FALSE);}return 0;
       case ID_OPT_MINIMAL:case ID_OPT_ADVANCED:{std::lock_guard<std::mutex> l(app->sim_mutex);cs_set_optimization_level(&app->sim,LOWORD(wp)==ID_OPT_ADVANCED?1:0);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,LOWORD(wp)==ID_OPT_ADVANCED?L"Optimization: Advanced":L"Optimization: Minimal");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_PROFILING:{std::lock_guard<std::mutex> l(app->sim_mutex);int enabled=!app->sim.profile_enabled;cs_set_profiling(&app->sim,enabled);set_status(app,enabled?L"Profiling enabled.":L"Profiling disabled.");return 0;}
-      case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],app->placement_x,app->placement_y,name);cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+      case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);RECT client{};GetClientRect(hwnd,&client);int px=app->placement_x,py=app->placement_y;if(!app->placement_from_context){px=(client.right/2-80+app->view_x)/2;py=((client.bottom-STATUS_H+TOOLBAR_H)/2-TOOLBAR_H-45+app->view_y)/2;}bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],px,py,name);cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:preset(hwnd,2);return 0;case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
