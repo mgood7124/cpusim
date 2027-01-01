@@ -53,7 +53,7 @@ endif()
 if(WIN32 AND CPUSIM_BUILD_WINDOWS)
  add_executable(CPUSim WIN32 platform/windows/native/WinMain.cpp)
  target_compile_definitions(CPUSim PRIVATE CPUSIM_BUILD_COMMIT="${CPUSIM_BUILD_COMMIT}" CPUSIM_BUILD_VERSION="${CPUSIM_BUILD_VERSION}")
- target_link_libraries(CPUSim PRIVATE cpusim_core comdlg32 gdi32 user32 wininet urlmon bcrypt shell32)
+ target_link_libraries(CPUSim PRIVATE cpusim_core comdlg32 gdi32 user32 wininet urlmon bcrypt shell32 winmm)
  target_compile_definitions(CPUSim PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
  # Clang-cl uses the Windows/MSVC ABI and CRT, with the static runtime selected
  # for a self-contained executable. No MinGW startup objects or linker flags.
