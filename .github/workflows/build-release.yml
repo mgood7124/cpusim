@@ -552,7 +552,28 @@ jobs:
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
+          git fetch --force --tags origin
+          previous_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n1)"
+          if [[ -n "$previous_tag" ]]; then
+            change_range="$previous_tag..$SHA"
+          else
+            change_range="$SHA"
+          fi
+          git log --format='%s%n%b' "$change_range" > /tmp/release-commits.txt
           mkdir -p release
+          {
+            echo "# CPUSim $version"
+            echo
+            echo "## Changes"
+            git log --pretty=format:'- %s' "$change_range"
+            echo
+            if grep -Eiq 'BREAKING CHANGE:|^[a-zA-Z]+([^(]+)?\\(!\\):' /tmp/release-commits.txt; then
+              echo
+              echo "## Breaking changes"
+              grep -Ein -A2 'BREAKING CHANGE:' /tmp/release-commits.txt || true
+              grep -Ein '^[a-zA-Z]+([^(]+)?\\(!\\):' /tmp/release-commits.txt || true
+            fi
+          } > release/RELEASE_NOTES.md
           test -s incoming/windows/CPUSim.exe
           test -s incoming/android/cpusim-android.zip
           test -s incoming/psp/PSP/GAME/cpusim/EBOOT.PBP
@@ -616,6 +637,7 @@ jobs:
         with:
           tag_name: ${{ steps.release.outputs.tag }}
           name: CPUSim v${{ steps.release.outputs.version }} (all platforms)
+          body_path: release/RELEASE_NOTES.md
           target_commitish: ${{ github.sha }}
           prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
           make_latest: ${{ steps.release.outputs.prerelease != 'true' }}
@@ -625,6 +647,7 @@ jobs:
             release/cpusim-android.zip
             release/cpusim-psp.zip
             release/README.txt
+            release/RELEASE_NOTES.md
             release/SHA256SUMS
             release/update-manifest.json
 
@@ -640,7 +663,19 @@ jobs:
           git checkout -B "$GITHUB_REF_NAME" FETCH_HEAD
           IFS=. read -r major minor patch < VERSION
           [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || { echo "VERSION must be plain MAJOR.MINOR.PATCH"; exit 1; }
-          next="$major.$minor.$((patch + 1))"
+          # Conventional Commit breaking markers: type!: or BREAKING CHANGE:.
+          # For 0.x, the minor component is the breaking-change line.
+          git fetch --force --tags origin
+          previous_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -vx "v$(tr -d '[:space:]' < VERSION)" | head -n1 || true)"
+          breaking=false
+          if [[ -n "$previous_tag" ]]; then
+            if git log --format='%s%n%b' "$previous_tag..$GITHUB_SHA" | grep -Eiq 'BREAKING CHANGE:|^[a-zA-Z]+([^(]+)?\\(!\\):'; then breaking=true; fi
+          fi
+          if [[ "$breaking" == true ]]; then
+            if (( major == 0 )); then next="0.$((minor + 1)).0"; else next="$((major + 1)).0.0"; fi
+          else
+            next="$major.$minor.$((patch + 1))"
+          fi
           printf '%s\\n' "$next" > VERSION
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
