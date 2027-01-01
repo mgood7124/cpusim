@@ -719,6 +719,7 @@ HMENU make_menu(){
     AppendMenuW(root,MF_STRING,ID_CHECK_UPDATES,L"Check for updates...");
     return root;
 }
+}
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     int argc=0;LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);
     if(argv&&argc>=5&&wcscmp(argv[1],L"--apply-update")==0){DWORD pid=(DWORD)wcstoul(argv[4],nullptr,10);apply_update_mode(argv[2],argv[3],pid);LocalFree(argv);return 0;}
