@@ -585,7 +585,7 @@ int cs_connect(CsSim*s,int f,int t,int p){
 }
 int cs_disconnect(CsSim*s,int t,int p){
  if(!s||t<0||t>=s->gate_count||(p!=0&&p!=1))return 0;
- int* source=p==0?(int*)&s->gates[t].in_a:(int*)&s->gates[t].in_b;
+ int16_t* source=p==0?&s->gates[t].in_a:&s->gates[t].in_b;
  if(*source<0)return 0;
  *source=-1;
  for(int i=0;i<s->wire_count;){
