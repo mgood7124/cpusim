@@ -486,12 +486,14 @@ void show_context_menu(HWND hwnd,POINT screen){
     CsRenderSnapshot hit{};{std::lock_guard<std::mutex> lock(app->sim_mutex);hit=app->snapshot;}
     for(int i=0;i<hit.gate_count;i++){int gx=canvas_x(app,hit.gates[i].x),gy=canvas_y(app,hit.gates[i].y);if(abs(client.x-gx)<=gate_hit_radius_x(app)&&abs(client.y-gy)<=gate_hit_radius_y(app)){app->context_gate=i;if(hit.gates[i].type==CS_INPUT)app->context_input=i;break;}}
     HMENU menu=make_menu();if(!menu)return;
-    /* Context-sensitive actions precede the full application command tree. */
-    if(app->context_input>=0)AppendMenuW(menu,MF_STRING,ID_INPUT_MODE,hit.gates[app->context_input].input_mode==CS_INPUT_PULSE?L"Change input to Toggle":L"Change input to Pulse");
+    /* Keep selection-specific commands grouped in their own cascading section. */
     if(app->context_gate>=0){
-        AppendMenuW(menu,MF_STRING,ID_RENAME,L"Rename component...");
-        AppendMenuW(menu,MF_STRING,ID_BREAKPOINT,hit.breakpoints[app->context_gate]?L"Remove breakpoint":L"Set breakpoint");
-        AppendMenuW(menu,MF_STRING,ID_WATCHPOINT,hit.watchpoints[app->context_gate]?L"Remove watchpoint":L"Set watchpoint");
+        HMENU component=CreatePopupMenu();
+        if(app->context_input>=0)AppendMenuW(component,MF_STRING,ID_INPUT_MODE,hit.gates[app->context_input].input_mode==CS_INPUT_PULSE?L"Change input to Toggle":L"Change input to Pulse");
+        AppendMenuW(component,MF_STRING,ID_RENAME,L"Rename component...");
+        AppendMenuW(component,MF_STRING,ID_BREAKPOINT,hit.breakpoints[app->context_gate]?L"Remove breakpoint":L"Set breakpoint");
+        AppendMenuW(component,MF_STRING,ID_WATCHPOINT,hit.watchpoints[app->context_gate]?L"Remove watchpoint":L"Set watchpoint");
+        InsertMenuW(menu,0,MF_BYPOSITION|MF_POPUP,(UINT_PTR)component,L"Selected component  >");
     }
     SetForegroundWindow(hwnd);
     UINT command=TrackPopupMenu(menu,TPM_RIGHTBUTTON|TPM_RETURNCMD|TPM_NONOTIFY,screen.x,screen.y,0,hwnd,nullptr);
@@ -707,60 +709,76 @@ case ID_ZOOM_OUT:app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,null
 }
 HMENU make_menu(){
     HMENU root=CreatePopupMenu();
-    AppendMenuW(root,MF_STRING|MF_GRAYED,0,L"FILE");
-    AppendMenuW(root,MF_STRING,ID_NEW,L"New project");
-    AppendMenuW(root,MF_STRING,ID_DEMO,L"Load built-in demo");
-    AppendMenuW(root,MF_STRING,ID_OPEN,L"Open...");
-    AppendMenuW(root,MF_STRING,ID_SAVE,L"Save...");
-    AppendMenuW(root,MF_SEPARATOR,0,nullptr);
-    AppendMenuW(root,MF_STRING|MF_GRAYED,0,L"EDIT");
-    AppendMenuW(root,MF_STRING,ID_UNDO,L"Undo    Ctrl+Z");
-    AppendMenuW(root,MF_STRING,ID_REDO,L"Redo    Ctrl+Y");
-    AppendMenuW(root,MF_STRING,ID_COPY,L"Copy    Ctrl+C");
-    AppendMenuW(root,MF_STRING,ID_CUT,L"Cut    Ctrl+X");
-    AppendMenuW(root,MF_STRING,ID_PASTE,L"Paste    Ctrl+V");
-    AppendMenuW(root,MF_STRING,ID_DUPLICATE,L"Duplicate    Ctrl+D");
-    AppendMenuW(root,MF_STRING,ID_GROUP,L"Group selected components");
-    AppendMenuW(root,MF_STRING,ID_UNGROUP,L"Ungroup selected component");
-    AppendMenuW(root,MF_STRING,ID_SELECT_ALL,L"Select all components    Ctrl+A");
-    AppendMenuW(root,MF_STRING,ID_DELETE,L"Delete selected components    Del");
-    AppendMenuW(root,MF_SEPARATOR,0,nullptr);
-    AppendMenuW(root,MF_STRING|MF_GRAYED,0,L"SIMULATION");
-    AppendMenuW(root,MF_STRING,ID_STEP,L"Step");
-    AppendMenuW(root,MF_STRING,ID_REVERSE,L"Reverse one step");
-    AppendMenuW(root,MF_STRING,ID_RUN,app->running?L"Pause    Space":L"Run    Space");
-    AppendMenuW(root,MF_STRING,ID_RESET,L"Reset");
-    AppendMenuW(root,MF_SEPARATOR,0,nullptr);
-    AppendMenuW(root,MF_STRING|MF_GRAYED,0,L"ADD COMPONENT");
-    AppendMenuW(root,MF_STRING,ID_ADD_INPUT,L"Input");
-    AppendMenuW(root,MF_STRING,ID_ADD_OUTPUT,L"Output");
-    AppendMenuW(root,MF_STRING,ID_ADD_AND,L"AND");
-    AppendMenuW(root,MF_STRING,ID_ADD_OR,L"OR");
-    AppendMenuW(root,MF_STRING,ID_ADD_XOR,L"XOR");
-    AppendMenuW(root,MF_STRING,ID_ADD_NOT,L"NOT");
-    AppendMenuW(root,MF_STRING,ID_ADD_NAND,L"NAND");
-    AppendMenuW(root,MF_STRING,ID_ADD_NOR,L"NOR");
-    AppendMenuW(root,MF_STRING,ID_ADD_CLOCK,L"Clock");
-    AppendMenuW(root,MF_SEPARATOR,0,nullptr);
-    AppendMenuW(root,MF_STRING|MF_GRAYED,0,L"VIEW");
-    AppendMenuW(root,MF_STRING,ID_PRESET_DESKTOP,L"Desktop / Resizable");
-    AppendMenuW(root,MF_STRING,ID_PRESET_PSP,L"PSP (480 x 272)");
-    AppendMenuW(root,MF_STRING,ID_PRESET_ANDROID,L"Android (412 x 915)");
-    AppendMenuW(root,MF_STRING,ID_ZOOM_OUT,L"Zoom out");
-    AppendMenuW(root,MF_STRING,ID_ZOOM_IN,L"Zoom in");
-    AppendMenuW(root,MF_STRING,ID_FIT_VIEW,L"Fit view");
-    AppendMenuW(root,MF_SEPARATOR,0,nullptr);
-    AppendMenuW(root,MF_STRING|MF_GRAYED,0,L"OPTIONS");
-    AppendMenuW(root,MF_STRING,ID_OPT_MINIMAL,L"Minimal optimization");
-    AppendMenuW(root,MF_STRING,ID_OPT_ADVANCED,L"Advanced optimization");
-    AppendMenuW(root,MF_STRING,ID_PROFILING,L"Toggle profiling");
-    AppendMenuW(root,MF_STRING,ID_PROFILE_REPORT,L"View profiling results...");
-    AppendMenuW(root,MF_STRING,ID_PROFILE_RESET,L"Reset profiling counters");
-    AppendMenuW(root,MF_STRING,ID_OPT_REPORT,L"View optimization report...");
-    AppendMenuW(root,MF_SEPARATOR,0,nullptr);
-    AppendMenuW(root,MF_STRING|MF_GRAYED,0,L"HELP");
-    AppendMenuW(root,MF_STRING,ID_FEATURE_GALLERY,L"Feature gallery and tutorials...");
-    AppendMenuW(root,MF_STRING,ID_CHECK_UPDATES,L"Check for updates...");
+    auto section=[&](const wchar_t* title,HMENU submenu){
+        AppendMenuW(root,MF_POPUP,(UINT_PTR)submenu,title);
+    };
+    HMENU file=CreatePopupMenu();
+    AppendMenuW(file,MF_STRING,ID_NEW,L"New project");
+    AppendMenuW(file,MF_STRING,ID_DEMO,L"Load built-in demo");
+    AppendMenuW(file,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(file,MF_STRING,ID_OPEN,L"Open...");
+    AppendMenuW(file,MF_STRING,ID_SAVE,L"Save...");
+    section(L"File  >",file);
+
+    HMENU edit=CreatePopupMenu();
+    AppendMenuW(edit,MF_STRING,ID_UNDO,L"Undo    Ctrl+Z");
+    AppendMenuW(edit,MF_STRING,ID_REDO,L"Redo    Ctrl+Y");
+    AppendMenuW(edit,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(edit,MF_STRING,ID_COPY,L"Copy    Ctrl+C");
+    AppendMenuW(edit,MF_STRING,ID_CUT,L"Cut    Ctrl+X");
+    AppendMenuW(edit,MF_STRING,ID_PASTE,L"Paste    Ctrl+V");
+    AppendMenuW(edit,MF_STRING,ID_DUPLICATE,L"Duplicate    Ctrl+D");
+    AppendMenuW(edit,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(edit,MF_STRING,ID_GROUP,L"Group selected components");
+    AppendMenuW(edit,MF_STRING,ID_UNGROUP,L"Ungroup selected component");
+    AppendMenuW(edit,MF_STRING,ID_SELECT_ALL,L"Select all components    Ctrl+A");
+    AppendMenuW(edit,MF_STRING,ID_DELETE,L"Delete selected components    Del");
+    section(L"Edit  >",edit);
+
+    HMENU simulation=CreatePopupMenu();
+    AppendMenuW(simulation,MF_STRING,ID_STEP,L"Step");
+    AppendMenuW(simulation,MF_STRING,ID_REVERSE,L"Reverse one step");
+    AppendMenuW(simulation,MF_STRING,ID_RUN,app->running?L"Pause    Space":L"Run    Space");
+    AppendMenuW(simulation,MF_STRING,ID_RESET,L"Reset");
+    section(L"Simulation  >",simulation);
+
+    HMENU components=CreatePopupMenu();
+    AppendMenuW(components,MF_STRING,ID_ADD_INPUT,L"Input");
+    AppendMenuW(components,MF_STRING,ID_ADD_OUTPUT,L"Output");
+    AppendMenuW(components,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(components,MF_STRING,ID_ADD_AND,L"AND");
+    AppendMenuW(components,MF_STRING,ID_ADD_OR,L"OR");
+    AppendMenuW(components,MF_STRING,ID_ADD_XOR,L"XOR");
+    AppendMenuW(components,MF_STRING,ID_ADD_NOT,L"NOT");
+    AppendMenuW(components,MF_STRING,ID_ADD_NAND,L"NAND");
+    AppendMenuW(components,MF_STRING,ID_ADD_NOR,L"NOR");
+    AppendMenuW(components,MF_STRING,ID_ADD_CLOCK,L"Clock");
+    section(L"Add component  >",components);
+
+    HMENU view=CreatePopupMenu();
+    AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"Desktop / Resizable");
+    AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"PSP (480 x 272)");
+    AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"Android (412 x 915)");
+    AppendMenuW(view,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(view,MF_STRING,ID_ZOOM_OUT,L"Zoom out");
+    AppendMenuW(view,MF_STRING,ID_ZOOM_IN,L"Zoom in");
+    AppendMenuW(view,MF_STRING,ID_FIT_VIEW,L"Fit view");
+    section(L"View  >",view);
+
+    HMENU options=CreatePopupMenu();
+    AppendMenuW(options,MF_STRING,ID_OPT_MINIMAL,L"Minimal optimization");
+    AppendMenuW(options,MF_STRING,ID_OPT_ADVANCED,L"Advanced optimization");
+    AppendMenuW(options,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(options,MF_STRING,ID_PROFILING,L"Toggle profiling");
+    AppendMenuW(options,MF_STRING,ID_PROFILE_REPORT,L"View profiling results...");
+    AppendMenuW(options,MF_STRING,ID_PROFILE_RESET,L"Reset profiling counters");
+    AppendMenuW(options,MF_STRING,ID_OPT_REPORT,L"View optimization report...");
+    section(L"Options  >",options);
+
+    HMENU help=CreatePopupMenu();
+    AppendMenuW(help,MF_STRING,ID_FEATURE_GALLERY,L"Feature gallery and tutorials...");
+    AppendMenuW(help,MF_STRING,ID_CHECK_UPDATES,L"Check for updates...");
+    section(L"Help  >",help);
     return root;
 }
 }
