@@ -789,6 +789,34 @@ static void test_toggle_input_stays_latched_across_steps() {
     assert(cs_gate_value(&s,output)==0);
 }
 
+static void test_two_input_and_toggle_state_is_stable() {
+    /* Reproduce the bundled demo's exact A/B -> AND -> Output topology. */
+    for (int level=CS_OPTIMIZE_MINIMAL; level<=CS_OPTIMIZE_ADVANCED; ++level) {
+        CsSim s; cs_init(&s);
+        int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
+        int b=cs_add_gate(&s,CS_INPUT,0,40,"B");
+        int gate=cs_add_gate(&s,CS_AND,80,20,"AND");
+        int output=cs_add_gate(&s,CS_OUTPUT,120,20,"OUT");
+        assert(a==0&&b==1&&gate==2&&output==3);
+        assert(cs_connect(&s,a,gate,0));
+        assert(cs_connect(&s,b,gate,1));
+        assert(cs_connect(&s,gate,output,0));
+        cs_set_optimization_level(&s,level);
+        assert(cs_activate_input(&s,a)&&cs_activate_input(&s,b));
+        assert(cs_step(&s));
+        assert(cs_gate_value(&s,a)==1&&cs_gate_value(&s,b)==1);
+        assert(cs_gate_value(&s,gate)==1&&cs_gate_value(&s,output)==1);
+        assert(cs_activate_input(&s,b)&&cs_gate_value(&s,b)==0);
+        assert(cs_step(&s));
+        assert(cs_gate_value(&s,a)==1&&cs_gate_value(&s,b)==0);
+        assert(cs_gate_value(&s,gate)==0&&cs_gate_value(&s,output)==0);
+        assert(cs_activate_input(&s,a)&&cs_gate_value(&s,a)==0);
+        assert(cs_step(&s));
+        assert(cs_gate_value(&s,a)==0&&cs_gate_value(&s,b)==0);
+        assert(cs_gate_value(&s,gate)==0&&cs_gate_value(&s,output)==0);
+    }
+}
+
 static void test_toggle_and_pulse_inputs() {
     CsSim s; cs_init(&s);
     int toggle=cs_add_gate(&s,CS_INPUT,0,0,"TOGGLE");
@@ -976,6 +1004,7 @@ static void test_compiled_in_basic_logic_demo(){
 int main() {
     test_compiled_in_basic_logic_demo();
     test_toggle_input_stays_latched_across_steps();
+    test_two_input_and_toggle_state_is_stable();
     test_toggle_and_pulse_inputs();
     test_optimizer_analysis_report();
     test_profiling_and_optimization_levels();
