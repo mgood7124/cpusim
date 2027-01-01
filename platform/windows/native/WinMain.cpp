@@ -122,8 +122,8 @@ void check_updates(HWND hwnd){
             size_t p=releases.find("update-manifest.json");
             if(p==std::string::npos)throw std::runtime_error("No published update manifest was found.");
             size_t urlKey=releases.find("\"browser_download_url\"",p);if(urlKey==std::string::npos)throw std::runtime_error("The update manifest URL is missing.");
-            size_t q=releases.find(':',urlKey);q=releases.find('"',q+1);size_t z=releases.find('"',q+1);if(q==std::string::npos||z==std::string::npos)throw std::runtime_error("Invalid update manifest URL.");
-            std::wstring manifestUrl(releases.begin()+q+1,releases.begin()+z);
+            size_t q=releases.find(':',urlKey);if(q==std::string::npos)throw std::runtime_error("Invalid update manifest URL.");q=releases.find('"',q+1);if(q==std::string::npos)throw std::runtime_error("Invalid update manifest URL.");size_t z=releases.find('"',q+1);if(z==std::string::npos)throw std::runtime_error("Invalid update manifest URL.");
+            std::string urlText=releases.substr(q+1,z-q-1);std::wstring manifestUrl(urlText.begin(),urlText.end());
             if(manifestUrl.find(L"https://github.com/mgood7124/cpusim/releases/download/")!=0)throw std::runtime_error("Update manifest is not hosted by the official CPUSim repository.");
             wchar_t tempDir[MAX_PATH]{},tempFile[MAX_PATH]{};GetTempPathW(MAX_PATH,tempDir);GetTempFileNameW(tempDir,L"cpm",0,tempFile);
             std::wstring manifestPath=tempFile;
