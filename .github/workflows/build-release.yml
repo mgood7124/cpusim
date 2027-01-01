@@ -560,7 +560,7 @@ jobs:
        github.ref == 'refs/heads/main' ||
        startsWith(github.ref, 'refs/heads/feature/') ||
        startsWith(github.ref, 'refs/tags/v')) &&
-      needs.windows-x64.result == 'success' &&
+      needs['windows-x64'].result == 'success' &&
       needs.android.result == 'success' &&
       needs.psp.result == 'success'
     runs-on: ubuntu-latest
@@ -1232,7 +1232,7 @@ jobs:
        github.ref == 'refs/heads/main' ||
        startsWith(github.ref, 'refs/heads/feature/') ||
        startsWith(github.ref, 'refs/tags/v')) &&
-      needs.windows-x64.result == 'success' &&
+      needs['windows-x64'].result == 'success' &&
       needs.android.result == 'success' &&
       needs.psp.result == 'success'
     runs-on: ubuntu-latest
