@@ -59,8 +59,10 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: ''
-      - name: Install Android NDK and CMake
-        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" "build-tools;35.0.0"
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+      - name: Install Android CMake and build tools
+        run: sdkmanager "cmake;3.22.1" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
