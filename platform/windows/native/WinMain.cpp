@@ -225,7 +225,7 @@ void render(HWND hwnd,HDC dc){
 LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_CREATE: SetTimer(hwnd,TIMER_FRAME,33,nullptr);return 0;
-    case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(hwnd,&ps);RECT r{};GetClientRect(hwnd,&r);HDC back=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,std::max(1,r.right),std::max(1,r.bottom));HGDIOBJ prior=SelectObject(back,bitmap);render(hwnd,back);BitBlt(dc,0,0,r.right,r.bottom,back,0,0,SRCCOPY);SelectObject(back,prior);DeleteObject(bitmap);DeleteDC(back);EndPaint(hwnd,&ps);return 0;}
+    case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(hwnd,&ps);RECT r{};GetClientRect(hwnd,&r);HDC back=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,std::max<LONG>(1,r.right),std::max<LONG>(1,r.bottom));HGDIOBJ prior=SelectObject(back,bitmap);render(hwnd,back);BitBlt(dc,0,0,r.right,r.bottom,back,0,0,SRCCOPY);SelectObject(back,prior);DeleteObject(bitmap);DeleteDC(back);EndPaint(hwnd,&ps);return 0;}
     case WM_ERASEBKGND:return 1;
     case WM_TIMER:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
@@ -258,12 +258,12 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:preset(hwnd,2);return 0;case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
     case WM_SIZE:{
-        update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max(1,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
+        update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max(1,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max<LONG>(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
     case WM_MOUSEWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);app->view_y=std::clamp(app->view_y-(delta/WHEEL_DELTA)*72,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
     case WM_HSCROLL:case WM_VSCROLL:{
         bool horizontal=msg==WM_HSCROLL;int& pos=horizontal?app->view_x:app->view_y;SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_ALL;GetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si);
-        switch(LOWORD(wp)){case SB_LINELEFT:case SB_LINEUP:pos=std::max(0,pos-32);break;case SB_LINERIGHT:case SB_LINEDOWN:pos+=32;break;case SB_PAGELEFT:case SB_PAGEUP:pos=std::max(0,pos-(int)si.nPage);break;case SB_PAGERIGHT:case SB_PAGEDOWN:pos+=(int)si.nPage;break;case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=si.nTrackPos;break;case SB_TOP:pos=0;break;case SB_BOTTOM:pos=si.nMax;break;}
+        switch(LOWORD(wp)){case SB_LINELEFT:pos=std::max(0,pos-32);break;case SB_LINERIGHT:pos+=32;break;case SB_PAGELEFT:pos=std::max(0,pos-(int)si.nPage);break;case SB_PAGERIGHT:pos+=(int)si.nPage;break;case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=si.nTrackPos;break;case SB_TOP:pos=0;break;case SB_BOTTOM:pos=si.nMax;break;}
         pos=std::clamp(pos,0,4096);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
     case WM_DESTROY:KillTimer(hwnd,TIMER_FRAME);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
