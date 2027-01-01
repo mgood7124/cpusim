@@ -136,7 +136,7 @@ void check_updates(HWND hwnd){
             std::wstring manifestPath=tempFile;
             if(!download_url(manifestUrl,manifestPath))throw std::runtime_error("Could not download the update manifest.");
             std::ifstream mf(manifestPath,std::ios::binary);std::string manifest((std::istreambuf_iterator<char>(mf)),{ });DeleteFileW(manifestPath.c_str());
-            std::wstring version=json_string(manifest,"version"),commit=json_string(manifest,"commit"),asset=json_string(manifest,"windows_x64"),expected=json_string(manifest,"windows_x64");
+            std::wstring version=json_string(manifest,"version"),commit=json_string(manifest,"commit"),asset=json_string(manifest,"windows_x64"),expected=json_string(manifest,"windows_x64"),notes=json_string(manifest,"notes");
             size_t assets=manifest.find("\"assets\"");size_t sha=manifest.find("\"sha256\"");
             if(version.empty()||commit.size()!=40||assets==std::string::npos||sha==std::string::npos)throw std::runtime_error("The update manifest is incomplete.");
             auto extract_after=[&](size_t from,const std::string& key){return json_string(manifest.substr(from),key);};
@@ -144,7 +144,23 @@ void check_updates(HWND hwnd){
             if(asset.find(L"https://github.com/mgood7124/cpusim/releases/download/")!=0||expected.size()!=64)throw std::runtime_error("The Windows update package or checksum is invalid.");
             std::wstring installedCommit(CPUSIM_BUILD_COMMIT,CPUSIM_BUILD_COMMIT+std::char_traits<char>::length(CPUSIM_BUILD_COMMIT));
             if(version==L"0.4.0"&&commit==installedCommit){MessageBoxW(hwnd,L"CPUSim is up to date.",L"CPUSim Updates",MB_OK|MB_ICONINFORMATION);update_status(hwnd,L"Up to date.");return;}
-            std::wstring message=L"An update is available.\n\nInstalled: v0.4.0\nAvailable: v"+version+L"\nCommit: "+commit.substr(0,12)+L"\n\nDownload and install it now?";
+            if(notes.empty())notes=L"Release notes are available on the GitHub release page.";
+            if(notes.size()>8000)notes.resize(8000),notes+=L"\
+\
+(Release notes truncated.)";
+            std::wstring message=L"An update is available.\
+\
+Installed: v0.4.0\
+Available: v"+version+L"\
+Commit: "+commit.substr(0,12)+L"\
+\
+What’s new\
+\
+"+notes+L"\
+\
+SHA-256 verification will be performed before installation.\
+\
+Download and install it now?";
             if(MessageBoxW(hwnd,message.c_str(),L"CPUSim Update Available",MB_YESNO|MB_ICONINFORMATION)!=IDYES){update_status(hwnd,L"Update cancelled.");return;}
             wchar_t exe[MAX_PATH]{};if(!GetModuleFileNameW(nullptr,exe,MAX_PATH))throw std::runtime_error("Could not locate the installed executable.");
             wchar_t tempExe[MAX_PATH]{};GetTempFileNameW(tempDir,L"cpu",0,tempExe);DeleteFileW(tempExe);std::wstring staged=tempExe;staged+=L".exe";
