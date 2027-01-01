@@ -61,7 +61,7 @@ struct App {
     std::chrono::steady_clock::time_point metric_last_time{},metric_start_time{};
     int context_gate=-1,connection_source=-1,placement_x=0,placement_y=0,selected_gate=-1;
     POINT mouse_down{};
-    bool mouse_pan_active=false,mouse_pan_moved=false;
+    bool mouse_pan_active=false,mouse_pan_moved=false,mouse_gate_drag_active=false;
     double wheel_remainder_x=0.0,wheel_remainder_y=0.0;
     POINT gesture_pan_last{};
     bool gesture_pan_active=false;
@@ -324,26 +324,36 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_APP+2:{std::unique_ptr<std::wstring> value((std::wstring*)lp);if(value)set_status(app,*value);return 0;}
     case WM_LBUTTONDOWN:{
         if(app->suppress_touch_click){app->suppress_touch_click=false;return 0;}
-        int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);app->mouse_down={x,y};app->mouse_pan_active=false;app->mouse_pan_moved=false;
+        int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);app->mouse_down={x,y};app->mouse_pan_active=false;app->mouse_pan_moved=false;app->mouse_gate_drag_active=false;
         RECT client{};GetClientRect(hwnd,&client);
         if(y>=TOOLBAR_H&&y<client.bottom-STATUS_H){
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
             int hit=-1;for(int i=0;i<snap.gate_count;i++){int gx=80+snap.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+snap.gates[i].y*2-app->view_y;if(abs(x-gx)<=34&&abs(y-gy)<=22){hit=i;break;}}
-            if(hit>=0){app->selected_gate=hit;set_status(app,L"Component selected.");InvalidateRect(hwnd,nullptr,FALSE);}
+            if(hit>=0){app->selected_gate=hit;app->mouse_gate_drag_active=true;SetCapture(hwnd);set_status(app,L"Component selected. Drag to move.");InvalidateRect(hwnd,nullptr,FALSE);}
             else {app->mouse_pan_active=true;SetCapture(hwnd);}
         }
         return 0;
     }
     case WM_MOUSEMOVE:{
-        if(app->mouse_pan_active&&(wp&MK_LBUTTON)){
+        if((app->mouse_pan_active||app->mouse_gate_drag_active)&&(wp&MK_LBUTTON)){
             int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp),dx=x-app->mouse_down.x,dy=y-app->mouse_down.y;
-            if(dx||dy){app->mouse_pan_moved=true;app->view_x=std::clamp(app->view_x-dx,0,4096);app->view_y=std::clamp(app->view_y-dy,0,4096);app->mouse_down={x,y};SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);}
+            if(dx||dy){
+                app->mouse_pan_moved=true;
+                if(app->mouse_gate_drag_active&&app->selected_gate>=0){
+                    int gx=dx/2,gy=dy/2;
+                    if(gx||gy){std::lock_guard<std::mutex> l(app->sim_mutex);cs_move_gate(&app->sim,app->selected_gate,app->snapshot.gates[app->selected_gate].x+gx,app->snapshot.gates[app->selected_gate].y+gy);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
+                }else{
+                    app->view_x=std::clamp(app->view_x-dx,0,4096);app->view_y=std::clamp(app->view_y-dy,0,4096);
+                    SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);
+                }
+                app->mouse_down={x,y};InvalidateRect(hwnd,nullptr,FALSE);
+            }
             return 0;
         }
         break;
     }
     case WM_LBUTTONUP:{
-        if(app->mouse_pan_active){app->mouse_pan_active=false;ReleaseCapture();if(app->mouse_pan_moved)return 0;}
+        if(app->mouse_pan_active||app->mouse_gate_drag_active){app->mouse_pan_active=false;app->mouse_gate_drag_active=false;ReleaseCapture();if(app->mouse_pan_moved)return 0;}
         if(app->suppress_touch_click){app->suppress_touch_click=false;return 0;}
         int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);RECT client{};GetClientRect(hwnd,&client);
         if(y<TOOLBAR_H){
