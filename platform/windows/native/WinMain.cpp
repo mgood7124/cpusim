@@ -38,6 +38,10 @@ struct App {
     CsSim sim{};
     CsRenderSnapshot snapshot{};
     std::mutex sim_mutex;
+    // UI input events are queued for the simulation thread. The window thread
+    // must never wait for a simulation tick or mutate the live simulator.
+    std::mutex input_mutex;
+    std::vector<int> pending_inputs;
     std::atomic<bool> running{false}, stopping{false};
     std::thread worker;
     HWND hwnd=nullptr;
@@ -62,9 +66,21 @@ void text(HDC dc,int x,int y,const std::wstring& s,COLORREF c=RGB(225,233,242),i
     HGDIOBJ old=SelectObject(dc,f);TextOutW(dc,x,y,s.c_str(),(int)s.size());SelectObject(dc,old);DeleteObject(f);
 }
 void publish(App* a){std::lock_guard<std::mutex> lock(a->sim_mutex);cs_render_snapshot_capture(&a->sim,&a->snapshot);a->ticks=a->snapshot.ticks;}
+void queue_input_activation(App* a,int gate){
+    {std::lock_guard<std::mutex> lock(a->input_mutex);a->pending_inputs.push_back(gate);}
+}
 void worker_loop(App* a){
     auto next=std::chrono::steady_clock::now();
     while(!a->stopping.load()){
+        // Apply input changes on the same thread that advances the simulation.
+        // This keeps UI interaction non-blocking and never alters the Run state.
+        std::vector<int> inputs;
+        {std::lock_guard<std::mutex> lock(a->input_mutex);inputs.swap(a->pending_inputs);}
+        if(!inputs.empty()){
+            {std::lock_guard<std::mutex> lock(a->sim_mutex);for(int gate:inputs)cs_activate_input(&a->sim,gate);}
+            publish(a);
+            PostMessageW(a->hwnd,WM_APP+1,0,0);
+        }
         if(!a->running.load()){std::this_thread::sleep_for(std::chrono::milliseconds(8));continue;}
         auto now=std::chrono::steady_clock::now();
         if(now<next){std::this_thread::sleep_until(next);continue;}
@@ -292,8 +308,8 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT){
                 int gx=80+snap.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+snap.gates[i].y*2-app->view_y;
                 if(abs(x-gx)<=34&&abs(y-gy)<=22){
-                    {std::lock_guard<std::mutex> l(app->sim_mutex);cs_activate_input(&app->sim,i);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
-                    set_status(app,snap.gates[i].input_mode==CS_INPUT_PULSE?L"Pulse triggered; simulation continues.":L"Toggle input changed; simulation continues.");break;
+                    queue_input_activation(app,i);
+                    set_status(app,snap.gates[i].input_mode==CS_INPUT_PULSE?L"Pulse queued; simulation continues.":L"Toggle queued; simulation continues.");break;
                 }
             }
         }
