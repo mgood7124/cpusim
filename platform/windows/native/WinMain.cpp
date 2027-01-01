@@ -248,7 +248,6 @@ void check_updates(HWND hwnd){
                 if(page>=(totalCommits+99)/100)throw std::runtime_error("GitHub returned fewer commits than its reported total; the update details are incomplete.");
             }
             if(changeCount!=totalCommits)throw std::runtime_error("The complete update history could not be verified; update details are incomplete.");
-            if(allChanges.size()>18000){allChanges.resize(18000);allChanges+=L"\r\n[The change list exceeds the display limit. The full commit history is available on GitHub.]";}
             std::wstring message=L"An update is available.\r\n\r\nInstalled: v"+installedVersion+L"\r\nAvailable: v"+version+L"\r\nChanges since installed commit ("+std::to_wstring(changeCount)+L" commits):\r\n\r\n"+allChanges+L"\r\nRelease summary:\r\n"+(notes.empty()?L"No separate release summary.":notes)+L"\r\n\r\nSHA-256 verification will be performed before installation.\r\n\r\nDownload and install it now?";
             if(MessageBoxW(hwnd,message.c_str(),L"CPUSim Update Available",MB_YESNO|MB_ICONINFORMATION)!=IDYES){update_status(hwnd,L"Update cancelled.");return;}
             wchar_t exe[MAX_PATH]{};if(!GetModuleFileNameW(nullptr,exe,MAX_PATH))throw std::runtime_error("Could not locate the installed executable.");
