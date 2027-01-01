@@ -597,7 +597,7 @@ public class MainActivity extends Activity {
                 c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
-                if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [PULSE]":" [TOGGLE]";c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
+                if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [P]":" [T]";c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
                 if(frame[gi+6]!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
                 if(frame[gi+7]!=0){p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
             }
