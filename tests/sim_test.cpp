@@ -767,6 +767,28 @@ static void test_save_load() {
     remove(path);
 }
 
+static void test_toggle_input_stays_latched_across_steps() {
+    CsSim s; cs_init(&s);
+    int input=cs_add_gate(&s,CS_INPUT,0,0,"TOGGLE");
+    int output=cs_add_gate(&s,CS_OUTPUT,80,0,"OUTPUT");
+    assert(input==0&&output==1);
+    assert(cs_connect(&s,input,output,0));
+    assert(cs_input_mode(&s,input)==CS_INPUT_TOGGLE);
+    assert(cs_activate_input(&s,input));
+    assert(cs_gate_value(&s,input)==1);
+    for(int tick=0;tick<8;tick++) {
+        assert(cs_step(&s));
+        assert(cs_gate_value(&s,input)==1);
+        assert(cs_gate_value(&s,output)==1);
+    }
+    /* Only a second user activation may turn a toggle input off. */
+    assert(cs_activate_input(&s,input));
+    assert(cs_gate_value(&s,input)==0);
+    assert(cs_step(&s));
+    assert(cs_gate_value(&s,input)==0);
+    assert(cs_gate_value(&s,output)==0);
+}
+
 static void test_toggle_and_pulse_inputs() {
     CsSim s; cs_init(&s);
     int toggle=cs_add_gate(&s,CS_INPUT,0,0,"TOGGLE");
@@ -953,6 +975,7 @@ static void test_compiled_in_basic_logic_demo(){
 
 int main() {
     test_compiled_in_basic_logic_demo();
+    test_toggle_input_stays_latched_across_steps();
     test_toggle_and_pulse_inputs();
     test_optimizer_analysis_report();
     test_profiling_and_optimization_levels();
