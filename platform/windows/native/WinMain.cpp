@@ -45,6 +45,9 @@ struct App {
     int view_x=0,view_y=0;
     unsigned long long ticks=0;
     std::wstring status=L"Ready";
+    struct TouchContact { UINT32 id=0; POINT start{}; DWORD started=0; bool active=false; bool moved=false; };
+    TouchContact touch[2]{};
+    bool touch_context_candidate=false;
 };
 App* app=nullptr;
 
@@ -222,6 +225,42 @@ void render(HWND hwnd,HDC dc){
     wchar_t metrics[256];std::swprintf(metrics,sizeof(metrics)/sizeof(metrics[0]),L"Ticks: %llu   Gates: %d   Wires: %d   Memory: %.1f / %.0f MiB (peak %.1f MiB)     %s",snap.ticks,snap.gate_count,snap.wire_count,mem.current_bytes/1048576.0,mem.limit_bytes/1048576.0,mem.peak_bytes/1048576.0,app->status.c_str());
     text(dc,10,client.bottom-22,metrics,rgb(205,215,225),12);
 }
+void show_context_menu(HWND hwnd,POINT screen){
+    HMENU menu=CreatePopupMenu();
+    if(!menu)return;
+    AppendMenuW(menu,MF_STRING,ID_DEMO,L"Load built-in demo");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(menu,MF_STRING,ID_OPEN,L"Open...");
+    AppendMenuW(menu,MF_STRING,ID_SAVE,L"Save...");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(menu,MF_STRING,ID_STEP,L"Step");
+    AppendMenuW(menu,MF_STRING,ID_RUN,app->running?L"Pause":L"Run");
+    AppendMenuW(menu,MF_STRING,ID_RESET,L"Reset");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(menu,MF_STRING,ID_PRESET_DESKTOP,L"Desktop viewport");
+    AppendMenuW(menu,MF_STRING,ID_PRESET_PSP,L"PSP viewport");
+    AppendMenuW(menu,MF_STRING,ID_PRESET_ANDROID,L"Android viewport");
+    AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(menu,MF_STRING,ID_CHECK_UPDATES,L"Check for updates...");
+    SetForegroundWindow(hwnd);
+    UINT command=TrackPopupMenu(menu,TPM_RIGHTBUTTON|TPM_RETURNCMD|TPM_NONOTIFY,screen.x,screen.y,0,hwnd,nullptr);
+    DestroyMenu(menu);
+    if(command)SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(command,0),0);
+}
+int touch_slot(UINT32 id){
+    for(int i=0;i<2;i++)if(app->touch[i].active&&app->touch[i].id==id)return i;
+    return -1;
+}
+void finish_touch_gesture(HWND hwnd){
+    auto& a=app->touch[0];auto& b=app->touch[1];
+    if(a.active||b.active||!app->touch_context_candidate)return;
+    app->touch_context_candidate=false;
+    DWORD elapsed=GetTickCount()-std::min(a.started,b.started);
+    if(!a.moved&&!b.moved&&elapsed<=500){
+        POINT p{(a.start.x+b.start.x)/2,(a.start.y+b.start.y)/2};
+        show_context_menu(hwnd,p);
+    }
+}
 LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_CREATE: SetTimer(hwnd,TIMER_FRAME,33,nullptr);return 0;
@@ -261,6 +300,45 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max<LONG>(1L,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max<LONG>(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
     case WM_MOUSEWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);app->view_y=std::clamp(app->view_y-(delta/WHEEL_DELTA)*72,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+    case WM_RBUTTONUP:{
+        POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ClientToScreen(hwnd,&p);show_context_menu(hwnd,p);return 0;
+    }
+    case WM_CONTEXTMENU:{
+        POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+        if(p.x==-1&&p.y==-1){RECT r{};GetWindowRect(hwnd,&r);p={(r.left+r.right)/2,(r.top+r.bottom)/2};}
+        show_context_menu(hwnd,p);return 0;
+    }
+    case WM_POINTERDOWN:{
+        POINTER_INFO info{};
+        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){
+            int slot=-1;for(int i=0;i<2;i++)if(!app->touch[i].active){slot=i;break;}
+            if(slot>=0){
+                auto& t=app->touch[slot];t.id=info.pointerId;t.start=info.ptPixelLocation;t.started=GetTickCount();t.active=true;t.moved=false;
+                SetPointerCapture(hwnd,info.pointerId);
+                if(slot==1)app->touch_context_candidate=true;
+            }else app->touch_context_candidate=false;
+            return 0;
+        }
+        break;
+    }
+    case WM_POINTERUPDATE:{
+        POINTER_INFO info{};
+        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){
+            int slot=touch_slot(info.pointerId);
+            if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>400)app->touch[slot].moved=true;}
+            return 0;
+        }
+        break;
+    }
+    case WM_POINTERUP:{
+        POINTER_INFO info{};
+        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){
+            int slot=touch_slot(info.pointerId);
+            if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>400)app->touch[slot].moved=true;app->touch[slot].active=false;ReleasePointerCapture(hwnd,info.pointerId);finish_touch_gesture(hwnd);}
+            return 0;
+        }
+        break;
+    }
     case WM_HSCROLL:case WM_VSCROLL:{
         bool horizontal=msg==WM_HSCROLL;int& pos=horizontal?app->view_x:app->view_y;SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_ALL;GetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si);
         switch(LOWORD(wp)){case SB_LINELEFT:pos=std::max(0,pos-32);break;case SB_LINERIGHT:pos+=32;break;case SB_PAGELEFT:pos=std::max(0,pos-(int)si.nPage);break;case SB_PAGERIGHT:pos+=(int)si.nPage;break;case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=si.nTrackPos;break;case SB_TOP:pos=0;break;case SB_BOTTOM:pos=si.nMax;break;}
