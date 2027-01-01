@@ -337,6 +337,10 @@ void render(HWND hwnd,HDC dc){
     draw_button(dc,8,L"Open");draw_button(dc,92,L"Save");draw_button(dc,176,L"Step");draw_button(dc,260,app->running?L"Pause":L"Run",app->running);draw_button(dc,344,L"Reset");draw_button(dc,590,L"Zoom -");draw_button(dc,674,L"Zoom +");draw_button(dc,758,L"Fit view");
     RECT pulse_button{440,7,568,41};fill(dc,pulse_button,rgb(48,105,95));SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(240,250,245));DrawTextW(dc,L"Pulse C",-1,&pulse_button,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
     RECT canvas{0,TOOLBAR_H,client.right,client.bottom-STATUS_H};fill(dc,canvas,rgb(17,24,32));
+    /* Keep the entire circuit layer inside the canvas. Components and wires may
+       extend beyond their world-space centres, but must never paint over chrome. */
+    int canvas_dc_state=SaveDC(dc);
+    IntersectClipRect(dc,canvas.left,canvas.top,canvas.right,canvas.bottom);
     HPEN grid=CreatePen(PS_SOLID,1,rgb(29,39,50));HGDIOBJ old=SelectObject(dc,grid);
     int grid_step=std::max(12,(int)std::lround(24*app->zoom));for(int x=(80-app->view_x%grid_step+grid_step)%grid_step;x<client.right;x+=grid_step){MoveToEx(dc,x,TOOLBAR_H,nullptr);LineTo(dc,x,client.bottom-STATUS_H);}
     for(int y=TOOLBAR_H+(45-app->view_y%grid_step+grid_step)%grid_step;y<client.bottom-STATUS_H;y+=grid_step){MoveToEx(dc,0,y,nullptr);LineTo(dc,client.right,y);}
@@ -390,6 +394,7 @@ void render(HWND hwnd,HDC dc){
         POINT start=gate_output_pin(app,snap.gates[app->connection_drag_source]);HPEN preview=CreatePen(PS_DOT,2,rgb(245,190,90));HGDIOBJ op=SelectObject(dc,preview);int mid=(start.x+app->connection_drag_cursor.x)/2;MoveToEx(dc,start.x,start.y,nullptr);LineTo(dc,mid,start.y);LineTo(dc,mid,app->connection_drag_cursor.y);LineTo(dc,app->connection_drag_cursor.x,app->connection_drag_cursor.y);SelectObject(dc,op);DeleteObject(preview);
         if(app->connection_drag_target>=0){POINT q=gate_input_pin(app,snap.gates[app->connection_drag_target],app->connection_drag_input);int r=std::max(5,(int)std::lround(7*app->zoom));HBRUSH h=CreateSolidBrush(rgb(90,220,160));HGDIOBJ ob=SelectObject(dc,h);Ellipse(dc,q.x-r,q.y-r,q.x+r,q.y+r);SelectObject(dc,ob);DeleteObject(h);}
     }
+    RestoreDC(dc,canvas_dc_state);
     RECT status{0,client.bottom-STATUS_H,client.right,client.bottom};fill(dc,status,rgb(32,40,51));
     CsMemoryStats mem{};cs_memory_stats_get(&mem);
     wchar_t metrics[384];std::swprintf(metrics,sizeof(metrics)/sizeof(metrics[0]),L"Ticks: %llu   TPS: %.0f   Avg TPS: %.0f   Gates: %d   Wires: %d   Memory: %.1f / %.0f MiB (peak %.1f MiB)   %s",snap.ticks,app->current_tps,app->average_tps,snap.gate_count,snap.wire_count,mem.current_bytes/1048576.0,mem.limit_bytes/1048576.0,mem.peak_bytes/1048576.0,app->status.c_str());
