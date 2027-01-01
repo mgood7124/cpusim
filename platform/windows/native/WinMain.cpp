@@ -91,7 +91,8 @@ void worker_loop(App* a){
 void update_window_title(HWND hwnd){
     RECT r{}; GetClientRect(hwnd,&r);
     wchar_t title[160];
-    std::swprintf(title,sizeof(title)/sizeof(title[0]),L"CPUSim v0.4.0 — %d × %d",r.right-r.left,r.bottom-r.top);
+    std::wstring version(CPUSIM_BUILD_VERSION,CPUSIM_BUILD_VERSION+std::char_traits<char>::length(CPUSIM_BUILD_VERSION));
+    std::swprintf(title,sizeof(title)/sizeof(title[0]),L"CPUSim v%ls — %d × %d",version.c_str(),r.right-r.left,r.bottom-r.top);
     SetWindowTextW(hwnd,title);
 }
 void set_status(App* a,const std::wstring& s){a->status=s;InvalidateRect(a->hwnd,nullptr,FALSE);}
@@ -159,7 +160,8 @@ void check_updates(HWND hwnd){
             asset=extract_after(assets,"windows_x64");expected=extract_after(sha,"windows_x64");
             if(asset.find(L"https://github.com/mgood7124/cpusim/releases/download/")!=0||expected.size()!=64)throw std::runtime_error("The Windows update package or checksum is invalid.");
             std::wstring installedCommit(CPUSIM_BUILD_COMMIT,CPUSIM_BUILD_COMMIT+std::char_traits<char>::length(CPUSIM_BUILD_COMMIT));
-            if(version==L"0.4.0"&&commit==installedCommit){MessageBoxW(hwnd,L"CPUSim is up to date.",L"CPUSim Updates",MB_OK|MB_ICONINFORMATION);update_status(hwnd,L"Up to date.");return;}
+            std::wstring installedVersion(CPUSIM_BUILD_VERSION,CPUSIM_BUILD_VERSION+std::char_traits<char>::length(CPUSIM_BUILD_VERSION));
+            if(version==installedVersion&&commit==installedCommit){MessageBoxW(hwnd,L"CPUSim is up to date.",L"CPUSim Updates",MB_OK|MB_ICONINFORMATION);update_status(hwnd,L"Up to date.");return;}
             if(notes.empty())notes=L"Release notes are available on the GitHub release page.";
             if(notes.size()>8000){notes.resize(8000);notes+=L"\n\n(Release notes truncated.)";}
             std::wstring message=L"An update is available.\n\nInstalled: v0.4.0\nAvailable: v"+version+L"\nCommit: "+commit.substr(0,12)+L"\n\nWhat’s new\n\n"+notes+L"\n\nSHA-256 verification will be performed before installation.\n\nDownload and install it now?";
