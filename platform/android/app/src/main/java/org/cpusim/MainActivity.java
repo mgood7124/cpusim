@@ -524,9 +524,18 @@ public class MainActivity extends Activity {
             return super.onKeyDown(keyCode,event);
         }
 
+        // Mirrors core/ui_theme.h; the shared header is the visual source of truth.
+        private static final int UI_CANVAS=Color.rgb(17,24,32), UI_GRID=Color.rgb(29,39,50);
+        private static final int UI_PANEL=Color.rgb(32,40,51), UI_TEXT=Color.rgb(225,233,242);
+        private static final int UI_MUTED=Color.rgb(125,145,165), UI_HIGH=UI_HIGH;
+        private static final int UI_LOW=Color.rgb(83,105,125), UI_UP=UI_UP;
+        private static final int UI_DOWN=Color.rgb(255,145,55), UI_ORIGIN=UI_ORIGIN;
+        private static final int UI_SELECT=Color.rgb(255,215,75), UI_INPUT=Color.rgb(55,165,235);
+        private static final int UI_OUTPUT=Color.rgb(245,165,55);
+        private static final int GATE_HALF_W=30,GATE_HALF_H=16,GRID_SPACING=24,PIN_RADIUS=6;
         void text(Canvas c,String s,float x,float y,int size,int color){p.setColor(color);p.setTextSize(size);c.drawText(s,x,y,p);}
         @Override protected void onDraw(Canvas c){
-            super.onDraw(c);c.drawColor(Color.rgb(17,23,34));
+            super.onDraw(c);c.drawColor(UI_CANVAS);
             float sx=getWidth()/480f,sy=getHeight()/272f;c.save();c.scale(sx,sy);
             text(c,"CPUSim | 2D logic lab",14,24,16,Color.WHITE);
             long now=System.nanoTime();
@@ -541,7 +550,7 @@ public class MainActivity extends Activity {
             if(frameGates<0||frameGates>256||frameWires<0||frameWires>512||frameGroups<0||frameGroups>32||frameLength<expectedFrameLength){c.restore();postInvalidateDelayed(16);return;}
             long ticks=((long)frame[4]<<32)|(frame[3]&0xffffffffL);
             if(now-spsWindow>=1000000000L){measuredSps=(ticks-spsTicks)*1000000000L/Math.max(1,now-spsWindow);spsTicks=ticks;spsWindow=now;}
-            text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,Color.rgb(120,210,255));
+            text(c,"TICK "+ticks+"   "+(running?"RUNNING":"PAUSED")+"   SPS "+measuredSps,14,46,11,UI_UP);
             float usedMiB=Debug.getPss()/1024f;
             float coreMiB=nativeCoreMemoryBytes(handle)/(1024f*1024f);
             float coreLimitMiB=nativeCoreMemoryLimitBytes(handle)/(1024f*1024f);
@@ -555,12 +564,12 @@ public class MainActivity extends Activity {
             if(stop!=0)text(c,(stop==1?"BREAKPOINT":"WATCHPOINT")+" GATE "+stopGate,14,62,10,Color.rgb(255,190,90));
             else text(c,"D-pad: 20px grid | drag gates/pan | pinch zoom",14,62,9,Color.LTGRAY);
             c.save();c.translate(panX,panY);c.scale(zoom,zoom);
-            p.setColor(Color.rgb(31,42,58));
-            int gx0=(int)Math.floor((-panX/zoom)/20f)*20;
+            p.setColor(UI_GRID);
+            int gx0=(int)Math.floor((-panX/zoom)/24f)*24;
             int gx1=(int)Math.ceil(((480-panX)/zoom)/20f)*20;
             int gy0=(int)Math.floor((-panY/zoom)/20f)*20;
             int gy1=(int)Math.ceil(((272-panY)/zoom)/20f)*20;
-            for(int gx=gx0;gx<=gx1;gx+=20)for(int gy=gy0;gy<=gy1;gy+=20)c.drawCircle(gx,gy,1,p);
+            for(int gx=gx0;gx<=gx1;gx+=GRID_SPACING)for(int gy=gy0;gy<=gy1;gy+=GRID_SPACING)c.drawCircle(gx,gy,1,p);
             if(areaDragging){
                 float left=Math.min(areaX,areaNowX),right=Math.max(areaX,areaNowX);
                 float top=Math.min(areaY,areaNowY),bottom=Math.max(areaY,areaNowY);
@@ -578,11 +587,11 @@ public class MainActivity extends Activity {
                 int go=groupBase+gi*31;
                 if(frame[go]==0||frame[go+2]==0)continue;
                 int gl=frame[go+3],gt=frame[go+4],gr=frame[go+5],gb=frame[go+6];
-                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(Color.rgb(145,105,220));
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(UI_UP);
                 c.drawRoundRect(gl,gt,gr,gb,12,12,p);p.setStyle(Paint.Style.FILL);
                 StringBuilder groupLabel=new StringBuilder(24);
                 for(int q=0;q<24&&frame[go+7+q]!=0;q++)groupLabel.append((char)frame[go+7+q]);
-                p.setColor(Color.rgb(190,165,255));p.setTextSize(10);c.drawText(groupLabel.toString(),gl+5,gt+11,p);
+                p.setColor(UI_TEXT);p.setTextSize(10);c.drawText(groupLabel.toString(),gl+5,gt+11,p);
             }
             int gateCount=frameGates;
             if(selectedWire>=0&&(selectedWire>=frameWires||frame[7+gateCount*8+selectedWire*3]!=selectedWireFrom||frame[8+gateCount*8+selectedWire*3]!=selectedWireTo||frame[9+gateCount*8+selectedWire*3]!=selectedWirePin)){selectedWire=-1;selectedWireFrom=selectedWireTo=selectedWirePin=-1;}
@@ -591,17 +600,17 @@ public class MainActivity extends Activity {
                 int wi=7+gateCount*8+w*3,a=frame[wi],b=frame[wi+1],f=frame[traceBase+gateCount+w];
                 if(a<0||a>=gateCount||b<0||b>=gateCount)continue;
                 int gateAOffset=7+a*8,gateBOffset=7+b*8;
-                p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?Color.rgb(255,170,55):(frame[gateAOffset+3]==1?Color.rgb(65,220,145):Color.rgb(65,85,105)))));
+                p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?Color.rgb(235,70,220):((f&1)!=0?Color.rgb(65,170,255):((f&2)!=0?UI_DOWN:(frame[gateAOffset+3]==1?Color.rgb(65,220,145):UI_LOW))));
                 c.drawLine(frame[gateAOffset]+34,frame[gateAOffset+1],frame[gateBOffset]-34,frame[gateBOffset+1],p);
             }
             // Gate and wire geometry comes from the same packed frame snapshot above.
             for(int i=0;i<gateCount;i++){
                 int gi=7+i*8,type=frame[gi+2],x=frame[gi],y=frame[gi+1],v=frame[gi+3];
-                int tf=frame[traceBase+i];p.setColor(selected[i]?Color.rgb(220,150,45):((tf&4)!=0?Color.rgb(185,90,220):((tf&1)!=0?Color.rgb(35,115,175):((tf&2)!=0?Color.rgb(165,105,45):(v==1?Color.rgb(38,160,110):Color.rgb(55,70,92))))));
-                c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
+                int tf=frame[traceBase+i];p.setColor(selected[i]?UI_SELECT:((tf&4)!=0?UI_ORIGIN:((tf&1)!=0?UI_UP:((tf&2)!=0?UI_DOWN:(v==1?UI_HIGH:UI_LOW)))));
+                c.drawRoundRect(x-GATE_HALF_W,y-GATE_HALF_H,x+GATE_HALF_W,y+GATE_HALF_H,9,9,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
-                if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [P]":" [T]";c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
+                if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [P]":" [T]";c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+GATE_HALF_W-3,y-GATE_HALF_H+3,4,p);
                 if(frame[gi+6]!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
                 if(frame[gi+7]!=0){p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
             }
@@ -609,7 +618,7 @@ public class MainActivity extends Activity {
             placementValid=selectedSource<0&&canPlace(cursorX,cursorY);
             if(selectedSource<0){
                 p.setColor(placementValid?Color.argb(105,40,220,100):Color.argb(125,255,35,35));
-                c.drawRoundRect(cursorX-34,cursorY-20,cursorX+34,cursorY+20,7,7,p);
+                c.drawRoundRect(cursorX-GATE_HALF_W,cursorY-GATE_HALF_H,cursorX+GATE_HALF_W,cursorY+GATE_HALF_H,9,9,p);
                 p.setColor(Color.WHITE);p.setStrokeWidth(1.5f);
                 c.drawLine(cursorX-42,cursorY,cursorX+42,cursorY,p);
                 c.drawLine(cursorX,cursorY-28,cursorX,cursorY+28,p);
