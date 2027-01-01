@@ -41,7 +41,7 @@ static void gu_begin_frame(void){
  sceGuStart(GU_DIRECT,gu_list);
  gu_frame_active=1;gu_geometry_flushed=0;gu_point_count=0;
  sceGuDisable(GU_BLEND);
- sceGuClearColor(0xff000000);
+ sceGuClearColor(0xff201811);
  sceGuClear(GU_COLOR_BUFFER_BIT);
 }
 static void gu_finish_geometry(void){
@@ -183,11 +183,12 @@ static void ghost_block(int x,int y,int w,int h,unsigned short c,int alpha){
  if(w<=0||h<=0)return;
  gu_draw_pair(GU_SPRITES,x,y,x+w,y+h,c,(unsigned char)(alpha<0?0:alpha>255?255:alpha));
 }
+static int gate_input_count(int type){return type==CS_AND||type==CS_OR||type==CS_XOR||type==CS_NAND||type==CS_NOR||type==CS_CUSTOM?2:(type==CS_NOT||type==CS_OUTPUT?1:0);}
 static int can_place(int x,int y){
  if(sim.gate_count>=CS_MAX_GATES)return 0;
  for(int i=0;i<sim.gate_count;i++){
   CsGate *g=&sim.gates[i];
-  if(x<g->x+34&&x+34>g->x&&y<g->y+24&&y+24>g->y)return 0;
+  if(x<g->x+CS_UI_GATE_HALF_WIDTH*2&&x+CS_UI_GATE_HALF_WIDTH*2>g->x&&y<g->y+CS_UI_GATE_HALF_HEIGHT*2&&y+CS_UI_GATE_HALF_HEIGHT*2>g->y)return 0;
  }
  return 1;
 }
@@ -406,12 +407,12 @@ static void backspace(void){size_t n=strlen(edit_name);if(n)edit_name[n-1]=0;}
 static void clear_selection(void){for(int i=0;i<CS_MAX_GATES;i++)selected_set[i]=0;selected=-1;}
 static void select_at_cursor(void){
  clear_selection();
- for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(cursor_x>=g->x-34&&cursor_x<g->x+34&&cursor_y>=g->y-20&&cursor_y<g->y+20){selected=i;selected_set[i]=1;break;}}
+ for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(cursor_x>=g->x&&cursor_x<g->x+CS_UI_GATE_HALF_WIDTH*2&&cursor_y>=g->y&&cursor_y<g->y+CS_UI_GATE_HALF_HEIGHT*2){selected=i;selected_set[i]=1;break;}}
 }
 static void area_select(void){
  int l=area_x<cursor_x?area_x:cursor_x,r=area_x>cursor_x?area_x:cursor_x;
  int t=area_y<cursor_y?area_y:cursor_y,b=area_y>cursor_y?area_y:cursor_y;clear_selection();
- for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(g->x-34>=l&&g->x+34<=r&&g->y-24>=t&&g->y+24<=b){selected_set[i]=1;selected=i;}}
+ for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(g->x>=l&&g->x+CS_UI_GATE_HALF_WIDTH*2<=r&&g->y>=t&&g->y+CS_UI_GATE_HALF_HEIGHT*2<=b){selected_set[i]=1;selected=i;}}
 }
 static void copy_selection(void){
  int *map=ui_gate_map;int minx=0,miny=0,first=1;for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;clip_count=clip_wires=0;
@@ -427,7 +428,7 @@ static void paste_selection(void){
  for(int i=0;i<clip_count;i++){
   int x=cursor_x+clip_gates[i].x,y=cursor_y+clip_gates[i].y,t=clip_gates[i].type;
   if(x<-32768||x>32767||y<-32768||y>32767||t<CS_INPUT||t>CS_CUSTOM||!can_place(x,y))return;
-  for(int j=0;j<i;j++){int ox=cursor_x+clip_gates[j].x,oy=cursor_y+clip_gates[j].y;if(x<ox+34&&x+34>ox&&y<oy+24&&y+24>oy)return;}
+  for(int j=0;j<i;j++){int ox=cursor_x+clip_gates[j].x,oy=cursor_y+clip_gates[j].y;if(x<ox+CS_UI_GATE_HALF_WIDTH*2&&x+CS_UI_GATE_HALF_WIDTH*2>ox&&y<oy+CS_UI_GATE_HALF_HEIGHT*2&&y+CS_UI_GATE_HALF_HEIGHT*2>oy)return;}
  }
  for(int i=0;i<clip_wires;i++)if(clip_from[i]<0||clip_from[i]>=clip_count||clip_to[i]<0||clip_to[i]>=clip_count||(clip_pin[i]!=0&&clip_pin[i]!=1))return;
  clear_selection();
@@ -651,7 +652,7 @@ int main(void){
     if(dx||dy){
      for(int i=0;i<sim.gate_count;i++)if(selected_set[i])for(int j=0;j<sim.gate_count;j++)if(!selected_set[j]){
       int nx=sim.gates[i].x+dx,ny=sim.gates[i].y+dy,gx=sim.gates[j].x,gy=sim.gates[j].y;
-      if(nx<gx+34&&nx+34>gx&&ny<gy+24&&ny+24>gy)ok=0;
+      if(nx<gx+CS_UI_GATE_HALF_WIDTH*2&&nx+CS_UI_GATE_HALF_WIDTH*2>gx&&ny<gy+CS_UI_GATE_HALF_HEIGHT*2&&ny+CS_UI_GATE_HALF_HEIGHT*2>gy)ok=0;
      }
      if(ok)for(int i=0;i<sim.gate_count;i++)if(selected_set[i])cs_move_gate(&sim,i,sim.gates[i].x+dx,sim.gates[i].y+dy);
      cursor_x+=dx;cursor_y+=dy;
