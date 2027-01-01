@@ -273,7 +273,7 @@ void render(HWND hwnd,HDC dc){
     RECT client{};GetClientRect(hwnd,&client);fill(dc,client,rgb(17,24,32));
     RECT toolbar{0,0,client.right,TOOLBAR_H};fill(dc,toolbar,rgb(32,40,51));
     draw_button(dc,8,L"Open");draw_button(dc,92,L"Save");draw_button(dc,176,L"Step");draw_button(dc,260,app->running?L"Pause":L"Run",app->running);draw_button(dc,344,L"Reset");draw_button(dc,590,L"Zoom -");draw_button(dc,674,L"Zoom +");draw_button(dc,758,L"Fit view");
-    text(dc,440,16,L"Window:",rgb(190,205,220),13);text(dc,510,16,app->preset==1?L"PSP":app->preset==2?L"Android":L"Desktop",rgb(225,233,242),13);
+    RECT pulse_button{440,7,568,41};fill(dc,pulse_button,rgb(48,105,95));SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(240,250,245));DrawTextW(dc,L"Pulse B",-1,&pulse_button,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
     RECT canvas{0,TOOLBAR_H,client.right,client.bottom-STATUS_H};fill(dc,canvas,rgb(17,24,32));
     HPEN grid=CreatePen(PS_SOLID,1,rgb(29,39,50));HGDIOBJ old=SelectObject(dc,grid);
     int grid_step=std::max(12,(int)std::lround(24*app->zoom));for(int x=(80-app->view_x%grid_step+grid_step)%grid_step;x<client.right;x+=grid_step){MoveToEx(dc,x,TOOLBAR_H,nullptr);LineTo(dc,x,client.bottom-STATUS_H);}
@@ -448,7 +448,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             if(x<88)choose_file(hwnd,false);else if(x<172)choose_file(hwnd,true);
             else if(x<256){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);}
             else if(x<340)app->running=!app->running;
-            else if(x<424){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);set_status(app,L"Simulation reset.");}else if(x>=590&&x<668){app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=674&&x<752){app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=758&&x<842)fit_view(hwnd);
+            else if(x<424){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);set_status(app,L"Simulation reset.");}else if(x>=440&&x<580){int pulse=-1;{CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT&&snap.gates[i].input_mode==CS_INPUT_PULSE&&snap.gates[i].name[0]=='B'){pulse=i;break;}}if(pulse>=0){queue_input_activation(app,pulse);set_status(app,L"Pulse sent to demo input B.");}else set_status(app,L"No pulse input B found. Load the built-in demo.");}else if(x>=590&&x<668){app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=674&&x<752){app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=758&&x<842)fit_view(hwnd);
         }else if(y<client.bottom-STATUS_H){
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
             for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT){
