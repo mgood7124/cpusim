@@ -319,7 +319,7 @@ bool find_input_pin(App* a,const CsRenderSnapshot& snap,int x,int y,int& gate,in
         POINT q=gate_input_pin(a,snap.gates[i],p);double dx=x-q.x,dy=y-q.y,d=dx*dx+dy*dy;
         if(d<best){best=d;gate=i;input=p;}
     }
-    return best<=100.0;
+    return gate>=0&&best<=100.0;
 }
 bool find_output_pin(App* a,const CsRenderSnapshot& snap,int x,int y,int& gate){
     double best=100.0;gate=-1;
@@ -327,7 +327,7 @@ bool find_output_pin(App* a,const CsRenderSnapshot& snap,int x,int y,int& gate){
         POINT q=gate_output_pin(a,snap.gates[i]);double dx=x-q.x,dy=y-q.y,d=dx*dx+dy*dy;
         if(d<best){best=d;gate=i;}
     }
-    return best<=100.0;
+    return gate>=0&&best<=100.0;
 }
 
 void fit_view(HWND hwnd){CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}RECT r{};GetClientRect(hwnd,&r);if(snap.gate_count<=0){app->zoom=1.0;app->view_x=app->view_y=0;}else{int minx=32767,miny=32767,maxx=-32768,maxy=-32768;for(int i=0;i<snap.gate_count;i++){minx=std::min(minx,(int)snap.gates[i].x);miny=std::min(miny,(int)snap.gates[i].y);maxx=std::max(maxx,(int)snap.gates[i].x);maxy=std::max(maxy,(int)snap.gates[i].y);}double w=std::max(1,(maxx-minx)*2+80),h=std::max(1,(maxy-miny)*2+64);app->zoom=std::clamp(std::min((r.right-100)/w,(r.bottom-TOOLBAR_H-STATUS_H-90)/h),0.25,3.0);app->view_x=std::max(0,(int)std::lround(80+(minx+maxx)*app->zoom-r.right/2.0));app->view_y=std::max(0,(int)std::lround(TOOLBAR_H+45+(miny+maxy)*app->zoom-(TOOLBAR_H+(r.bottom-STATUS_H))/2.0));}InvalidateRect(hwnd,nullptr,FALSE);}
@@ -590,7 +590,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             CsWire original=app->input_rewire_original;int source=app->input_rewire_target;bool changed=false;
             {
                 std::lock_guard<std::mutex> l(app->sim_mutex);
-                if(source<0)changed=cs_disconnect(&app->sim,original.from,original.to)!=0;
+                if(source<0)changed=cs_disconnect(&app->sim,original.to,original.input)!=0;
                 else if(source!=original.from){
                     if(cs_disconnect(&app->sim,original.from,original.to)){
                         changed=cs_connect(&app->sim,source,original.to,original.input)!=0;
