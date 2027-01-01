@@ -10,7 +10,7 @@ struct NativeSim { CsSim sim; CsRenderSnapshot snapshot; std::mutex mutex; };
 API void* cpusim_create(){
  NativeSim* n=new(std::nothrow) NativeSim();
  if(!n)return nullptr;
- try { cs_init(&n->sim); cs_render_snapshot_capture(&n->sim,&n->snapshot); }
+ try { if(!cs_load_builtin_demo(&n->sim)){delete n;return nullptr;} cs_render_snapshot_capture(&n->sim,&n->snapshot); }
  catch (...) { delete n; return nullptr; }
  return n;
 }
