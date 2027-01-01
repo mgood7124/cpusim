@@ -357,7 +357,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_SIZE:{
         update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max<LONG>(1L,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max<LONG>(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_MOUSEWHEEL:case WM_MOUSEHWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);bool horizontal=msg==WM_MOUSEHWHEEL;double& remainder=horizontal?app->wheel_remainder_x:app->wheel_remainder_y;double amount=delta*0.35+remainder;int movement=(int)amount;remainder=amount-movement;int& pos=horizontal?app->view_x:app->view_y;pos=std::clamp(pos-movement,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+    case WM_MOUSEWHEEL:case WM_MOUSEHWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);bool horizontal=msg==WM_MOUSEHWHEEL;double& remainder=horizontal?app->wheel_remainder_x:app->wheel_remainder_y;double amount=delta*1.0+remainder;int movement=(int)amount;remainder=amount-movement;int& pos=horizontal?app->view_x:app->view_y;pos=std::clamp(pos-movement,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
     case WM_RBUTTONUP:{
         POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ClientToScreen(hwnd,&p);show_context_menu(hwnd,p);return 0;
     }
