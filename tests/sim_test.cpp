@@ -798,6 +798,9 @@ static void test_toggle_and_pulse_inputs() {
     assert(cs_activate_input(&loaded,pulse));
     assert(cs_gate_value(&loaded,pulse)==1);
     assert(cs_step(&loaded)&&cs_gate_value(&loaded,pulse)==0);
+    /* A pulse is a single activation, not a repeating every-other-tick signal. */
+    assert(cs_step(&loaded)&&cs_gate_value(&loaded,pulse)==0&&cs_gate_value(&loaded,pulse_out)==0);
+    assert(cs_step(&loaded)&&cs_gate_value(&loaded,pulse)==0&&cs_gate_value(&loaded,pulse_out)==0);
     remove(path);
     assert(!cs_set_input_mode(&loaded,toggle,99));
     assert(!cs_activate_input(&loaded,-1));
