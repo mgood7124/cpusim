@@ -767,6 +767,41 @@ static void test_save_load() {
     remove(path);
 }
 
+static void test_toggle_and_pulse_inputs() {
+    CsSim s; cs_init(&s);
+    int toggle=cs_add_gate(&s,CS_INPUT,0,0,"TOGGLE");
+    int pulse=cs_add_gate(&s,CS_INPUT,0,40,"PULSE");
+    int toggle_out=cs_add_gate(&s,CS_OUTPUT,80,0,"TOGGLE_OUT");
+    int pulse_out=cs_add_gate(&s,CS_OUTPUT,80,40,"PULSE_OUT");
+    assert(toggle>=0&&pulse>=0&&toggle_out>=0&&pulse_out>=0);
+    assert(cs_connect(&s,toggle,toggle_out,0)&&cs_connect(&s,pulse,pulse_out,0));
+    assert(cs_input_mode(&s,toggle)==CS_INPUT_TOGGLE);
+    assert(cs_input_mode(&s,pulse)==CS_INPUT_TOGGLE);
+    assert(cs_set_input_mode(&s,pulse,CS_INPUT_PULSE));
+    assert(cs_input_mode(&s,pulse)==CS_INPUT_PULSE);
+    assert(cs_activate_input(&s,toggle)&&cs_gate_value(&s,toggle)==1);
+    assert(cs_activate_input(&s,toggle)&&cs_gate_value(&s,toggle)==0);
+    assert(cs_activate_input(&s,pulse)&&cs_gate_value(&s,pulse)==1);
+    assert(cs_step(&s));
+    assert(cs_gate_value(&s,pulse_out)==1);
+    assert(cs_gate_value(&s,pulse)==0);
+    assert(cs_gate_value(&s,toggle_out)==0);
+    assert(cs_reverse(&s));
+    assert(cs_gate_value(&s,pulse)==1);
+    assert(cs_step(&s)&&cs_gate_value(&s,pulse_out)==1&&cs_gate_value(&s,pulse)==0);
+    const char *path="cpusim-input-modes-test.bin";
+    assert(cs_save(&s,path));
+    CsSim loaded; cs_init(&loaded);
+    assert(cs_load(&loaded,path));
+    assert(cs_input_mode(&loaded,toggle)==CS_INPUT_TOGGLE);
+    assert(cs_input_mode(&loaded,pulse)==CS_INPUT_PULSE);
+    assert(cs_activate_input(&loaded,pulse));
+    assert(cs_gate_value(&loaded,pulse)==1);
+    assert(cs_step(&loaded)&&cs_gate_value(&loaded,pulse)==0);
+    remove(path);
+    assert(!cs_set_input_mode(&loaded,toggle,99));
+    assert(!cs_activate_input(&loaded,-1));
+}
 static void test_help_registry_is_complete() {
     assert(CS_HELP_COUNT >= 15);
     for (int i=0;i<CS_HELP_COUNT;i++) {
@@ -915,6 +950,7 @@ static void test_compiled_in_basic_logic_demo(){
 
 int main() {
     test_compiled_in_basic_logic_demo();
+    test_toggle_and_pulse_inputs();
     test_optimizer_analysis_report();
     test_profiling_and_optimization_levels();
     test_advanced_redpiler_passes();
