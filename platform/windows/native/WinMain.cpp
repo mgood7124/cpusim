@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <windowsx.h>
+#include <mmsystem.h>
 #include <cwchar>
 #include <commdlg.h>
 #include <algorithm>
@@ -412,6 +413,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     if(argv&&argc>=5&&wcscmp(argv[1],L"--apply-update")==0){DWORD pid=(DWORD)wcstoul(argv[4],nullptr,10);apply_update_mode(argv[2],argv[3],pid);LocalFree(argv);return 0;}
     if(argv)LocalFree(argv);
     App state;app=&state;state.smoke=command&&wcsstr(command,L"--smoke-test");state.smoke_demo=command&&wcsstr(command,L"--smoke-test-demo");
+    timeBeginPeriod(1);
     SetProcessDPIAware();
     if(!cs_load_builtin_demo(&state.sim))return 5;cs_render_snapshot_capture(&state.sim,&state.snapshot);
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
@@ -422,5 +424,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     if(state.smoke)SetTimer(hwnd,99,2000,nullptr);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(msg.message==WM_TIMER&&msg.wParam==99){DestroyWindow(hwnd);continue;}TranslateMessage(&msg);DispatchMessageW(&msg);}
     state.stopping=true;state.running=false;if(state.worker.joinable())state.worker.join();
+    timeEndPeriod(1);
     return state.smoke_demo&&!state.demo_loaded?4:(int)msg.wParam;
 }
