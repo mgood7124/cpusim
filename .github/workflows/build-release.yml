@@ -605,11 +605,18 @@ jobs:
             change_range="$SHA"
           fi
           git log --format='%s%n%b' "$change_range" > /tmp/release-commits.txt
+          git log --pretty=format:'%s' "$change_range" > /tmp/release-subjects.txt
           mkdir -p release
           {
             echo "# CPUSim $version"
             echo
-            echo "## Changes"
+            echo "## New features"
+            grep -Ei '(^feat([(:!]|$)|add|implement|support|enable|introduce|expose|create|provide|allow|improve|upgrade|update|open the built-in demo)' /tmp/release-subjects.txt | sed 's/^/- /' || true
+            echo
+            echo "## Bug fixes"
+            grep -Ei '(^fix([(:!]|$)|fix|repair|correct|prevent|resolve|avoid|handle.*(error|failure|crash|overflow)|regression)' /tmp/release-subjects.txt | sed 's/^/- /' || true
+            echo
+            echo "## All changes"
             git log --pretty=format:'- %s' "$change_range"
             echo
             if grep -Eiq 'BREAKING CHANGE:|^[[:alnum:]][[:alnum:]-]*(\([^)]*\))?!:' /tmp/release-commits.txt; then
@@ -670,6 +677,7 @@ jobs:
               "version": version,
               "commit": commit,
               "release_tag": tag,
+              "notes": (root / "RELEASE_NOTES.md").read_text(encoding="utf-8"),
               "assets": assets,
               "sha256": hashes,
           }
