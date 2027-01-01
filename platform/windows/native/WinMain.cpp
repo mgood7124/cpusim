@@ -55,6 +55,7 @@ struct App {
     bool smoke=false, smoke_demo=false, demo_loaded=false;
     int preset=0;
     int view_x=0,view_y=0;
+    double zoom=1.0;
     std::atomic<unsigned long long> ticks{0};
     double current_tps=0.0,average_tps=0.0;
     unsigned long long metric_last_ticks=0,metric_accumulated_ticks=0;
@@ -230,11 +231,16 @@ void preset(HWND hwnd,int p){
     SetWindowPos(hwnd,nullptr,r.left+20,r.top+20,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
     set_status(app,p==1?L"PSP viewport preset":p==2?L"Android viewport preset (screen-fitted)":L"Resizable desktop viewport");
 }
+int canvas_x(const App* a,int world){return 80+(int)std::lround(world*2.0*a->zoom)-a->view_x;}
+int canvas_y(const App* a,int world){return TOOLBAR_H+45+(int)std::lround(world*2.0*a->zoom)-a->view_y;}
+int gate_hit_radius_x(const App* a){return std::max(18,(int)std::lround(34*a->zoom));}
+int gate_hit_radius_y(const App* a){return std::max(14,(int)std::lround(22*a->zoom));}
+void fit_view(HWND hwnd){CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}RECT r{};GetClientRect(hwnd,&r);if(snap.gate_count<=0){app->zoom=1.0;app->view_x=app->view_y=0;}else{int minx=32767,miny=32767,maxx=-32768,maxy=-32768;for(int i=0;i<snap.gate_count;i++){minx=std::min(minx,(int)snap.gates[i].x);miny=std::min(miny,(int)snap.gates[i].y);maxx=std::max(maxx,(int)snap.gates[i].x);maxy=std::max(maxy,(int)snap.gates[i].y);}double w=std::max(1,(maxx-minx)*2+80),h=std::max(1,(maxy-miny)*2+64);app->zoom=std::clamp(std::min((r.right-100)/w,(r.bottom-TOOLBAR_H-STATUS_H-90)/h),0.25,3.0);app->view_x=std::max(0,(int)std::lround(80+(minx+maxx)*app->zoom-r.right/2.0));app->view_y=std::max(0,(int)std::lround(TOOLBAR_H+45+(miny+maxy)*app->zoom-(TOOLBAR_H+(r.bottom-STATUS_H))/2.0));}InvalidateRect(hwnd,nullptr,FALSE);}
 void draw_button(HDC dc,int x,const wchar_t* label,bool active=false){RECT r{x,7,x+78,41};fill(dc,r,active?rgb(48,105,150):rgb(48,59,72));SetTextColor(dc,RGB(240,245,250));SetBkMode(dc,TRANSPARENT);DrawTextW(dc,label,-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE);}
 void render(HWND hwnd,HDC dc){
     RECT client{};GetClientRect(hwnd,&client);fill(dc,client,rgb(17,24,32));
     RECT toolbar{0,0,client.right,TOOLBAR_H};fill(dc,toolbar,rgb(32,40,51));
-    draw_button(dc,8,L"Open");draw_button(dc,92,L"Save");draw_button(dc,176,L"Step");draw_button(dc,260,app->running?L"Pause":L"Run",app->running);draw_button(dc,344,L"Reset");
+    draw_button(dc,8,L"Open");draw_button(dc,92,L"Save");draw_button(dc,176,L"Step");draw_button(dc,260,app->running?L"Pause":L"Run",app->running);draw_button(dc,344,L"Reset");draw_button(dc,590,L"Zoom -");draw_button(dc,674,L"Zoom +");draw_button(dc,758,L"Fit view");
     text(dc,440,16,L"Window:",rgb(190,205,220),13);text(dc,510,16,app->preset==1?L"PSP":app->preset==2?L"Android":L"Desktop",rgb(225,233,242),13);
     RECT canvas{0,TOOLBAR_H,client.right,client.bottom-STATUS_H};fill(dc,canvas,rgb(17,24,32));
     HPEN grid=CreatePen(PS_SOLID,1,rgb(29,39,50));HGDIOBJ old=SelectObject(dc,grid);
@@ -244,7 +250,7 @@ void render(HWND hwnd,HDC dc){
 
     CsRenderSnapshot snap{};{std::lock_guard<std::mutex> lock(app->sim_mutex);snap=app->snapshot;}
     POINT points[CS_MAX_GATES]{};
-    for(int i=0;i<snap.gate_count;i++)points[i]={80+snap.gates[i].x*2-app->view_x,TOOLBAR_H+45+snap.gates[i].y*2-app->view_y};
+    for(int i=0;i<snap.gate_count;i++)points[i]={canvas_x(app,snap.gates[i].x),canvas_y(app,snap.gates[i].y)};
     for(int i=0;i<snap.wire_count;i++){
         int f=snap.wires[i].from,t=snap.wires[i].to;
         if(f>=0&&f<snap.gate_count&&t>=0&&t<snap.gate_count){
@@ -259,7 +265,7 @@ void render(HWND hwnd,HDC dc){
     const COLORREF colors[]={rgb(40,115,190),rgb(45,155,105),rgb(120,85,180),rgb(195,115,35),rgb(170,145,45),rgb(180,75,75),rgb(85,100,180),rgb(35,135,130),rgb(65,125,145),rgb(90,100,110)};
     for(int i=0;i<snap.gate_count;i++){
         const CsGate& g=snap.gates[i];int type=std::clamp((int)g.type,0,9);
-        RECT box{points[i].x-30,points[i].y-16,points[i].x+30,points[i].y+16};
+        int halfw=std::max(18,(int)std::lround(30*app->zoom)),halfh=std::max(12,(int)std::lround(16*app->zoom));RECT box{points[i].x-halfw,points[i].y-halfh,points[i].x+halfw,points[i].y+halfh};
         COLORREF face=g.value?rgb(34,145,91):colors[type];
         HBRUSH b=CreateSolidBrush(face);HPEN p=CreatePen(PS_SOLID,(app->selected_gates[i]||i==app->selected_gate)?3:(g.value?2:1),(app->selected_gates[i]||i==app->selected_gate)?rgb(255,215,75):(g.value?rgb(155,255,205):rgb(125,145,165)));
         old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,9,9);
@@ -275,9 +281,9 @@ void render(HWND hwnd,HDC dc){
 }
 void show_context_menu(HWND hwnd,POINT screen){
     POINT client=screen;ScreenToClient(hwnd,&client);app->context_input=-1;app->context_gate=-1;
-    app->placement_x=std::clamp((client.x-80+app->view_x)/2,-32768,32767);app->placement_y=std::clamp((client.y-TOOLBAR_H-45+app->view_y)/2,-32768,32767);app->placement_from_context=true;
+    app->placement_x=std::clamp((int)std::lround((client.x-80+app->view_x)/(2.0*app->zoom)),-32768,32767);app->placement_y=std::clamp((int)std::lround((client.y-TOOLBAR_H-45+app->view_y)/(2.0*app->zoom)),-32768,32767);app->placement_from_context=true;
     CsRenderSnapshot hit{};{std::lock_guard<std::mutex> lock(app->sim_mutex);hit=app->snapshot;}
-    for(int i=0;i<hit.gate_count;i++){int gx=80+hit.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+hit.gates[i].y*2-app->view_y;if(abs(client.x-gx)<=34&&abs(client.y-gy)<=22){app->context_gate=i;if(hit.gates[i].type==CS_INPUT)app->context_input=i;break;}}
+    for(int i=0;i<hit.gate_count;i++){int gx=canvas_x(app,hit.gates[i].x),gy=canvas_y(app,hit.gates[i].y);if(abs(client.x-gx)<=gate_hit_radius_x(app)&&abs(client.y-gy)<=gate_hit_radius_y(app)){app->context_gate=i;if(hit.gates[i].type==CS_INPUT)app->context_input=i;break;}}
     HMENU menu=CreatePopupMenu();
     if(!menu)return;
     AppendMenuW(menu,MF_STRING,ID_DEMO,L"Load built-in demo");
@@ -331,7 +337,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         RECT client{};GetClientRect(hwnd,&client);
         if(y>=TOOLBAR_H&&y<client.bottom-STATUS_H){
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
-            int hit=-1;for(int i=0;i<snap.gate_count;i++){int gx=80+snap.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+snap.gates[i].y*2-app->view_y;if(abs(x-gx)<=34&&abs(y-gy)<=22){hit=i;break;}}
+            int hit=-1;for(int i=0;i<snap.gate_count;i++){int gx=canvas_x(app,snap.gates[i].x),gy=canvas_y(app,snap.gates[i].y);if(abs(x-gx)<=gate_hit_radius_x(app)&&abs(y-gy)<=gate_hit_radius_y(app)){hit=i;break;}}
             if(hit>=0){app->selected_wire=-1;bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(!ctrl){std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->selected_gates[hit]=true;app->selected_gate=hit;}else{app->selected_gates[hit]=!app->selected_gates[hit];app->selected_gate=app->selected_gates[hit]?hit:-1;}app->mouse_gate_drag_active=app->selected_gates[hit];SetCapture(hwnd);set_status(app,ctrl?L"Selection toggled. Ctrl-click adds or removes components.":L"Component selected. Drag to move.");InvalidateRect(hwnd,nullptr,FALSE);}
             else {int wire_hit=-1;double best=9.0;for(int i=0;i<snap.wire_count;i++){int f=snap.wires[i].from,t=snap.wires[i].to;if(f<0||f>=snap.gate_count||t<0||t>=snap.gate_count)continue;double ax=80+snap.gates[f].x*2-app->view_x,ay=TOOLBAR_H+45+snap.gates[f].y*2-app->view_y,bx=80+snap.gates[t].x*2-app->view_x,by=TOOLBAR_H+45+snap.gates[t].y*2-app->view_y,dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy,u=len?std::clamp(((x-ax)*dx+(y-ay)*dy)/len,0.0,1.0):0.0,ex=x-(ax+u*dx),ey=y-(ay+u*dy),dist=ex*ex+ey*ey;if(dist<best){best=dist;wire_hit=i;}}if(wire_hit>=0){app->selected_wire=wire_hit;app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);set_status(app,L"Wire selected. Press Delete to disconnect it.");InvalidateRect(hwnd,nullptr,FALSE);}else{app->selected_wire=-1;app->mouse_pan_active=true;SetCapture(hwnd);}}
         }
@@ -363,11 +369,11 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             if(x<88)choose_file(hwnd,false);else if(x<172)choose_file(hwnd,true);
             else if(x<256){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);}
             else if(x<340)app->running=!app->running;
-            else if(x<424){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);set_status(app,L"Simulation reset.");}
+            else if(x<424){app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);set_status(app,L"Simulation reset.");}else if(x>=590&&x<668){app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=674&&x<752){app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);}else if(x>=758&&x<842)fit_view(hwnd);
         }else if(y<client.bottom-STATUS_H){
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
             for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT){
-                int gx=80+snap.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+snap.gates[i].y*2-app->view_y;
+                int gx=canvas_x(app,snap.gates[i].x),gy=canvas_y(app,snap.gates[i].y);
                 if(abs(x-gx)<=34&&abs(y-gy)<=22){
                     queue_input_activation(app,i);
                     set_status(app,snap.gates[i].input_mode==CS_INPUT_PULSE?L"Pulse queued; simulation continues.":L"Toggle queued; simulation continues.");break;
@@ -376,7 +382,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         }
         InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_KEYDOWN:{bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(ctrl&&wp=='O'){choose_file(hwnd,false);return 0;}if(ctrl&&wp=='S'){choose_file(hwnd,true);return 0;}if(ctrl&&wp=='N'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_NEW,0),0);return 0;}if(ctrl&&wp=='A'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_SELECT_ALL,0),0);return 0;}if(wp==VK_DELETE){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DELETE,0),0);return 0;}if(wp==VK_ESCAPE){app->selected_gate=-1;app->selected_wire=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,L"Selection cleared.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp==VK_SPACE&&!(lp&(1L<<30))){app->running=!app->running;set_status(app,app->running?L"Running (Space pauses).":L"Paused (Space runs).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}break;}
+    case WM_KEYDOWN:{bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(ctrl&&wp=='O'){choose_file(hwnd,false);return 0;}if(ctrl&&wp=='S'){choose_file(hwnd,true);return 0;}if(ctrl&&wp=='N'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_NEW,0),0);return 0;}if(ctrl&&wp=='A'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_SELECT_ALL,0),0);return 0;}if(wp=='+'||wp==VK_ADD){app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp=='-'||wp==VK_SUBTRACT){app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp=='0'){fit_view(hwnd);return 0;}if(wp==VK_DELETE){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DELETE,0),0);return 0;}if(wp==VK_ESCAPE){app->selected_gate=-1;app->selected_wire=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,L"Selection cleared.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp==VK_SPACE&&!(lp&(1L<<30))){app->running=!app->running;set_status(app,app->running?L"Running (Space pauses).":L"Paused (Space runs).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}break;}
     case WM_COMMAND:switch(LOWORD(wp)){
       case ID_SELECT_ALL:{CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}std::fill(app->selected_gates,app->selected_gates+CS_MAX_GATES,false);for(int i=0;i<snap.gate_count;i++)app->selected_gates[i]=true;app->selected_gate=snap.gate_count?0:-1;set_status(app,L"All components selected.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_NEW:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_init(&app->sim);cs_render_snapshot_capture(&app->sim,&app->snapshot);}app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;app->view_x=app->view_y=0;set_status(app,L"New blank project created.");InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_DELETE:{int removed=0;{std::lock_guard<std::mutex> l(app->sim_mutex);if(app->selected_wire>=0&&app->selected_wire<app->sim.wire_count){CsWire wire=app->sim.wires[app->selected_wire];removed=cs_disconnect(&app->sim,wire.to,wire.input);}else for(int i=app->snapshot.gate_count-1;i>=0;i--)if(app->selected_gates[i]||i==app->selected_gate)removed+=cs_remove_gate(&app->sim,i)!=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}app->selected_wire=-1;app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,removed?L"Deleted/disconnected "+std::to_wstring(removed)+L" selected item(s).":L"No components or wires selected.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_REVERSE:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);bool ok=cs_reverse(&app->sim)!=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,ok?L"Reversed one simulation step.":L"No earlier simulation state is available.");}InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_DEMO:load_demo(hwnd);return 0;case ID_OPEN:choose_file(hwnd,false);return 0;case ID_SAVE:choose_file(hwnd,true);return 0;
       case ID_STEP:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
@@ -388,14 +394,14 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_WATCHPOINT:if(app->context_gate>=0){std::lock_guard<std::mutex> l(app->sim_mutex);int on=!app->snapshot.watchpoints[app->context_gate];cs_set_watchpoint(&app->sim,app->context_gate,on,app->snapshot.gates[app->context_gate].value);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,on?L"Watchpoint enabled.":L"Watchpoint removed.");InvalidateRect(hwnd,nullptr,FALSE);}return 0;
       case ID_OPT_MINIMAL:case ID_OPT_ADVANCED:{std::lock_guard<std::mutex> l(app->sim_mutex);cs_set_optimization_level(&app->sim,LOWORD(wp)==ID_OPT_ADVANCED?1:0);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,LOWORD(wp)==ID_OPT_ADVANCED?L"Optimization: Advanced":L"Optimization: Minimal");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_PROFILING:{std::lock_guard<std::mutex> l(app->sim_mutex);int enabled=!app->sim.profile_enabled;cs_set_profiling(&app->sim,enabled);set_status(app,enabled?L"Profiling enabled.":L"Profiling disabled.");return 0;}case ID_PROFILE_RESET:{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_reset(&app->sim);set_status(app,L"Profiling counters reset.");return 0;}case ID_PROFILE_REPORT:{CsProfile p{};char report[2048]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_get(&app->sim,&p);}std::snprintf(report,sizeof(report),"Simulation profiling\nTicks: %llu\nGates evaluated: %llu\nLogic operations: %llu\nInstance executions: %llu\nFused operations: %llu\nPlan rebuilds: %llu\nOptimized nodes: %llu\nConstant folds: %llu\nCoalesced nodes: %llu\nDeduplicated links: %llu",(unsigned long long)p.ticks,(unsigned long long)p.gates_evaluated,(unsigned long long)p.logic_operations,(unsigned long long)p.instance_executions,(unsigned long long)p.fused_operations,(unsigned long long)p.plan_rebuilds,(unsigned long long)p.optimized_nodes,(unsigned long long)p.constant_folds,(unsigned long long)p.coalesced_nodes,(unsigned long long)p.links_deduplicated);std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Profiling",MB_OK|MB_ICONINFORMATION);return 0;}case ID_OPT_REPORT:{char report[8192]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_optimizer_report(&app->sim,report,sizeof(report));}std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Optimization Report",MB_OK|MB_ICONINFORMATION);return 0;}
-      case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);RECT client{};GetClientRect(hwnd,&client);int px=app->placement_x,py=app->placement_y;if(!app->placement_from_context){px=(client.right/2-80+app->view_x)/2;py=((client.bottom-STATUS_H+TOOLBAR_H)/2-TOOLBAR_H-45+app->view_y)/2;}bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],px,py,name)>=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+      case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);RECT client{};GetClientRect(hwnd,&client);int px=app->placement_x,py=app->placement_y;if(!app->placement_from_context){px=(int)std::lround((client.right/2-80+app->view_x)/(2.0*app->zoom));py=(int)std::lround(((client.bottom-STATUS_H+TOOLBAR_H)/2-TOOLBAR_H-45+app->view_y)/(2.0*app->zoom));}bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],px,py,name)>=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:preset(hwnd,2);return 0;case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
     case WM_SIZE:{
         update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max<LONG>(1L,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max<LONG>(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_MOUSEWHEEL:case WM_MOUSEHWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);bool horizontal=msg==WM_MOUSEHWHEEL;double& remainder=horizontal?app->wheel_remainder_x:app->wheel_remainder_y;double amount=delta*1.0+remainder;int movement=(int)amount;remainder=amount-movement;int& pos=horizontal?app->view_x:app->view_y;pos=std::clamp(pos-movement,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+    case WM_MOUSEWHEEL:case WM_MOUSEHWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);if(msg==WM_MOUSEWHEEL&&(GetKeyState(VK_CONTROL)&0x8000)){app->zoom=std::clamp(app->zoom*(delta>0?1.15:1.0/1.15),0.25,3.0);InvalidateRect(hwnd,nullptr,FALSE);return 0;}bool horizontal=msg==WM_MOUSEHWHEEL;double& remainder=horizontal?app->wheel_remainder_x:app->wheel_remainder_y;double amount=delta*1.0+remainder;int movement=(int)amount;remainder=amount-movement;int& pos=horizontal?app->view_x:app->view_y;pos=std::clamp(pos-movement,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
     case WM_RBUTTONUP:{
         POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ClientToScreen(hwnd,&p);show_context_menu(hwnd,p);return 0;
     }
