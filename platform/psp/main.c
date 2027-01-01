@@ -110,7 +110,7 @@ static int optimizer_detail=0,optimizer_scroll=0;static char optimizer_text[4096
 static CsSim *psp_bench=0;static int psp_bench_level=0,psp_bench_phase=0,psp_bench_done=0;static unsigned long long psp_bench_begin=0,psp_bench_elapsed[2]={0,0};static double psp_bench_rate[2]={0,0},psp_bench_gates[2]={0,0};static int pending_chip_edit=-1,pending_bind_instance=-1,pending_bind_source=-1,chip_bind_keyboard=0;
 static const char *menu_items[6][20]={
  {"Run / pause","Step once","Reverse one step","Reset simulation",0},
- {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance","Replace chip definition","Remap chip input from selection","Trace selected gate","Trace wire at cursor"},
+ {"Select gate at cursor","Add gate","Cycle gate type","Connect selected to next","Toggle selected input","Rename selected gate","Copy selection","Cut selection","Paste","Area select: set/finish","Group selected gates","Ungroup selected group","Create reusable chip","Duplicate chip instance","Replace chip definition","Remap chip input from selection","Trace selected gate","Trace wire at cursor","Cycle selected input mode"},
  {"Toggle breakpoint","Toggle watchpoint","Optimization analysis","Toggle profiling","View profiling counters","Reset profile counters","Run performance benchmark",0},
  {"Save project","Load project",0,0,0},
  {0},
@@ -118,10 +118,12 @@ static const char *menu_items[6][20]={
 };
 
 static const char *menu_summary(void){
+ if(menu_page==2&&menu_cursor==18)return "Switch the selected INPUT between Toggle and Pulse. Toggle is the default; Pulse stays high for one simulation tick.";
+ if(menu_page==2&&menu_cursor==4)return "Activate the selected INPUT. Toggle changes its stored state; Pulse sends one high tick and automatically returns low.";
  if(menu_page==2&&menu_cursor==16)return "Highlight upstream sources and downstream consumers; choose again to clear.";if(menu_page==2&&menu_cursor==17)return "Find the nearest wire to the cursor and trace its path.";
  if(menu_page==6&&menu_cursor==0)return "Switch between Minimal and Advanced execution plans. The active circuit remains unchanged; the cached plan is rebuilt as needed.";
  if(menu_page==1){static const char *d[]={"Start or pause continuous simulation ticks.","Advance exactly one simulation tick.","Restore the previous recorded state.","Reset signal values and reverse history."};return menu_cursor<4?d[menu_cursor]:"";}
- if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Toggle a selected INPUT gate between zero and one.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates.","Create a reusable combinational chip from selected INPUT/logic/OUTPUT gates; source gates remain editable.","Duplicate the selected chip output proxy using the same shared template.","Replace only the selected instance's template with the selected region, preserving other instances.","Reconnect one selected chip input to the last-selected source gate."};return menu_cursor<16?d[menu_cursor]:"";}
+ if(menu_page==2){static const char *d[]={"Select the gate under the cursor.","Place the chosen gate at the cursor if space is clear.","Cycle through available gate types.","Connect the selected source to the next gate's input.","Activate a selected INPUT: Toggle changes state; Pulse emits one high tick.","Rename the selected gate using the PSP keyboard.","Copy selected gates and their internal wires.","Copy then remove the selected gates.","Paste a clipboard copy at the cursor.","Set or finish a rectangular area selection.","Create a visual group; this is not a reusable chip definition.","Remove the visual group while retaining its gates.","Create a reusable combinational chip from selected INPUT/logic/OUTPUT gates; source gates remain editable.","Duplicate the selected chip output proxy using the same shared template.","Replace only the selected instance's template with the selected region, preserving other instances.","Reconnect one selected chip input to the last-selected source gate."};return menu_cursor<16?d[menu_cursor]:"";}
  if(menu_page==3){if(menu_cursor==0)return "Toggle a pause-on-evaluation marker for the selected gate.";if(menu_cursor==1)return "Toggle a pause-on-value-change marker for the selected gate.";if(menu_cursor==2)return "Read-only report of Advanced optimizer rewrites and remaining limitations.";if(menu_cursor==3)return "Toggle optional engine counters; enabled profiling adds small measurement overhead.";if(menu_cursor==4)return "View measured ticks, gates, operations and optimizer reductions.";if(menu_cursor==5)return "Reset profiling counters.";return "Run 10,000 warmed-up ticks at each optimization level on isolated copies; the open circuit is not modified.";}
  if(menu_page==4){return menu_cursor==0?"Save the current circuit to the PSP memory-stick project path.":"Load the saved circuit, replacing the current design.";}
  if(menu_page==6)return "Configure the simulation engine. Optimization changes rebuild the cached execution plan; profiling remains in Debugger.";
@@ -366,7 +368,7 @@ static void render(void){
   pspDebugScreenSetTextColor(0xffdfffff);
   pspDebugScreenSetXY(2,23);pspDebugScreenPrintf("%s",menu_summary());
   pspDebugScreenSetTextColor(0xffffffff);
-  pspDebugScreenSetXY(2,28);pspDebugScreenPrintf("Gate %d: %s",selected,selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"none");
+  pspDebugScreenSetXY(2,28);if(selected>=0&&selected<sim.gate_count&&sim.gates[selected].type==CS_INPUT)pspDebugScreenPrintf("Gate %d: %s [%s]",selected,sim.gates[selected].name,cs_input_mode(&sim,selected)==CS_INPUT_PULSE?"PULSE":"TOGGLE");else pspDebugScreenPrintf("Gate %d: %s",selected,selected>=0&&selected<sim.gate_count?sim.gates[selected].name:"none");
  }else{
   block(0,0,W,H,0x1082);block(8,8,464,256,0x2104);
   gu_finish_geometry();
@@ -542,8 +544,9 @@ int main(void){
      else if(menu_cursor==1&&placement_valid){int id=cs_add_gate(&sim,(CsGateType)add_type,cursor_x,cursor_y,"GATE");if(id>=0){clear_selection();selected=id;selected_set[id]=1;cursor_x=snap20(cursor_x+60);cursor_y=snap20(cursor_y);}}
      else if(menu_cursor==2){static const int types[]={CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK,CS_INPUT,CS_OUTPUT};int i=0;while(i<9&&types[i]!=add_type)i++;add_type=types[(i+1)%9];}
      else if(menu_cursor==3&&sim.gate_count>1){int target=(selected+1)%sim.gate_count;if(cs_connect(&sim,selected,target,wire_pin))wire_pin=1-wire_pin;}
-     else if(menu_cursor==4&&selected>=0&&selected<sim.gate_count&&sim.gates[selected].type==CS_INPUT)cs_set_input(&sim,selected,!sim.gates[selected].value);
-     else if(menu_cursor==5)begin_keyboard();
+     else if(menu_cursor==4&&selected>=0&&selected<sim.gate_count&&sim.gates[selected].type==CS_INPUT)cs_activate_input(&sim,selected);
+     else if(menu_cursor==18&&selected>=0&&selected<sim.gate_count&&sim.gates[selected].type==CS_INPUT){int mode=cs_input_mode(&sim,selected);cs_set_input_mode(&sim,selected,mode==CS_INPUT_PULSE?CS_INPUT_TOGGLE:CS_INPUT_PULSE);}
+      else if(menu_cursor==5)begin_keyboard();
      else if(menu_cursor==6)copy_selection();
      else if(menu_cursor==7){copy_selection();cut_selection();}
      else if(menu_cursor==8)paste_selection();
