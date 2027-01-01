@@ -571,7 +571,7 @@ public class MainActivity extends Activity {
             int gx1=(int)Math.ceil(((480-panX)/zoom)/GRID_SPACING)*GRID_SPACING;
             int gy0=(int)Math.floor((-panY/zoom)/GRID_SPACING)*GRID_SPACING;
             int gy1=(int)Math.ceil(((272-panY)/zoom)/GRID_SPACING)*GRID_SPACING;
-            for(int gx=gx0;gx<=gx1;gx+=GRID_SPACING)for(int gy=gy0;gy<=gy1;gy+=GRID_SPACING)c.drawCircle(gx,gy,1,p);
+            for(int gx=gx0;gx<=gx1;gx+=GRID_SPACING)c.drawLine(gx,0,gx,272,p);for(int gy=gy0;gy<=gy1;gy+=GRID_SPACING)c.drawLine(0,gy,480,gy,p);
             if(areaDragging){
                 float left=Math.min(areaX,areaNowX),right=Math.max(areaX,areaNowX);
                 float top=Math.min(areaY,areaNowY),bottom=Math.max(areaY,areaNowY);
@@ -614,6 +614,8 @@ public class MainActivity extends Activity {
                 int tf=frame[traceBase+i];int[] gateColors={Color.rgb(40,115,190),Color.rgb(45,155,105),Color.rgb(120,85,180),Color.rgb(195,115,35),Color.rgb(170,145,45),Color.rgb(180,75,75),Color.rgb(85,100,180),Color.rgb(35,135,130),Color.rgb(65,125,145),Color.rgb(90,100,110)};
                 p.setColor(selected[i]?UI_SELECT:((tf&4)!=0?UI_ORIGIN:((tf&1)!=0?UI_UP:((tf&2)!=0?UI_DOWN:(v==1?Color.rgb(34,145,91):gateColors[Math.max(0,Math.min(9,type))])))));
                 c.drawRoundRect(x-GATE_HALF_W,y-GATE_HALF_H,x+GATE_HALF_W,y+GATE_HALF_H,9,9,p);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(selected[i]?3:1.5f);p.setColor(selected[i]?UI_SELECT:UI_MUTED);
+                c.drawRoundRect(x-GATE_HALF_W,y-GATE_HALF_H,x+GATE_HALF_W,y+GATE_HALF_H,9,9,p);p.setStyle(Paint.Style.FILL);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(UI_TEXT);p.setTextSize(12);p.setTextAlign(Paint.Align.CENTER);String label=type>=0&&type<labels.length?labels[type]:"?";
                 if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [P]":" [T]";c.drawText(label,x,y+4,p);p.setTextAlign(Paint.Align.LEFT);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+GATE_HALF_W-3,y-GATE_HALF_H+3,4,p);
