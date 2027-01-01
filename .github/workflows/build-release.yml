@@ -321,11 +321,35 @@ jobs:
           $pfxPath = Join-Path $env:RUNNER_TEMP 'cpusim-codesign.pfx'
           try {
             [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CODESIGN_CERT_PFX_B64))
-            $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
-            if (-not $signtool) {
+            $signtoolCommand = Get-Command signtool.exe -ErrorAction SilentlyContinue
+            $signtoolPath = $null
+            if ($signtoolCommand) {
+              $signtoolPath = $signtoolCommand.Source
+            } else {
               $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
-              $signtool = Get-ChildItem $sdkRoot -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
-                Where-Object { $_.FullName -match '/x64/signtool.exe
+              $signtoolFile = Get-ChildItem $sdkRoot -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '[\\/]x64[\\/]signtool.exe$' } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1
+              if ($signtoolFile) { $signtoolPath = $signtoolFile.FullName }
+            }
+            if (-not $signtoolPath) { throw 'Windows SDK signtool.exe was not found.' }
+
+            & $signtoolPath sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfxPath /p $env:WINDOWS_CODESIGN_CERT_PASSWORD /v dist/windows-x64/CPUSim.exe
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed with exit code $LASTEXITCODE." }
+
+            & $signtoolPath verify /pa /all /v dist/windows-x64/CPUSim.exe
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode signature verification failed with exit code $LASTEXITCODE." }
+            "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            Write-Host 'CPUSim.exe has a verified SHA-256 Authenticode signature.'
+          } finally {
+            Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpusim-windows-x64
+          path: dist/windows-x64/
+
   windows-test:
     name: Windows x64 launch and screenshot tests
     needs: [windows-x64, android, psp]
