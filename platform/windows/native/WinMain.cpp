@@ -365,7 +365,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     if(argv)LocalFree(argv);
     App state;app=&state;state.smoke=command&&wcsstr(command,L"--smoke-test");state.smoke_demo=command&&wcsstr(command,L"--smoke-test-demo");
     SetProcessDPIAware();
-    cs_init(&state.sim);cs_render_snapshot_capture(&state.sim,&state.snapshot);
+    if(!cs_load_builtin_demo(&state.sim))return 5;cs_render_snapshot_capture(&state.sim,&state.snapshot);
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
     if(!RegisterClassW(&wc))return 2;
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_HSCROLL|WS_VSCROLL,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,make_menu(),instance,nullptr);
