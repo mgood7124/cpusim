@@ -817,6 +817,60 @@ static void test_two_input_and_toggle_state_is_stable() {
     }
 }
 
+static void test_and_inputs_never_mutate_each_other_or_on_step() {
+    for (int level=CS_OPTIMIZE_MINIMAL; level<=CS_OPTIMIZE_ADVANCED; ++level) {
+        CsSim s; cs_init(&s);
+        int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
+        int b=cs_add_gate(&s,CS_INPUT,0,40,"B");
+        int gate=cs_add_gate(&s,CS_AND,80,20,"AND");
+        int output=cs_add_gate(&s,CS_OUTPUT,120,20,"OUT");
+        assert(cs_connect(&s,a,gate,0)&&cs_connect(&s,b,gate,1));
+        assert(cs_connect(&s,gate,output,0));
+        cs_set_optimization_level(&s,level);
+
+        /* Exercise every transition from 00, including each input in
+           isolation. A step must never mutate either Toggle input. */
+        for (int pass=0; pass<4; ++pass) {
+            assert(cs_gate_value(&s,a)==0&&cs_gate_value(&s,b)==0);
+            assert(cs_activate_input(&s,a));
+            assert(cs_gate_value(&s,a)==1&&cs_gate_value(&s,b)==0);
+            assert(cs_step(&s));
+            assert(cs_gate_value(&s,a)==1&&cs_gate_value(&s,b)==0);
+            assert(cs_gate_value(&s,gate)==0&&cs_gate_value(&s,output)==0);
+
+            assert(cs_activate_input(&s,a));
+            assert(cs_gate_value(&s,a)==0&&cs_gate_value(&s,b)==0);
+            assert(cs_step(&s));
+            assert(cs_gate_value(&s,a)==0&&cs_gate_value(&s,b)==0);
+            assert(cs_gate_value(&s,gate)==0&&cs_gate_value(&s,output)==0);
+
+            assert(cs_activate_input(&s,b));
+            assert(cs_gate_value(&s,a)==0&&cs_gate_value(&s,b)==1);
+            assert(cs_step(&s));
+            assert(cs_gate_value(&s,a)==0&&cs_gate_value(&s,b)==1);
+            assert(cs_gate_value(&s,gate)==0&&cs_gate_value(&s,output)==0);
+
+            assert(cs_activate_input(&s,a));
+            assert(cs_gate_value(&s,a)==1&&cs_gate_value(&s,b)==1);
+            assert(cs_step(&s));
+            assert(cs_gate_value(&s,a)==1&&cs_gate_value(&s,b)==1);
+            assert(cs_gate_value(&s,gate)==1&&cs_gate_value(&s,output)==1);
+
+            assert(cs_activate_input(&s,b));
+            assert(cs_gate_value(&s,a)==1&&cs_gate_value(&s,b)==0);
+            assert(cs_step(&s));
+            assert(cs_gate_value(&s,a)==1&&cs_gate_value(&s,b)==0);
+            assert(cs_gate_value(&s,gate)==0&&cs_gate_value(&s,output)==0);
+
+            assert(cs_activate_input(&s,a));
+            assert(cs_gate_value(&s,a)==0&&cs_gate_value(&s,b)==0);
+            assert(cs_step(&s));
+            assert(cs_gate_value(&s,a)==0&&cs_gate_value(&s,b)==0);
+            assert(cs_gate_value(&s,gate)==0&&cs_gate_value(&s,output)==0);
+        }
+    }
+}
+
 static void test_toggle_and_pulse_inputs() {
     CsSim s; cs_init(&s);
     int toggle=cs_add_gate(&s,CS_INPUT,0,0,"TOGGLE");
