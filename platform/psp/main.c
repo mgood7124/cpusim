@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "../../core/sim.h"
+#include "../../core/ui_theme.h"
 #include "../../core/help.h"
 PSP_MODULE_INFO("CPUSim",0,1,0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
@@ -279,13 +280,13 @@ static void render(void){
   int world_right=(int)((W-view_x)/view_zoom)+20;
   int world_top=(int)((0.0f-view_y)/view_zoom)-20;
   int world_bottom=(int)((H-view_y)/view_zoom)+20;
-  int grid_x=(world_left/20)*20;
-  int grid_y=(world_top/20)*20;
-  if(world_left<0 && world_left%20)grid_x-=20;
-  if(world_top<0 && world_top%20)grid_y-=20;
-  for(int wx=grid_x;wx<=world_right;wx+=20)
-   for(int wy=grid_y;wy<=world_bottom;wy+=20)
-    pixel(vx(wx),vy(wy),0x2945);
+  int grid_x=(world_left/CS_UI_GRID_SPACING)*CS_UI_GRID_SPACING;
+  int grid_y=(world_top/CS_UI_GRID_SPACING)*CS_UI_GRID_SPACING;
+  if(world_left<0 && world_left%20)grid_x-=CS_UI_GRID_SPACING;
+  if(world_top<0 && world_top%20)grid_y-=CS_UI_GRID_SPACING;
+  for(int wx=grid_x;wx<=world_right;wx+=CS_UI_GRID_SPACING)
+   for(int wy=grid_y;wy<=world_bottom;wy+=CS_UI_GRID_SPACING)
+    pixel(vx(wx),vy(wy),CS_UI_RGB565(CS_UI_GRID_R,CS_UI_GRID_G,CS_UI_GRID_B));
   if(area_anchor){
    int l=area_x<cursor_x?area_x:cursor_x,r=area_x>cursor_x?area_x:cursor_x;
    int t=area_y<cursor_y?area_y:cursor_y,b=area_y>cursor_y?area_y:cursor_y;
@@ -299,7 +300,7 @@ static void render(void){
   for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){int l=render_snapshot.group_bounds[gi][0],t=render_snapshot.group_bounds[gi][1],r=render_snapshot.group_bounds[gi][2],b=render_snapshot.group_bounds[gi][3];int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);}
   if(selected_wire>=0&&(selected_wire>=render_snapshot.wire_count||render_snapshot.wires[selected_wire].from!=selected_wire_from||render_snapshot.wires[selected_wire].to!=selected_wire_to||render_snapshot.wires[selected_wire].input!=selected_wire_pin)){selected_wire=-1;selected_wire_from=selected_wire_to=selected_wire_pin=-1;}
   for(int i=0;i<render_snapshot.wire_count;i++){CsWire*w=&render_snapshot.wires[i];if(w->from<0||w->from>=render_snapshot.gate_count||w->to<0||w->to>=render_snapshot.gate_count)continue;CsGate*a=&render_snapshot.gates[w->from],*b=&render_snapshot.gates[w->to];int f=render_snapshot.trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));line(vx(a->x+34),vy(a->y+12),vx(b->x),vy(b->y+12),c);}
-  for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(34*view_zoom),(int)(24*view_zoom),c);}
+  for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short c=selected_set[i]?0xffe0:((f&4)?0xf81f:((f&1)?0x3dff:((f&2)?0xfd20:(g->value?0x07e0:0x39e7))));block(vx(g->x),vy(g->y),(int)(60*view_zoom),(int)(32*view_zoom),c);}
   placement_valid=can_place(cursor_x,cursor_y);
   ghost_block(vx(cursor_x),vy(cursor_y),(int)(34*view_zoom),(int)(24*view_zoom),placement_valid?0x07e0:0xf800,96);
   line(vx(cursor_x+17),vy(cursor_y-5),vx(cursor_x+17),vy(cursor_y+29),0xffff);
