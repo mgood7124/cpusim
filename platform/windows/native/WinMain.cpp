@@ -15,6 +15,7 @@
 #include <fstream>
 #include <sstream>
 #include <memory>
+#include <stdexcept>
 #include <wininet.h>
 #include <urlmon.h>
 #include <bcrypt.h>
@@ -117,7 +118,7 @@ void check_updates(HWND hwnd){
         try{
             std::string releases=read_url(L"https://api.github.com/repos/mgood7124/cpusim/releases?per_page=30");
             if(releases.empty())throw std::runtime_error("Could not contact GitHub.");
-            const std::string assetName="\"name\":\"update-manifest.json\"";size_t p=releases.find(assetName);
+            size_t p=releases.find("update-manifest.json");
             if(p==std::string::npos)throw std::runtime_error("No published update manifest was found.");
             size_t urlKey=releases.find("\"browser_download_url\"",p);if(urlKey==std::string::npos)throw std::runtime_error("The update manifest URL is missing.");
             size_t q=releases.find(':',urlKey);q=releases.find('"',q+1);size_t z=releases.find('"',q+1);if(q==std::string::npos||z==std::string::npos)throw std::runtime_error("Invalid update manifest URL.");
