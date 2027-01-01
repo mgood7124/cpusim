@@ -224,8 +224,10 @@ void render(HWND hwnd,HDC dc){
     for(int i=0;i<snap.wire_count;i++){
         int f=snap.wires[i].from,t=snap.wires[i].to;
         if(f>=0&&f<snap.gate_count&&t>=0&&t<snap.gate_count){
-            /* Signal state is shown on the gates; keep connection geometry visually stable. */
-            HPEN wire=CreatePen(PS_SOLID,2,rgb(83,105,125));
+            /* Show live signal flow without animation: HIGH is green, LOW is muted grey.
+               The color comes from the source gate's current latched logic value. */
+            COLORREF signal=snap.gates[f].value?rgb(65,220,145):rgb(83,105,125);
+            HPEN wire=CreatePen(PS_SOLID,2,signal);
             old=SelectObject(dc,wire);MoveToEx(dc,points[f].x,points[f].y,nullptr);LineTo(dc,points[t].x,points[t].y);
             SelectObject(dc,old);DeleteObject(wire);
         }
