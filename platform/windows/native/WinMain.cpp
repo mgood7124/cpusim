@@ -52,7 +52,8 @@ struct App {
     std::atomic<bool> running{false}, stopping{false};
     std::thread worker;
     HWND hwnd=nullptr;
-    bool smoke=false, smoke_demo=false, demo_loaded=false;\n    HWND gallery_window=nullptr;
+    bool smoke=false, smoke_demo=false, demo_loaded=false;
+    HWND gallery_window=nullptr;
     int preset=0;
     int view_x=0,view_y=0;
     double zoom=1.0;
