@@ -28,6 +28,7 @@
 
 namespace {
 constexpr UINT ID_OPEN=1001, ID_SAVE=1002, ID_STEP=1003, ID_RUN=1004, ID_RESET=1005, ID_DEMO=1006;
+constexpr UINT ID_INPUT_MODE=1021;
 constexpr UINT ID_PRESET_DESKTOP=1010, ID_PRESET_PSP=1011, ID_PRESET_ANDROID=1012, ID_REFRESH=1013, ID_CHECK_UPDATES=1020;
 constexpr UINT TIMER_FRAME=1, TIMER_LONG_PRESS=2;
 constexpr int TOOLBAR_H=48, STATUS_H=28;
@@ -48,6 +49,7 @@ struct App {
     struct TouchContact { UINT32 id=0; POINT start{}; DWORD started=0; bool active=false; bool moved=false; };
     TouchContact touch[2]{};
     bool touch_context_candidate=false;
+    int context_input=-1;
     bool long_press_fired=false;
     bool suppress_touch_click=false;
 };
@@ -218,8 +220,8 @@ void render(HWND hwnd,HDC dc){
         HBRUSH b=CreateSolidBrush(face);HPEN p=CreatePen(PS_SOLID,g.value?2:1,g.value?rgb(155,255,205):rgb(125,145,165));
         old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,9,9);
         SelectObject(dc,old);SelectObject(dc,ob);DeleteObject(p);DeleteObject(b);
-        wchar_t label[CS_NAME+1]{};for(int q=0;q<CS_NAME&&g.name[q];q++)label[q]=(unsigned char)g.name[q];
-        if(!label[0])std::swprintf(label,sizeof(label)/sizeof(label[0]),L"%d",type);
+        wchar_t label[CS_NAME+12]{};for(int q=0;q<CS_NAME&&g.name[q];q++)label[q]=(unsigned char)g.name[q];
+        if(g.type==CS_INPUT){size_t n=std::wcslen(label);std::swprintf(label+n,sizeof(label)/sizeof(label[0])-n,L" [%s]",g.input_mode==CS_INPUT_PULSE?L"PULSE":L"TOGGLE");}if(!label[0])std::swprintf(label,sizeof(label)/sizeof(label[0]),L"%d",type);
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));DrawTextW(dc,label,-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
     }
     RECT status{0,client.bottom-STATUS_H,client.right,client.bottom};fill(dc,status,rgb(32,40,51));
@@ -228,6 +230,9 @@ void render(HWND hwnd,HDC dc){
     text(dc,10,client.bottom-22,metrics,rgb(205,215,225),12);
 }
 void show_context_menu(HWND hwnd,POINT screen){
+    POINT client=screen;ScreenToClient(hwnd,&client);app->context_input=-1;
+    CsRenderSnapshot hit{};{std::lock_guard<std::mutex> lock(app->sim_mutex);hit=app->snapshot;}
+    for(int i=0;i<hit.gate_count;i++)if(hit.gates[i].type==CS_INPUT){int gx=80+hit.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+hit.gates[i].y*2-app->view_y;if(abs(client.x-gx)<=34&&abs(client.y-gy)<=22){app->context_input=i;break;}}
     HMENU menu=CreatePopupMenu();
     if(!menu)return;
     AppendMenuW(menu,MF_STRING,ID_DEMO,L"Load built-in demo");
@@ -238,6 +243,7 @@ void show_context_menu(HWND hwnd,POINT screen){
     AppendMenuW(menu,MF_STRING,ID_STEP,L"Step");
     AppendMenuW(menu,MF_STRING,ID_RUN,app->running?L"Pause":L"Run");
     AppendMenuW(menu,MF_STRING,ID_RESET,L"Reset");
+    if(app->context_input>=0){AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,ID_INPUT_MODE,hit.gates[app->context_input].input_mode==CS_INPUT_PULSE?L"Change input to Toggle":L"Change input to Pulse");}
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,ID_PRESET_DESKTOP,L"Desktop viewport");
     AppendMenuW(menu,MF_STRING,ID_PRESET_PSP,L"PSP viewport");
@@ -285,8 +291,8 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
                 int gx=80+snap.gates[i].x*2-app->view_x,gy=TOOLBAR_H+45+snap.gates[i].y*2-app->view_y;
                 if(abs(x-gx)<=34&&abs(y-gy)<=22){
                     app->running=false;
-                    {std::lock_guard<std::mutex> l(app->sim_mutex);cs_set_input(&app->sim,i,!snap.gates[i].value);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
-                    set_status(app,L"Input toggled. Press Step or Run to propagate the change.");break;
+                    {std::lock_guard<std::mutex> l(app->sim_mutex);cs_activate_input(&app->sim,i);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
+                    set_status(app,snap.gates[i].input_mode==CS_INPUT_PULSE?L"Pulse triggered. Press Step or Run to propagate it.":L"Toggle input changed. Press Step or Run to propagate the change.");break;
                 }
             }
         }
@@ -296,6 +302,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_DEMO:load_demo(hwnd);return 0;case ID_OPEN:choose_file(hwnd,false);return 0;case ID_SAVE:choose_file(hwnd,true);return 0;
       case ID_STEP:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_RUN:app->running=!app->running;InvalidateRect(hwnd,nullptr,FALSE);return 0;
+      case ID_INPUT_MODE:if(app->context_input>=0){std::lock_guard<std::mutex> l(app->sim_mutex);int mode=cs_input_mode(&app->sim,app->context_input);cs_set_input_mode(&app->sim,app->context_input,mode==CS_INPUT_PULSE?CS_INPUT_TOGGLE:CS_INPUT_PULSE);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,mode==CS_INPUT_PULSE?L"Input mode: Toggle":L"Input mode: Pulse");}return 0;
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:preset(hwnd,2);return 0;case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
