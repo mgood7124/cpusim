@@ -12,6 +12,13 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <fstream>
+#include <sstream>
+#include <memory>
+#include <wininet.h>
+#include <urlmon.h>
+#include <bcrypt.h>
+#include <shellapi.h>
 #include "sim.h"
 #ifndef CPUSIM_BUILD_COMMIT
 #define CPUSIM_BUILD_COMMIT "unknown"
@@ -63,23 +70,86 @@ void update_window_title(HWND hwnd){
     SetWindowTextW(hwnd,title);
 }
 void set_status(App* a,const std::wstring& s){a->status=s;InvalidateRect(a->hwnd,nullptr,FALSE);}
+std::wstring json_string(const std::string& json,const std::string& key){
+    const std::string token="\""+key+"\"";size_t p=json.find(token);if(p==std::string::npos)return {};
+    p=json.find(':',p+token.size());if(p==std::string::npos)return {};p=json.find('"',p+1);if(p==std::string::npos)return {};
+    std::string out;for(++p;p<json.size();++p){char c=json[p];if(c=='"')break;if(c=='\\'&&p+1<json.size()){char e=json[++p];switch(e){case '"':case '\\':case '/':out+=e;break;case 'n':out+='\n';break;case 'r':out+='\r';break;case 't':out+='\t';break;default:out+=e;break;}}else out+=c;}
+    return std::wstring(out.begin(),out.end());
+}
+std::string read_url(const wchar_t* url){
+    HINTERNET session=InternetOpenW(L"CPUSim-Updater/1.0",INTERNET_OPEN_TYPE_PRECONFIG,nullptr,nullptr,0);if(!session)return {};
+    HINTERNET request=InternetOpenUrlW(session,url,nullptr,0,INTERNET_FLAG_RELOAD|INTERNET_FLAG_NO_CACHE_WRITE|INTERNET_FLAG_SECURE,0);
+    std::string data;if(request){char buffer[8192];DWORD got=0;while(InternetReadFile(request,buffer,sizeof(buffer),&got)&&got){if(data.size()+got>2*1024*1024){data.clear();break;}data.append(buffer,got);}InternetCloseHandle(request);}
+    InternetCloseHandle(session);return data;
+}
+bool sha256_file(const std::wstring& path,std::wstring& hex){
+    BCRYPT_ALG_HANDLE alg=nullptr;BCRYPT_HASH_HANDLE hash=nullptr;DWORD objSize=0,cb=0,hashSize=0;
+    if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0)return false;
+    bool ok=BCryptGetProperty(alg,BCRYPT_OBJECT_LENGTH,(PUCHAR)&objSize,sizeof(objSize),&cb,0)>=0&&BCryptGetProperty(alg,BCRYPT_HASH_LENGTH,(PUCHAR)&hashSize,sizeof(hashSize),&cb,0)>=0;
+    std::vector<UCHAR> object(objSize),digest(hashSize);if(ok)ok=BCryptCreateHash(alg,&hash,object.data(),objSize,nullptr,0,0)>=0;
+    std::ifstream f(path,std::ios::binary);char buffer[65536];while(ok&&f){f.read(buffer,sizeof(buffer));auto n=f.gcount();if(n>0)ok=BCryptHashData(hash,(PUCHAR)buffer,(ULONG)n,0)>=0;}
+    if(ok)ok=BCryptFinishHash(hash,digest.data(),hashSize,0)>=0;
+    if(hash)BCryptDestroyHash(hash);BCryptCloseAlgorithmProvider(alg,0);
+    if(!ok)return false;static const wchar_t digits[]=L"0123456789abcdef";hex.clear();for(UCHAR b:digest){hex+=digits[b>>4];hex+=digits[b&15];}return true;
+}
+bool download_url(const std::wstring& url,const std::wstring& path){
+    return URLDownloadToFileW(nullptr,url.c_str(),path.c_str(),0,nullptr)==S_OK;
+}
+void update_status(HWND hwnd,const std::wstring& value){
+    auto* copy=new(std::nothrow) std::wstring(value);if(copy&&!PostMessageW(hwnd,WM_APP+2,0,(LPARAM)copy))delete copy;
+}
+void apply_update_mode(const wchar_t* source,const wchar_t* target,DWORD parentPid){
+    HANDLE parent=OpenProcess(SYNCHRONIZE,FALSE,parentPid);if(parent){WaitForSingleObject(parent,60000);CloseHandle(parent);}
+    std::wstring backup=std::wstring(target)+L".previous";
+    DeleteFileW(backup.c_str());
+    if(!CopyFileW(target,backup.c_str(),FALSE)||!CopyFileW(source,target,FALSE)){
+        CopyFileW(backup.c_str(),target,FALSE);MessageBoxW(nullptr,L"CPUSim could not replace the installed executable. The previous version was restored.",L"CPUSim Update",MB_OK|MB_ICONERROR);return;
+    }
+    STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};
+    std::wstring cmd=L"\""+std::wstring(target)+L"\"";
+    if(CreateProcessW(target,cmd.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi)){CloseHandle(pi.hThread);CloseHandle(pi.hProcess);}
+    else{DeleteFileW(target);CopyFileW(backup.c_str(),target,FALSE);MessageBoxW(nullptr,L"The updated CPUSim could not be started. The previous version was restored.",L"CPUSim Update",MB_OK|MB_ICONERROR);}
+    MoveFileExW(source,nullptr,MOVEFILE_DELAY_UNTIL_REBOOT);
+}
 void check_updates(HWND hwnd){
-    wchar_t exe[MAX_PATH]={}; DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
-    if(!n||n>=MAX_PATH){set_status(app,L"Cannot locate application folder.");return;}
-    std::wstring script=exe; auto pos=script.find_last_of(L"\\/");
-    if(pos==std::wstring::npos){set_status(app,L"Cannot locate updater.");return;}
-    script.resize(pos+1); script+=L"Update.ps1";
-    if(GetFileAttributesW(script.c_str())==INVALID_FILE_ATTRIBUTES){
-        set_status(app,L"Update.ps1 is missing. Reinstall the complete CPUSim package.");return;
-    }
-    std::wstring build_commit(CPUSIM_BUILD_COMMIT, CPUSIM_BUILD_COMMIT + std::char_traits<char>::length(CPUSIM_BUILD_COMMIT));
-    std::wstring command=L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \""+script+L"\" -Check -ProcessId "+std::to_wstring(GetCurrentProcessId())+L" -CurrentVersion 0.4.0 -CurrentCommit "+build_commit;
-    STARTUPINFOW si{}; si.cb=sizeof(si); PROCESS_INFORMATION pi{};
-    if(!CreateProcessW(nullptr,command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)){
-        set_status(app,L"Could not start the update checker.");return;
-    }
-    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
     set_status(app,L"Checking GitHub for updates...");
+    std::thread([hwnd](){
+        try{
+            std::string releases=read_url(L"https://api.github.com/repos/mgood7124/cpusim/releases?per_page=30");
+            if(releases.empty())throw std::runtime_error("Could not contact GitHub.");
+            const std::string assetName="\"name\":\"update-manifest.json\"";size_t p=releases.find(assetName);
+            if(p==std::string::npos)throw std::runtime_error("No published update manifest was found.");
+            size_t urlKey=releases.find("\"browser_download_url\"",p);if(urlKey==std::string::npos)throw std::runtime_error("The update manifest URL is missing.");
+            size_t q=releases.find(':',urlKey);q=releases.find('"',q+1);size_t z=releases.find('"',q+1);if(q==std::string::npos||z==std::string::npos)throw std::runtime_error("Invalid update manifest URL.");
+            std::wstring manifestUrl(releases.begin()+q+1,releases.begin()+z);
+            if(manifestUrl.find(L"https://github.com/mgood7124/cpusim/releases/download/")!=0)throw std::runtime_error("Update manifest is not hosted by the official CPUSim repository.");
+            wchar_t tempDir[MAX_PATH]{},tempFile[MAX_PATH]{};GetTempPathW(MAX_PATH,tempDir);GetTempFileNameW(tempDir,L"cpm",0,tempFile);
+            std::wstring manifestPath=tempFile;
+            if(!download_url(manifestUrl,manifestPath))throw std::runtime_error("Could not download the update manifest.");
+            std::ifstream mf(manifestPath,std::ios::binary);std::string manifest((std::istreambuf_iterator<char>(mf)),{ });DeleteFileW(manifestPath.c_str());
+            std::wstring version=json_string(manifest,"version"),commit=json_string(manifest,"commit"),asset=json_string(manifest,"windows_x64"),expected=json_string(manifest,"windows_x64");
+            size_t assets=manifest.find("\"assets\"");size_t sha=manifest.find("\"sha256\"");
+            if(version.empty()||commit.size()!=40||assets==std::string::npos||sha==std::string::npos)throw std::runtime_error("The update manifest is incomplete.");
+            auto extract_after=[&](size_t from,const std::string& key){return json_string(manifest.substr(from),key);};
+            asset=extract_after(assets,"windows_x64");expected=extract_after(sha,"windows_x64");
+            if(asset.find(L"https://github.com/mgood7124/cpusim/releases/download/")!=0||expected.size()!=64)throw std::runtime_error("The Windows update package or checksum is invalid.");
+            std::wstring installedCommit(CPUSIM_BUILD_COMMIT,CPUSIM_BUILD_COMMIT+std::char_traits<char>::length(CPUSIM_BUILD_COMMIT));
+            if(version==L"0.4.0"&&commit==installedCommit){MessageBoxW(hwnd,L"CPUSim is up to date.",L"CPUSim Updates",MB_OK|MB_ICONINFORMATION);update_status(hwnd,L"Up to date.");return;}
+            std::wstring message=L"An update is available.\n\nInstalled: v0.4.0\nAvailable: v"+version+L"\nCommit: "+commit.substr(0,12)+L"\n\nDownload and install it now?";
+            if(MessageBoxW(hwnd,message.c_str(),L"CPUSim Update Available",MB_YESNO|MB_ICONINFORMATION)!=IDYES){update_status(hwnd,L"Update cancelled.");return;}
+            wchar_t exe[MAX_PATH]{};if(!GetModuleFileNameW(nullptr,exe,MAX_PATH))throw std::runtime_error("Could not locate the installed executable.");
+            wchar_t tempExe[MAX_PATH]{};GetTempFileNameW(tempDir,L"cpu",0,tempExe);DeleteFileW(tempExe);std::wstring staged=tempExe;staged+=L".exe";
+            if(!download_url(asset,staged)){DeleteFileW(staged.c_str());throw std::runtime_error("Could not download the Windows update.");}
+            std::wstring actual;if(!sha256_file(staged,actual)||_wcsicmp(actual.c_str(),expected.c_str())!=0){DeleteFileW(staged.c_str());throw std::runtime_error("The downloaded executable failed SHA-256 verification.");}
+            WIN32_FILE_ATTRIBUTE_DATA info{};if(!GetFileAttributesExW(staged.c_str(),GetFileExInfoStandard,&info)||((ULONGLONG)info.nFileSizeHigh<<32|info.nFileSizeLow)<100000){DeleteFileW(staged.c_str());throw std::runtime_error("The downloaded executable is unexpectedly small.");}
+            std::wstring args=L"\""+staged+L"\" --apply-update \""+staged+L"\" \""+std::wstring(exe)+L"\" "+std::to_wstring(GetCurrentProcessId());
+            STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};
+            if(!CreateProcessW(staged.c_str(),args.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi)){DeleteFileW(staged.c_str());throw std::runtime_error("Could not launch the update installer.");}
+            CloseHandle(pi.hThread);CloseHandle(pi.hProcess);update_status(hwnd,L"Update verified. Restarting CPUSim...");PostMessageW(hwnd,WM_CLOSE,0,0);
+        }catch(const std::exception& e){
+            std::wstring msg(e.what(),e.what()+strlen(e.what()));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Update Error",MB_OK|MB_ICONERROR);update_status(hwnd,L"Update check failed.");
+        }
+    }).detach();
 }
 bool load_demo(HWND hwnd){
     app->running=false;
@@ -157,6 +227,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_ERASEBKGND:return 1;
     case WM_TIMER:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    case WM_APP+2:{std::unique_ptr<std::wstring> value((std::wstring*)lp);if(value)set_status(app,*value);return 0;}
     case WM_LBUTTONUP:{
         int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);RECT client{};GetClientRect(hwnd,&client);
         if(y<TOOLBAR_H){
@@ -203,6 +274,9 @@ HMENU make_menu(){HMENU root=CreateMenu(),file=CreatePopupMenu(),sim=CreatePopup
     AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"&Desktop / Resizable");AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"&PSP (480 x 272)");AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"&Android (412 x 915)");AppendMenuW(root,MF_POPUP,(UINT_PTR)view,L"&Window");AppendMenuW(help,MF_STRING,ID_CHECK_UPDATES,L"Check for &Updates...");AppendMenuW(root,MF_POPUP,(UINT_PTR)help,L"&Help");return root;}
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
+    int argc=0;LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+    if(argv&&argc>=5&&wcscmp(argv[1],L"--apply-update")==0){DWORD pid=(DWORD)wcstoul(argv[4],nullptr,10);apply_update_mode(argv[2],argv[3],pid);LocalFree(argv);return 0;}
+    if(argv)LocalFree(argv);
     App state;app=&state;state.smoke=command&&wcsstr(command,L"--smoke-test");state.smoke_demo=command&&wcsstr(command,L"--smoke-test-demo");
     SetProcessDPIAware();
     cs_init(&state.sim);cs_render_snapshot_capture(&state.sim,&state.snapshot);
