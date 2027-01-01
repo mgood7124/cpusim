@@ -860,13 +860,16 @@ int cs_load_builtin_demo(CsSim*s){
  cs_init(s);
  int a=cs_add_gate(s,CS_INPUT,40,55,"A");
  int b=cs_add_gate(s,CS_INPUT,40,125,"B");
- int gate=cs_add_gate(s,CS_AND,145,90,"AND");
- int output=cs_add_gate(s,CS_OUTPUT,250,90,"Output");
- if(a<0||b<0||gate<0||output<0)return 0;
- /* B is a momentary pulse control in the sample so users can try both
-    persistent toggle inputs and one-tick pulse inputs immediately. */
- cs_set_input_mode(s,b,CS_INPUT_PULSE);
- if(!cs_connect(s,a,gate,0)||!cs_connect(s,b,gate,1)||!cs_connect(s,gate,output,0))return 0;
+ int c=cs_add_gate(s,CS_INPUT,40,195,"C");
+ int gate=cs_add_gate(s,CS_AND,150,90,"AND");
+ int combine=cs_add_gate(s,CS_OR,270,135,"OR");
+ int output=cs_add_gate(s,CS_OUTPUT,390,135,"Output");
+ if(a<0||b<0||c<0||gate<0||combine<0||output<0)return 0;
+ /* A and B are persistent toggles. C is a dedicated one-tick pulse input. */
+ cs_set_input_mode(s,c,CS_INPUT_PULSE);
+ if(!cs_connect(s,a,gate,0)||!cs_connect(s,b,gate,1)||
+    !cs_connect(s,gate,combine,0)||!cs_connect(s,c,combine,1)||
+    !cs_connect(s,combine,output,0))return 0;
  s->fusion_dirty=1;
  return 1;
 }
