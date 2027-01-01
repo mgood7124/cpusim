@@ -125,11 +125,11 @@ void set_status(App* a,const std::wstring& s){a->status=s;InvalidateRect(a->hwnd
 void history_record(App* a){try{auto state=std::make_unique<CsSim>();{std::lock_guard<std::mutex> lock(a->sim_mutex);*state=a->sim;}a->undo_stack.push_back(std::move(state));if(a->undo_stack.size()>4)a->undo_stack.erase(a->undo_stack.begin());a->redo_stack.clear();}catch(const std::bad_alloc&){} }
 bool history_restore(App* a,bool undo){auto& source=undo?a->undo_stack:a->redo_stack;auto& destination=undo?a->redo_stack:a->undo_stack;if(source.empty())return false;try{auto current=std::make_unique<CsSim>();{std::lock_guard<std::mutex> lock(a->sim_mutex);*current=a->sim;a->sim=*source.back();source.pop_back();destination.push_back(std::move(current));if(destination.size()>4)destination.erase(destination.begin());cs_render_snapshot_capture(&a->sim,&a->snapshot);a->ticks.store(a->snapshot.ticks);}a->selected_gate=-1;a->selected_wire=-1;std::fill(std::begin(a->selected_gates),std::end(a->selected_gates),false);a->connection_source=-1;return true;}catch(const std::bad_alloc&){return false;}}
 bool clipboard_copy(App* a,bool cut){
-    CsRenderSnapshot snap{};CsSim state{};
-    {std::lock_guard<std::mutex> lock(a->sim_mutex);snap=a->snapshot;state=a->sim;}
+    CsRenderSnapshot snap{};std::vector<CsGate> gate_state;
+    {std::lock_guard<std::mutex> lock(a->sim_mutex);snap=a->snapshot;gate_state.assign(a->sim.gates,a->sim.gates+a->sim.gate_count);}
     int remap[CS_MAX_GATES];std::fill(std::begin(remap),std::end(remap),-1);
     std::vector<CsGate> gates;std::vector<CsWire> wires;
-    for(int i=0;i<snap.gate_count;i++)if(a->selected_gates[i]||i==a->selected_gate){remap[i]=(int)gates.size();gates.push_back(state.gates[i]);}
+    for(int i=0;i<snap.gate_count;i++)if(a->selected_gates[i]||i==a->selected_gate){remap[i]=(int)gates.size();gates.push_back(gate_state[i]);}
     if(gates.empty())return false;
     for(int i=0;i<snap.wire_count;i++){const CsWire& w=snap.wires[i];if(w.from>=0&&w.from<snap.gate_count&&w.to>=0&&w.to<snap.gate_count&&remap[w.from]>=0&&remap[w.to]>=0){CsWire c=w;c.from=(int16_t)remap[w.from];c.to=(int16_t)remap[w.to];wires.push_back(c);}}
     a->clipboard_gates.swap(gates);a->clipboard_wires.swap(wires);
