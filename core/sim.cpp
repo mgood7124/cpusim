@@ -691,8 +691,15 @@ static void compile_fusion(CsSim*s){
  memset(s->fusion_skip,0,sizeof(s->fusion_skip));
  for(int i=0;i<s->wire_count;i++){int from=s->wires[i].from;if(from>=0&&from<s->gate_count){s->fused_consumer[from]++;s->optimized_source[from]=s->wires[i].to;}}
  for(int i=0;i<s->gate_count;i++){
-  CsGate*g=&s->gates[i];if((g->type!=CS_AND&&g->type!=CS_NAND&&g->type!=CS_OR&&g->type!=CS_NOR)||!g->enabled||s->fused_consumer[i]!=1)continue;
-  int n=s->optimized_source[i];if(n<=i||n>=s->gate_count)continue;CsGate*next=&s->gates[n];
+  CsGate*g=&s->gates[i];
+  /* fused_consumer is an execution target, not a fan-out count. Clear it
+     for every ordinary gate so eval_gate cannot mistake a wire count for
+     a gate index and write an inverted value into an unrelated input. */
+  int consumers=s->fused_consumer[i],n=s->optimized_source[i];
+  s->fused_consumer[i]=-1;
+  if((g->type!=CS_AND&&g->type!=CS_NAND&&g->type!=CS_OR&&g->type!=CS_NOR)||!g->enabled||consumers!=1)continue;
+  if(n<=i||n>=s->gate_count)continue;
+  CsGate*next=&s->gates[n];
   if(next->type==CS_NOT&&next->enabled&&next->in_a==i&&next->in_b==-1&&g->in_a>=0&&g->in_a<i&&(g->in_b<0||g->in_b<i)){
    s->fused_consumer[i]=(int16_t)n;s->fusion_skip[n>>3]|=(uint8_t)(1u<<(n&7));
   }
