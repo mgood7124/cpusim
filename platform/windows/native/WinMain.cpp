@@ -244,8 +244,8 @@ void render(HWND hwnd,HDC dc){
     text(dc,440,16,L"Window:",rgb(190,205,220),13);text(dc,510,16,app->preset==1?L"PSP":app->preset==2?L"Android":L"Desktop",rgb(225,233,242),13);
     RECT canvas{0,TOOLBAR_H,client.right,client.bottom-STATUS_H};fill(dc,canvas,rgb(17,24,32));
     HPEN grid=CreatePen(PS_SOLID,1,rgb(29,39,50));HGDIOBJ old=SelectObject(dc,grid);
-    for(int x=0;x<client.right;x+=24){MoveToEx(dc,x,TOOLBAR_H,nullptr);LineTo(dc,x,client.bottom-STATUS_H);}
-    for(int y=TOOLBAR_H;y<client.bottom-STATUS_H;y+=24){MoveToEx(dc,0,y,nullptr);LineTo(dc,client.right,y);}
+    int grid_step=std::max(12,(int)std::lround(24*app->zoom));for(int x=(80-app->view_x%grid_step+grid_step)%grid_step;x<client.right;x+=grid_step){MoveToEx(dc,x,TOOLBAR_H,nullptr);LineTo(dc,x,client.bottom-STATUS_H);}
+    for(int y=TOOLBAR_H+(45-app->view_y%grid_step+grid_step)%grid_step;y<client.bottom-STATUS_H;y+=grid_step){MoveToEx(dc,0,y,nullptr);LineTo(dc,client.right,y);}
     SelectObject(dc,old);DeleteObject(grid);
 
     CsRenderSnapshot snap{};{std::lock_guard<std::mutex> lock(app->sim_mutex);snap=app->snapshot;}
@@ -339,7 +339,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
             int hit=-1;for(int i=0;i<snap.gate_count;i++){int gx=canvas_x(app,snap.gates[i].x),gy=canvas_y(app,snap.gates[i].y);if(abs(x-gx)<=gate_hit_radius_x(app)&&abs(y-gy)<=gate_hit_radius_y(app)){hit=i;break;}}
             if(hit>=0){app->selected_wire=-1;bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(!ctrl){std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->selected_gates[hit]=true;app->selected_gate=hit;}else{app->selected_gates[hit]=!app->selected_gates[hit];app->selected_gate=app->selected_gates[hit]?hit:-1;}app->mouse_gate_drag_active=app->selected_gates[hit];SetCapture(hwnd);set_status(app,ctrl?L"Selection toggled. Ctrl-click adds or removes components.":L"Component selected. Drag to move.");InvalidateRect(hwnd,nullptr,FALSE);}
-            else {int wire_hit=-1;double best=9.0;for(int i=0;i<snap.wire_count;i++){int f=snap.wires[i].from,t=snap.wires[i].to;if(f<0||f>=snap.gate_count||t<0||t>=snap.gate_count)continue;double ax=80+snap.gates[f].x*2-app->view_x,ay=TOOLBAR_H+45+snap.gates[f].y*2-app->view_y,bx=80+snap.gates[t].x*2-app->view_x,by=TOOLBAR_H+45+snap.gates[t].y*2-app->view_y,dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy,u=len?std::clamp(((x-ax)*dx+(y-ay)*dy)/len,0.0,1.0):0.0,ex=x-(ax+u*dx),ey=y-(ay+u*dy),dist=ex*ex+ey*ey;if(dist<best){best=dist;wire_hit=i;}}if(wire_hit>=0){app->selected_wire=wire_hit;app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);set_status(app,L"Wire selected. Press Delete to disconnect it.");InvalidateRect(hwnd,nullptr,FALSE);}else{app->selected_wire=-1;app->mouse_pan_active=true;SetCapture(hwnd);}}
+            else {int wire_hit=-1;double best=9.0;for(int i=0;i<snap.wire_count;i++){int f=snap.wires[i].from,t=snap.wires[i].to;if(f<0||f>=snap.gate_count||t<0||t>=snap.gate_count)continue;double ax=canvas_x(app,snap.gates[f].x),ay=canvas_y(app,snap.gates[f].y),bx=canvas_x(app,snap.gates[t].x),by=canvas_y(app,snap.gates[t].y),dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy,u=len?std::clamp(((x-ax)*dx+(y-ay)*dy)/len,0.0,1.0):0.0,ex=x-(ax+u*dx),ey=y-(ay+u*dy),dist=ex*ex+ey*ey;if(dist<best){best=dist;wire_hit=i;}}if(wire_hit>=0){app->selected_wire=wire_hit;app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);set_status(app,L"Wire selected. Press Delete to disconnect it.");InvalidateRect(hwnd,nullptr,FALSE);}else{app->selected_wire=-1;app->mouse_pan_active=true;SetCapture(hwnd);}}
         }
         return 0;
     }
@@ -349,7 +349,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             if(dx||dy){
                 app->mouse_pan_moved=true;
                 if(app->mouse_gate_drag_active&&app->selected_gate>=0){
-                    int gx=dx/2,gy=dy/2;
+                    int gx=(int)std::lround(dx/(2.0*app->zoom)),gy=(int)std::lround(dy/(2.0*app->zoom));
                     if(gx||gy){std::lock_guard<std::mutex> l(app->sim_mutex);for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate)cs_move_gate(&app->sim,i,app->snapshot.gates[i].x+gx,app->snapshot.gates[i].y+gy);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
                 }else{
                     app->view_x=std::clamp(app->view_x-dx,0,4096);app->view_y=std::clamp(app->view_y-dy,0,4096);
@@ -374,7 +374,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
             for(int i=0;i<snap.gate_count;i++)if(snap.gates[i].type==CS_INPUT){
                 int gx=canvas_x(app,snap.gates[i].x),gy=canvas_y(app,snap.gates[i].y);
-                if(abs(x-gx)<=34&&abs(y-gy)<=22){
+                if(abs(x-gx)<=gate_hit_radius_x(app)&&abs(y-gy)<=gate_hit_radius_y(app)){
                     queue_input_activation(app,i);
                     set_status(app,snap.gates[i].input_mode==CS_INPUT_PULSE?L"Pulse queued; simulation continues.":L"Toggle queued; simulation continues.");break;
                 }
