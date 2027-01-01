@@ -32,7 +32,7 @@
 
 namespace {
 constexpr UINT ID_OPEN=1001, ID_SAVE=1002, ID_STEP=1003, ID_RUN=1004, ID_RESET=1005, ID_DEMO=1006, ID_NEW=1007, ID_DELETE=1008, ID_REVERSE=1009, ID_UNDO=1015, ID_REDO=1016, ID_COPY=1017, ID_CUT=1018, ID_PASTE=1019, ID_DUPLICATE=1027;
-constexpr UINT ID_INPUT_MODE=1021, ID_BREAKPOINT=1022, ID_WATCHPOINT=1023, ID_SET_WIRE_SOURCE=1024, ID_CONNECT_A=1025, ID_CONNECT_B=1026;
+constexpr UINT ID_INPUT_MODE=1021, ID_BREAKPOINT=1022, ID_WATCHPOINT=1023, ID_SET_WIRE_SOURCE=1024, ID_CONNECT_A=1025, ID_CONNECT_B=1026, ID_RENAME=1049;
 constexpr UINT ID_ADD_INPUT=1030, ID_ADD_OUTPUT=1031, ID_ADD_AND=1032, ID_ADD_OR=1033, ID_ADD_XOR=1034, ID_ADD_NOT=1035, ID_ADD_NAND=1036, ID_ADD_NOR=1037, ID_ADD_CLOCK=1038;
 constexpr UINT ID_OPT_MINIMAL=1040, ID_OPT_ADVANCED=1041, ID_PROFILING=1042, ID_PROFILE_REPORT=1043, ID_PROFILE_RESET=1044, ID_OPT_REPORT=1045, ID_GROUP=1046, ID_UNGROUP=1047, ID_FEATURE_GALLERY=1048;
 constexpr UINT TIMER_METRICS=3;
@@ -68,7 +68,8 @@ struct App {
     std::vector<CsWire> clipboard_wires;
     int selected_wire=-1;
     bool wire_drag_active=false;int wire_drag_endpoint=-1,wire_drag_target=-1;CsWire wire_drag_original{};
-    POINT mouse_down{};
+    POINT mouse_down{},gate_drag_anchor{};
+    int gate_drag_start_x[CS_MAX_GATES]{},gate_drag_start_y[CS_MAX_GATES]{};
     bool mouse_pan_active=false,mouse_pan_moved=false,mouse_gate_drag_active=false;
     double wheel_remainder_x=0.0,wheel_remainder_y=0.0;
     POINT gesture_pan_last{};
@@ -399,7 +400,7 @@ void show_context_menu(HWND hwnd,POINT screen){
     AppendMenuW(menu,MF_STRING,ID_RUN,app->running?L"Pause":L"Run");
     AppendMenuW(menu,MF_STRING,ID_RESET,L"Reset");
     if(app->context_input>=0){AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,ID_INPUT_MODE,hit.gates[app->context_input].input_mode==CS_INPUT_PULSE?L"Change input to Toggle":L"Change input to Pulse");}
-    if(app->context_gate>=0){AppendMenuW(menu,MF_STRING,ID_SET_WIRE_SOURCE,L"Use as wire source");if(app->connection_source>=0&&app->connection_source!=app->context_gate){AppendMenuW(menu,MF_STRING,ID_CONNECT_A,L"Connect source to input A");AppendMenuW(menu,MF_STRING,ID_CONNECT_B,L"Connect source to input B");}AppendMenuW(menu,MF_STRING,ID_BREAKPOINT,hit.breakpoints[app->context_gate]?L"Remove breakpoint":L"Set breakpoint");AppendMenuW(menu,MF_STRING,ID_WATCHPOINT,hit.watchpoints[app->context_gate]?L"Remove watchpoint":L"Set watchpoint");}
+    if(app->context_gate>=0){AppendMenuW(menu,MF_STRING,ID_RENAME,L"Rename component...");AppendMenuW(menu,MF_STRING,ID_SET_WIRE_SOURCE,L"Use as wire source");if(app->connection_source>=0&&app->connection_source!=app->context_gate){AppendMenuW(menu,MF_STRING,ID_CONNECT_A,L"Connect source to input A");AppendMenuW(menu,MF_STRING,ID_CONNECT_B,L"Connect source to input B");}AppendMenuW(menu,MF_STRING,ID_BREAKPOINT,hit.breakpoints[app->context_gate]?L"Remove breakpoint":L"Set breakpoint");AppendMenuW(menu,MF_STRING,ID_WATCHPOINT,hit.watchpoints[app->context_gate]?L"Remove watchpoint":L"Set watchpoint");}
     HMENU components=CreatePopupMenu();AppendMenuW(components,MF_STRING,ID_ADD_INPUT,L"Input");AppendMenuW(components,MF_STRING,ID_ADD_OUTPUT,L"Output");AppendMenuW(components,MF_SEPARATOR,0,nullptr);AppendMenuW(components,MF_STRING,ID_ADD_AND,L"AND");AppendMenuW(components,MF_STRING,ID_ADD_OR,L"OR");AppendMenuW(components,MF_STRING,ID_ADD_XOR,L"XOR");AppendMenuW(components,MF_STRING,ID_ADD_NOT,L"NOT");AppendMenuW(components,MF_STRING,ID_ADD_NAND,L"NAND");AppendMenuW(components,MF_STRING,ID_ADD_NOR,L"NOR");AppendMenuW(components,MF_STRING,ID_ADD_CLOCK,L"Clock");AppendMenuW(menu,MF_POPUP,(UINT_PTR)components,L"Add component here");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
     AppendMenuW(menu,MF_STRING,ID_PRESET_DESKTOP,L"Desktop viewport");
@@ -445,7 +446,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             for(int i=0;i<snap.wire_count;i++){if(i!=app->selected_wire)continue;const CsWire& w=snap.wires[i];if(w.from<0||w.from>=snap.gate_count||w.to<0||w.to>=snap.gate_count)continue;double ax=canvas_x(app,snap.gates[w.from].x),ay=canvas_y(app,snap.gates[w.from].y),bx=canvas_x(app,snap.gates[w.to].x),by=canvas_y(app,snap.gates[w.to].y),dx=bx-ax,dy=by-ay,len=std::sqrt(dx*dx+dy*dy);if(len<1)continue;double ux=dx/len,uy=dy/len;double sx=ax+ux*std::max(8.0,36.0*app->zoom),sy=ay+uy*std::max(8.0,36.0*app->zoom),tx=bx-ux*std::max(8.0,36.0*app->zoom),ty=by-uy*std::max(8.0,36.0*app->zoom);double ds=(x-sx)*(x-sx)+(y-sy)*(y-sy),dt=(x-tx)*(x-tx)+(y-ty)*(y-ty);if(ds<endpoint_best){endpoint_best=ds;endpoint_wire=i;endpoint_side=0;}if(dt<endpoint_best){endpoint_best=dt;endpoint_wire=i;endpoint_side=1;}}
             if(endpoint_wire>=0&&endpoint_best<=100.0){history_record(app);app->wire_drag_active=true;app->wire_drag_endpoint=endpoint_side;app->wire_drag_original=snap.wires[endpoint_wire];app->wire_drag_target=-1;app->selected_wire=endpoint_wire;SetCapture(hwnd);set_status(app,L"Dragging wire endpoint. Release on a component to reconnect.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
             int hit=-1;for(int i=0;i<snap.gate_count;i++){int gx=canvas_x(app,snap.gates[i].x),gy=canvas_y(app,snap.gates[i].y);if(abs(x-gx)<=gate_hit_radius_x(app)&&abs(y-gy)<=gate_hit_radius_y(app)){hit=i;break;}}
-            if(hit>=0){history_record(app);app->selected_wire=-1;bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(!ctrl){std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);int group=snap.gates[hit].group;if(group>=0){for(int gi=0;gi<snap.gate_count;gi++)if(snap.gates[gi].group==group)app->selected_gates[gi]=true;}else app->selected_gates[hit]=true;app->selected_gate=hit;}else{app->selected_gates[hit]=!app->selected_gates[hit];app->selected_gate=app->selected_gates[hit]?hit:-1;}app->mouse_gate_drag_active=app->selected_gates[hit];SetCapture(hwnd);set_status(app,ctrl?L"Selection toggled. Ctrl-click adds or removes components.":L"Component selected. Drag to move.");InvalidateRect(hwnd,nullptr,FALSE);}
+            if(hit>=0){history_record(app);app->selected_wire=-1;app->gate_drag_anchor={x,y};for(int gi=0;gi<snap.gate_count;gi++){app->gate_drag_start_x[gi]=snap.gates[gi].x;app->gate_drag_start_y[gi]=snap.gates[gi].y;}bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(!ctrl){std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);int group=snap.gates[hit].group;if(group>=0){for(int gi=0;gi<snap.gate_count;gi++)if(snap.gates[gi].group==group)app->selected_gates[gi]=true;}else app->selected_gates[hit]=true;app->selected_gate=hit;}else{app->selected_gates[hit]=!app->selected_gates[hit];app->selected_gate=app->selected_gates[hit]?hit:-1;}app->mouse_gate_drag_active=app->selected_gates[hit];SetCapture(hwnd);set_status(app,ctrl?L"Selection toggled. Ctrl-click adds or removes components.":L"Component selected. Drag to move.");InvalidateRect(hwnd,nullptr,FALSE);}
             else {int wire_hit=-1;double best=9.0;for(int i=0;i<snap.wire_count;i++){int f=snap.wires[i].from,t=snap.wires[i].to;if(f<0||f>=snap.gate_count||t<0||t>=snap.gate_count)continue;double ax=canvas_x(app,snap.gates[f].x),ay=canvas_y(app,snap.gates[f].y),bx=canvas_x(app,snap.gates[t].x),by=canvas_y(app,snap.gates[t].y),dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy,u=len?std::clamp(((x-ax)*dx+(y-ay)*dy)/len,0.0,1.0):0.0,ex=x-(ax+u*dx),ey=y-(ay+u*dy),dist=ex*ex+ey*ey;if(dist<best){best=dist;wire_hit=i;}}if(wire_hit>=0){app->selected_wire=wire_hit;app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);set_status(app,L"Wire selected. Press Delete to disconnect it.");InvalidateRect(hwnd,nullptr,FALSE);}else{app->selected_wire=-1;app->mouse_pan_active=true;SetCapture(hwnd);}}
         }
         return 0;
@@ -457,13 +458,19 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             if(dx||dy){
                 app->mouse_pan_moved=true;
                 if(app->mouse_gate_drag_active&&app->selected_gate>=0){
-                    int gx=(int)std::lround(dx/(2.0*app->zoom)),gy=(int)std::lround(dy/(2.0*app->zoom));
-                    if(gx||gy){std::lock_guard<std::mutex> l(app->sim_mutex);for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate)cs_move_gate(&app->sim,i,app->snapshot.gates[i].x+gx,app->snapshot.gates[i].y+gy);cs_render_snapshot_capture(&app->sim,&app->snapshot);}
+                    /* Absolute anchor-based movement avoids cumulative rounding drift. */
+                    int gx=(int)std::lround((x-app->gate_drag_anchor.x)/(2.0*app->zoom));
+                    int gy=(int)std::lround((y-app->gate_drag_anchor.y)/(2.0*app->zoom));
+                    std::lock_guard<std::mutex> l(app->sim_mutex);
+                    for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate)
+                        cs_move_gate(&app->sim,i,app->gate_drag_start_x[i]+gx,app->gate_drag_start_y[i]+gy);
+                    cs_render_snapshot_capture(&app->sim,&app->snapshot);
                 }else{
                     app->view_x=std::clamp(app->view_x-dx,0,4096);app->view_y=std::clamp(app->view_y-dy,0,4096);
                     SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);
+                    app->mouse_down={x,y};
                 }
-                app->mouse_down={x,y};InvalidateRect(hwnd,nullptr,FALSE);
+                InvalidateRect(hwnd,nullptr,FALSE);
             }
             return 0;
         }
