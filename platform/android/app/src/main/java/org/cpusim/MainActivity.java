@@ -45,6 +45,9 @@ public class MainActivity extends Activity {
     private native static void nativeReverse(long p);
     private native static void nativeReset(long p);
     private native static void nativeToggleInput(long p, int index);
+    private native static int nativeInputMode(long p,int gate);
+    private native static int nativeSetInputMode(long p,int gate,int mode);
+    private native static int nativeActivateGateInput(long p,int gate);
     private native static void nativeSetGateInput(long p,int gate,int value);
     private native static String nativeOptimizerReport(long p);
     private native static void nativeSetOptimizationLevel(long p,int level);
@@ -461,9 +464,13 @@ public class MainActivity extends Activity {
                 }else Toast.makeText(MainActivity.this,"Select a source and target gate",Toast.LENGTH_SHORT).show();
                 invalidate();return true;
             });
-            edit.add("Toggle selected input — Change the selected INPUT gate between 0 and 1.").setOnMenuItemClickListener(item->{
+            edit.add("Activate selected input — Toggle changes state; Pulse emits one high tick.").setOnMenuItemClickListener(item->{
                 if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)
-                    nativeSetGateInput(handle,selectedSource,nativeGateValue(handle,selectedSource)==0?1:0);
+                    nativeActivateGateInput(handle,selectedSource);
+                invalidate();return true;
+            });
+            edit.add("Change selected input mode — Switch between Toggle and Pulse.").setOnMenuItemClickListener(item->{
+                if(selectedSource>=0&&nativeGateType(handle,selectedSource)==0){int mode=nativeInputMode(handle,selectedSource);nativeSetInputMode(handle,selectedSource,mode==1?0:1);Toast.makeText(MainActivity.this,mode==1?"Input mode: Toggle":"Input mode: Pulse",Toast.LENGTH_SHORT).show();}
                 invalidate();return true;
             });
             android.view.SubMenu engine=root.addSubMenu("Engine Configuration");
@@ -507,7 +514,7 @@ public class MainActivity extends Activity {
                 case KeyEvent.KEYCODE_DPAD_DOWN:moveSelectionOrCursor(0,1);return true;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
-                    if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)nativeSetGateInput(handle,selectedSource,nativeGateValue(handle,selectedSource)==0?1:0);
+                    if(selectedSource>=0&&selectedSource<nativeGateCount(handle)&&nativeGateType(handle,selectedSource)==0)nativeActivateGateInput(handle,selectedSource);
                     invalidate();return true;
             }
             return super.onKeyDown(keyCode,event);
@@ -590,7 +597,7 @@ public class MainActivity extends Activity {
                 c.drawRoundRect(x-34,y-20,x+34,y+20,7,7,p);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(Color.WHITE);p.setTextSize(12);String label=type>=0&&type<labels.length?labels[type]:"?";
-                c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
+                if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [PULSE]":" [TOGGLE]";c.drawText(label,x-18,y+4,p);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+27,y-13,4,p);
                 if(frame[gi+6]!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
                 if(frame[gi+7]!=0){p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
             }
@@ -657,6 +664,8 @@ public class MainActivity extends Activity {
                     cursorX=Math.round(((x-panX)/zoom)/20f)*20;
                     cursorY=Math.round(((y-panY)/zoom)/20f)*20;
                     showGridContextMenu();
+                }else if(dragGate>=0&&!dragMoved&&nativeGateType(handle,dragGate)==0){
+                    nativeActivateGateInput(handle,dragGate);
                 }else if(dragGate<0&&y>220){
                     int button=(int)((x-4)/53);
                     switch(button){
