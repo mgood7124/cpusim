@@ -10,10 +10,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNI
     cs_memory_set_limit(CS_MEMORY_BUDGET_BYTES);
     CsSim* s = static_cast<CsSim*>(cs_memory_alloc(sizeof(CsSim))); if (!s) return 0;
     new(s) CsSim();
-    cs_init(s);
-    int a=cs_add_gate(s,CS_INPUT,40,90,"A"), b=cs_add_gate(s,CS_INPUT,40,190,"B");
-    int g=cs_add_gate(s,CS_AND,190,140,"AND"), o=cs_add_gate(s,CS_OUTPUT,350,140,"OUT");
-    cs_connect(s,a,g,0); cs_connect(s,b,g,1); cs_connect(s,g,o,0);
+    if(!cs_load_builtin_demo(s)){s->~CsSim();cs_memory_free(s,sizeof(CsSim));return 0;}
     return reinterpret_cast<jlong>(s);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong p){if(p){CsSim*s=sim(p);s->~CsSim();cs_memory_free(s,sizeof(CsSim));}}
