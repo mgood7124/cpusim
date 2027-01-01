@@ -373,7 +373,7 @@ void render(HWND hwnd,HDC dc){
         RECT tag{l+8,t-9,l+std::max(80,110),t+13};fill(dc,tag,rgb(17,24,32));SetBkMode(dc,TRANSPARENT);SetTextColor(dc,rgb(170,205,230));DrawTextW(dc,title,-1,&tag,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
     }
     for(int i=0;i<snap.wire_count;i++){
-        int f=snap.wires[i].from,t=snap.wires[i].to;
+        const CsWire& w=snap.wires[i];int f=w.from,t=w.to;
         if(f>=0&&f<snap.gate_count&&t>=0&&t<snap.gate_count){
             /* Show live signal flow without animation: HIGH is green, LOW is muted grey.
                The color comes from the source gate's current latched logic value. */
