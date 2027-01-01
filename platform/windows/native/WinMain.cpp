@@ -221,7 +221,7 @@ void render(HWND hwnd,HDC dc){
         old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,9,9);
         SelectObject(dc,old);SelectObject(dc,ob);DeleteObject(p);DeleteObject(b);
         wchar_t label[CS_NAME+12]{};for(int q=0;q<CS_NAME&&g.name[q];q++)label[q]=(unsigned char)g.name[q];
-        if(g.type==CS_INPUT){size_t n=std::wcslen(label);std::swprintf(label+n,sizeof(label)/sizeof(label[0])-n,L" [%s]",g.input_mode==CS_INPUT_PULSE?L"PULSE":L"TOGGLE");}if(!label[0])std::swprintf(label,sizeof(label)/sizeof(label[0]),L"%d",type);
+        if(g.type==CS_INPUT){size_t n=std::wcslen(label);std::swprintf(label+n,sizeof(label)/sizeof(label[0])-n,L" [%ls]",g.input_mode==CS_INPUT_PULSE?L"PULSE":L"TOGGLE");}if(!label[0])std::swprintf(label,sizeof(label)/sizeof(label[0]),L"%d",type);
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));DrawTextW(dc,label,-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
     }
     RECT status{0,client.bottom-STATUS_H,client.right,client.bottom};fill(dc,status,rgb(32,40,51));
