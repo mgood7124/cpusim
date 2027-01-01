@@ -188,7 +188,7 @@ static int can_place(int x,int y){
  if(sim.gate_count>=CS_MAX_GATES)return 0;
  for(int i=0;i<sim.gate_count;i++){
   CsGate *g=&sim.gates[i];
-  if(x<g->x+CS_UI_GATE_HALF_WIDTH*2&&x+CS_UI_GATE_HALF_WIDTH*2>g->x&&y<g->y+CS_UI_GATE_HALF_HEIGHT*2&&y+CS_UI_GATE_HALF_HEIGHT*2>g->y)return 0;
+  if(x<g->x+CS_UI_GATE_HALF_WIDTH*2&&x>g->x-CS_UI_GATE_HALF_WIDTH*2&&y<g->y+CS_UI_GATE_HALF_HEIGHT*2&&y>g->y-CS_UI_GATE_HALF_HEIGHT*2)return 0;
  }
  return 1;
 }
@@ -300,18 +300,18 @@ static void render(void){
   }
   for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){int l=render_snapshot.group_bounds[gi][0],t=render_snapshot.group_bounds[gi][1],r=render_snapshot.group_bounds[gi][2],b=render_snapshot.group_bounds[gi][3];int x0=vx(l),y0=vy(t),x1=vx(r),y1=vy(b);line(x0,y0,x1,y0,0x9d7f);line(x1,y0,x1,y1,0x9d7f);line(x1,y1,x0,y1,0x9d7f);line(x0,y1,x0,y0,0x9d7f);}
   if(selected_wire>=0&&(selected_wire>=render_snapshot.wire_count||render_snapshot.wires[selected_wire].from!=selected_wire_from||render_snapshot.wires[selected_wire].to!=selected_wire_to||render_snapshot.wires[selected_wire].input!=selected_wire_pin)){selected_wire=-1;selected_wire_from=selected_wire_to=selected_wire_pin=-1;}
-  for(int i=0;i<render_snapshot.wire_count;i++){CsWire*w=&render_snapshot.wires[i];if(w->from<0||w->from>=render_snapshot.gate_count||w->to<0||w->to>=render_snapshot.gate_count)continue;CsGate*a=&render_snapshot.gates[w->from],*b=&render_snapshot.gates[w->to];int f=render_snapshot.trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));int start_x=vx(a->x+63),start_y=vy(a->y+16);
-   int end_x=vx(b->x-3),end_y=vy(b->y+16+(gate_input_count(b->type)>1?(w->input==0?-8:8):0));
+  for(int i=0;i<render_snapshot.wire_count;i++){CsWire*w=&render_snapshot.wires[i];if(w->from<0||w->from>=render_snapshot.gate_count||w->to<0||w->to>=render_snapshot.gate_count)continue;CsGate*a=&render_snapshot.gates[w->from],*b=&render_snapshot.gates[w->to];int f=render_snapshot.trace_wires[i];unsigned short c=(f&4)?0xf81f:((f&1)?0x7dff:((f&2)?0xfd20:(a->value?0x07e0:0x7bef)));int start_x=vx(a->x+CS_UI_GATE_HALF_WIDTH+3),start_y=vy(a->y);
+   int end_x=vx(b->x-CS_UI_GATE_HALF_WIDTH-3),end_y=vy(b->y+(gate_input_count(b->type)>1?(w->input==0?-8:8):0));
    int mid_x=(start_x+end_x)/2;line(start_x,start_y,mid_x,start_y,c);line(mid_x,start_y,mid_x,end_y,c);line(mid_x,end_y,end_x,end_y,c);}
-  for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short palette[]={CS_UI_RGB565(40,115,190),CS_UI_RGB565(45,155,105),CS_UI_RGB565(120,85,180),CS_UI_RGB565(195,115,35),CS_UI_RGB565(170,145,45),CS_UI_RGB565(180,75,75),CS_UI_RGB565(85,100,180),CS_UI_RGB565(35,135,130),CS_UI_RGB565(65,125,145),CS_UI_RGB565(90,100,110)};unsigned short c=selected_set[i]?CS_UI_RGB565(CS_UI_SELECT_R,CS_UI_SELECT_G,CS_UI_SELECT_B):((f&4)?CS_UI_RGB565(CS_UI_TRACE_ORIGIN_R,CS_UI_TRACE_ORIGIN_G,CS_UI_TRACE_ORIGIN_B):((f&1)?CS_UI_RGB565(CS_UI_TRACE_UP_R,CS_UI_TRACE_UP_G,CS_UI_TRACE_UP_B):((f&2)?CS_UI_RGB565(CS_UI_TRACE_DOWN_R,CS_UI_TRACE_DOWN_G,CS_UI_TRACE_DOWN_B):(g->value?CS_UI_RGB565(34,145,91):palette[g->type>=0&&g->type<=9?g->type:0]))));block(vx(g->x),vy(g->y),(int)(60*view_zoom),(int)(32*view_zoom),c);
+  for(int i=0;i<render_snapshot.gate_count;i++){CsGate*g=&render_snapshot.gates[i];int f=render_snapshot.trace_gates[i];unsigned short palette[]={CS_UI_RGB565(40,115,190),CS_UI_RGB565(45,155,105),CS_UI_RGB565(120,85,180),CS_UI_RGB565(195,115,35),CS_UI_RGB565(170,145,45),CS_UI_RGB565(180,75,75),CS_UI_RGB565(85,100,180),CS_UI_RGB565(35,135,130),CS_UI_RGB565(65,125,145),CS_UI_RGB565(90,100,110)};unsigned short c=selected_set[i]?CS_UI_RGB565(CS_UI_SELECT_R,CS_UI_SELECT_G,CS_UI_SELECT_B):((f&4)?CS_UI_RGB565(CS_UI_TRACE_ORIGIN_R,CS_UI_TRACE_ORIGIN_G,CS_UI_TRACE_ORIGIN_B):((f&1)?CS_UI_RGB565(CS_UI_TRACE_UP_R,CS_UI_TRACE_UP_G,CS_UI_TRACE_UP_B):((f&2)?CS_UI_RGB565(CS_UI_TRACE_DOWN_R,CS_UI_TRACE_DOWN_G,CS_UI_TRACE_DOWN_B):(g->value?CS_UI_RGB565(34,145,91):palette[g->type>=0&&g->type<=9?g->type:0]))));block(vx(g->x-CS_UI_GATE_HALF_WIDTH),vy(g->y-CS_UI_GATE_HALF_HEIGHT),(int)(60*view_zoom),(int)(32*view_zoom),c);
    /* Pin sockets use the same blue-input/orange-output convention as Windows. */
-   for(int pin=0;pin<gate_input_count(g->type);pin++){int py=g->y+16+(gate_input_count(g->type)>1?(pin==0?-8:8):0);block(vx(g->x-3),vy(py-3),6,6,CS_UI_RGB565(CS_UI_INPUT_PIN_R,CS_UI_INPUT_PIN_G,CS_UI_INPUT_PIN_B));}
-   if(g->type!=CS_OUTPUT)block(vx(g->x+57),vy(g->y+13),6,6,CS_UI_RGB565(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B));
+   for(int pin=0;pin<gate_input_count(g->type);pin++){int py=g->y+16+(gate_input_count(g->type)>1?(pin==0?-8:8):0);block(vx(g->x-CS_UI_GATE_HALF_WIDTH-6),vy(py-3),6,6,CS_UI_RGB565(CS_UI_INPUT_PIN_R,CS_UI_INPUT_PIN_G,CS_UI_INPUT_PIN_B));}
+   if(g->type!=CS_OUTPUT)block(vx(g->x+CS_UI_GATE_HALF_WIDTH+3),vy(g->y-3),6,6,CS_UI_RGB565(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B));
   }
   placement_valid=can_place(cursor_x,cursor_y);
-  ghost_block(vx(cursor_x),vy(cursor_y),(int)(60*view_zoom),(int)(32*view_zoom),placement_valid?0x07e0:0xf800,96);
-  line(vx(cursor_x+30),vy(cursor_y-5),vx(cursor_x+30),vy(cursor_y+37),0xffff);
-  line(vx(cursor_x-5),vy(cursor_y+16),vx(cursor_x+65),vy(cursor_y+16),0xffff);
+  ghost_block(vx(cursor_x-CS_UI_GATE_HALF_WIDTH),vy(cursor_y-CS_UI_GATE_HALF_HEIGHT),(int)(60*view_zoom),(int)(32*view_zoom),placement_valid?0x07e0:0xf800,96);
+  line(vx(cursor_x),vy(cursor_y-21),vx(cursor_x),vy(cursor_y+21),0xffff);
+  line(vx(cursor_x-35),vy(cursor_y),vx(cursor_x+35),vy(cursor_y),0xffff);
   /* Flush the GPU scene before the CPU debug-font overlay. */
   gu_finish_geometry();
   for(int gi=0;gi<render_snapshot.group_count;gi++)if(render_snapshot.groups[gi].active&&render_snapshot.group_bounds_valid[gi]){
@@ -407,12 +407,12 @@ static void backspace(void){size_t n=strlen(edit_name);if(n)edit_name[n-1]=0;}
 static void clear_selection(void){for(int i=0;i<CS_MAX_GATES;i++)selected_set[i]=0;selected=-1;}
 static void select_at_cursor(void){
  clear_selection();
- for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(cursor_x>=g->x&&cursor_x<g->x+CS_UI_GATE_HALF_WIDTH*2&&cursor_y>=g->y&&cursor_y<g->y+CS_UI_GATE_HALF_HEIGHT*2){selected=i;selected_set[i]=1;break;}}
+ for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(cursor_x>=g->x-CS_UI_GATE_HALF_WIDTH&&cursor_x<g->x+CS_UI_GATE_HALF_WIDTH&&cursor_y>=g->y-CS_UI_GATE_HALF_HEIGHT&&cursor_y<g->y+CS_UI_GATE_HALF_HEIGHT){selected=i;selected_set[i]=1;break;}}
 }
 static void area_select(void){
  int l=area_x<cursor_x?area_x:cursor_x,r=area_x>cursor_x?area_x:cursor_x;
  int t=area_y<cursor_y?area_y:cursor_y,b=area_y>cursor_y?area_y:cursor_y;clear_selection();
- for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(g->x>=l&&g->x+CS_UI_GATE_HALF_WIDTH*2<=r&&g->y>=t&&g->y+CS_UI_GATE_HALF_HEIGHT*2<=b){selected_set[i]=1;selected=i;}}
+ for(int i=0;i<sim.gate_count;i++){CsGate*g=&sim.gates[i];if(g->x-CS_UI_GATE_HALF_WIDTH>=l&&g->x+CS_UI_GATE_HALF_WIDTH<=r&&g->y-CS_UI_GATE_HALF_HEIGHT>=t&&g->y+CS_UI_GATE_HALF_HEIGHT<=b){selected_set[i]=1;selected=i;}}
 }
 static void copy_selection(void){
  int *map=ui_gate_map;int minx=0,miny=0,first=1;for(int i=0;i<CS_MAX_GATES;i++)map[i]=-1;clip_count=clip_wires=0;
@@ -428,7 +428,7 @@ static void paste_selection(void){
  for(int i=0;i<clip_count;i++){
   int x=cursor_x+clip_gates[i].x,y=cursor_y+clip_gates[i].y,t=clip_gates[i].type;
   if(x<-32768||x>32767||y<-32768||y>32767||t<CS_INPUT||t>CS_CUSTOM||!can_place(x,y))return;
-  for(int j=0;j<i;j++){int ox=cursor_x+clip_gates[j].x,oy=cursor_y+clip_gates[j].y;if(x<ox+CS_UI_GATE_HALF_WIDTH*2&&x+CS_UI_GATE_HALF_WIDTH*2>ox&&y<oy+CS_UI_GATE_HALF_HEIGHT*2&&y+CS_UI_GATE_HALF_HEIGHT*2>oy)return;}
+  for(int j=0;j<i;j++){int ox=cursor_x+clip_gates[j].x,oy=cursor_y+clip_gates[j].y;if(x<ox+CS_UI_GATE_HALF_WIDTH*2&&x>ox-CS_UI_GATE_HALF_WIDTH*2&&y<oy+CS_UI_GATE_HALF_HEIGHT*2&&y>oy-CS_UI_GATE_HALF_HEIGHT*2)return;}
  }
  for(int i=0;i<clip_wires;i++)if(clip_from[i]<0||clip_from[i]>=clip_count||clip_to[i]<0||clip_to[i]>=clip_count||(clip_pin[i]!=0&&clip_pin[i]!=1))return;
  clear_selection();
@@ -652,7 +652,7 @@ int main(void){
     if(dx||dy){
      for(int i=0;i<sim.gate_count;i++)if(selected_set[i])for(int j=0;j<sim.gate_count;j++)if(!selected_set[j]){
       int nx=sim.gates[i].x+dx,ny=sim.gates[i].y+dy,gx=sim.gates[j].x,gy=sim.gates[j].y;
-      if(nx<gx+CS_UI_GATE_HALF_WIDTH*2&&nx+CS_UI_GATE_HALF_WIDTH*2>gx&&ny<gy+CS_UI_GATE_HALF_HEIGHT*2&&ny+CS_UI_GATE_HALF_HEIGHT*2>gy)ok=0;
+      if(nx<gx+CS_UI_GATE_HALF_WIDTH*2&&nx>gx-CS_UI_GATE_HALF_WIDTH*2&&ny<gy+CS_UI_GATE_HALF_HEIGHT*2&&ny>gy-CS_UI_GATE_HALF_HEIGHT*2)ok=0;
      }
      if(ok)for(int i=0;i<sim.gate_count;i++)if(selected_set[i])cs_move_gate(&sim,i,sim.gates[i].x+dx,sim.gates[i].y+dy);
      cursor_x+=dx;cursor_y+=dy;
