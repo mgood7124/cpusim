@@ -575,11 +575,11 @@ void render(HWND hwnd,HDC dc){
     wchar_t metrics[512]{};
     const int available_width=std::max(0,(int)client.right-20);
     if(available_width<460){
-        std::swprintf(metrics,std::size(metrics),L"T:%llu  %.0f TPS  G:%d W:%d  |  %s",snap.ticks,app->current_tps,snap.gate_count,snap.wire_count,app->status.c_str());
+        std::swprintf(metrics,(sizeof(metrics)/sizeof(metrics[0])),L"T:%llu  %.0f TPS  G:%d W:%d  |  %s",snap.ticks,app->current_tps,snap.gate_count,snap.wire_count,app->status.c_str());
     }else if(available_width<900){
-        std::swprintf(metrics,std::size(metrics),L"Ticks: %llu   TPS: %.0f   Gates: %d   Wires: %d   |  %s",snap.ticks,app->current_tps,snap.gate_count,snap.wire_count,app->status.c_str());
+        std::swprintf(metrics,(sizeof(metrics)/sizeof(metrics[0])),L"Ticks: %llu   TPS: %.0f   Gates: %d   Wires: %d   |  %s",snap.ticks,app->current_tps,snap.gate_count,snap.wire_count,app->status.c_str());
     }else{
-        std::swprintf(metrics,std::size(metrics),L"Ticks: %llu   TPS: %.0f   Avg TPS: %.0f   Gates: %d   Wires: %d   Memory: %.1f / %.0f MiB (peak %.1f MiB)   |  %s",snap.ticks,app->current_tps,app->average_tps,snap.gate_count,snap.wire_count,mem.current_bytes/1048576.0,mem.limit_bytes/1048576.0,mem.peak_bytes/1048576.0,app->status.c_str());
+        std::swprintf(metrics,(sizeof(metrics)/sizeof(metrics[0])),L"Ticks: %llu   TPS: %.0f   Avg TPS: %.0f   Gates: %d   Wires: %d   Memory: %.1f / %.0f MiB (peak %.1f MiB)   |  %s",snap.ticks,app->current_tps,app->average_tps,snap.gate_count,snap.wire_count,mem.current_bytes/1048576.0,mem.limit_bytes/1048576.0,mem.peak_bytes/1048576.0,app->status.c_str());
     }
     HFONT status_font=CreateFontW(-12,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
     HGDIOBJ previous_font=SelectObject(dc,status_font);
