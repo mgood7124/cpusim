@@ -36,9 +36,20 @@ static Glyph*get_glyph(CsFontSystem*s,uint32_t cp,uint8_t*face_out){
   Glyph g={};g.id=id;g.cp=cp;g.face=fi;make_sdf(g,b,s->padding);if(s->faces[fi].release_bitmap)s->faces[fi].release_bitmap(s->faces[fi].user,&b);s->cache.push_back(g);*face_out=fi;return &s->cache.back();
  }return 0;
 }
+static Glyph*get_glyph_id(CsFontSystem*s,uint32_t id,uint8_t face){
+ if(face>=s->count||!id)return 0;
+ for(size_t k=0;k<s->cache.size();k++)if(s->cache[k].id==id&&s->cache[k].face==face)return &s->cache[k];
+ CsFontBitmap b={};if(!s->faces[face].rasterize(s->faces[face].user,id,s->height,&b)||!b.pixels||b.width<=0||b.height<=0){if(s->faces[face].release_bitmap)s->faces[face].release_bitmap(s->faces[face].user,&b);return 0;}
+ Glyph g={};g.id=id;g.cp=0xffffffffu;g.face=face;make_sdf(g,b,s->padding);if(s->faces[face].release_bitmap)s->faces[face].release_bitmap(s->faces[face].user,&b);s->cache.push_back(g);return &s->cache.back();
+}
 extern "C" int cs_font_draw_utf8(CsFontSystem*s,const char*t,int n,float x,float baseline,float scale,CsFontDrawSdfFn draw,void*u){
- if(!s||!t||n<0||!draw||scale<=0)return 0;int offset=0,count=0;uint32_t cp;
- while(cs_font_utf8_next(t,n,&offset,&cp)){uint8_t face=0;Glyph*g=get_glyph(s,cp,&face);if(!g){x+=s->height*.5f*scale;continue;}
+ if(!s||!t||n<0||!draw||scale<=0)return 0;int count=0;
+ if(s->shaper){std::vector<CsFontShapedGlyph> shaped(8192);int total=s->shaper(s->shape_user,t,n,s->faces,s->count,shaped.data(),(uint32_t)shaped.size());if(total<0)return 0;if(total>(int)shaped.size())return 0;
+  for(int i=0;i<total;i++){const CsFontShapedGlyph&sg=shaped[i];Glyph*g=get_glyph_id(s,sg.glyph_id,sg.face_index);if(!g)continue;
+   float w=g->w*scale,h=g->h*scale;draw(u,g->sdf.data(),g->w,g->h,g->w,x+(g->bx+sg.offset_x)*scale,baseline-(g->by+sg.offset_y)*scale,w,h,0.08f*scale);x+=sg.advance_x*scale;baseline-=sg.advance_y*scale;count++;
+  }return count;
+ }
+ int offset=0;uint32_t cp;while(cs_font_utf8_next(t,n,&offset,&cp)){uint8_t face=0;Glyph*g=get_glyph(s,cp,&face);if(!g){x+=s->height*.5f*scale;continue;}
   float w=g->w*scale,h=g->h*scale;draw(u,g->sdf.data(),g->w,g->h,g->w,x+g->bx*scale,baseline-g->by*scale,w,h,0.08f*scale);x+=g->advance*scale;count++;
  }return count;
 }
