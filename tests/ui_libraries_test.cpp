@@ -1,0 +1,23 @@
+#include "cpusim_input.h"
+#include "cpusim_vector.h"
+#include <cassert>
+struct DrawCount { int lines,rects,circles,clips; CsVec2 last; };
+static void line(void*u,CsVec2 a,CsVec2,CsColor,float){DrawCount*d=(DrawCount*)u;d->lines++;d->last=a;}
+static void rect_cb(void*u,CsRect,CsVectorStyle){((DrawCount*)u)->rects++;}
+static void circle_cb(void*u,CsVec2,float,CsVectorStyle){((DrawCount*)u)->circles++;}
+static void clip_cb(void*u,CsRect,int){((DrawCount*)u)->clips++;}
+int main(){
+ CsInputContext*in=cs_input_create();assert(in);
+ CsInputEvent e={};e.type=CS_INPUT_POINTER_DOWN;e.device=CS_DEVICE_TOUCH;e.code=CS_BUTTON_PRIMARY;e.x=23;e.y=42;
+ assert(cs_input_push(in,&e));CsInputEvent out={};assert(cs_input_poll(in,&out));assert(cs_input_dispatch(in,&out));
+ CsInputState state={};assert(cs_input_state(in,&state));assert(state.pointer_down&&state.pointer_x==23&&state.pointer_y==42);
+ e={};e.type=CS_INPUT_FOCUS;e.value=0;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!state.focused&&!state.pointer_down);
+ e={};e.type=CS_INPUT_ROTATE;e.value=1;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state)&&state.orientation==1);
+ cs_input_destroy(in);
+ DrawCount count={};CsVectorBackend backend={};backend.user=&count;backend.line=line;backend.rect=rect_cb;backend.circle=circle_cb;backend.clip=clip_cb;
+ CsVectorCanvas*v=cs_vector_create(&backend);assert(v);cs_vector_set_transform(v,2,3,10,20,0,0);
+ CsColor color={255,255,255,255};cs_vector_line(v,{1,2},{3,4},color,1);assert(count.lines==1&&count.last.x==12&&count.last.y==26);
+ CsVectorStyle style={};cs_vector_rect(v,{0,0,10,10},style);cs_vector_circle(v,{2,3},4,style);cs_vector_clip(v,{0,0,5,5},1);
+ assert(count.rects==1&&count.circles==1&&count.clips==1);cs_vector_destroy(v);
+ return 0;
+}
