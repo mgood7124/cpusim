@@ -40,8 +40,9 @@
 #define CS_UI_OUTPUT_PIN_R 245
 #define CS_UI_OUTPUT_PIN_G 165
 #define CS_UI_OUTPUT_PIN_B 55
-#define CS_UI_GATE_HALF_WIDTH 30
-#define CS_UI_GATE_HALF_HEIGHT 16
+/* Gate bodies occupy whole 24-unit grid cells: 72x24 screen units. */
+#define CS_UI_GATE_HALF_WIDTH 36
+#define CS_UI_GATE_HALF_HEIGHT 12
 #define CS_UI_GATE_CORNER_RADIUS 9
 #define CS_UI_PIN_RADIUS 6
 #define CS_UI_GRID_SPACING 24
