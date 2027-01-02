@@ -19,10 +19,10 @@ typedef enum CsInputSource { CS_SOURCE_NONE=0,CS_SOURCE_KEYBOARD=1,CS_SOURCE_FIN
 typedef enum CsInputButton {
  CS_BUTTON_PRIMARY=1,CS_BUTTON_SECONDARY,CS_BUTTON_MIDDLE,CS_BUTTON_ACCEPT,CS_BUTTON_BACK,
  CS_BUTTON_MENU,CS_BUTTON_DPAD_UP,CS_BUTTON_DPAD_DOWN,CS_BUTTON_DPAD_LEFT,CS_BUTTON_DPAD_RIGHT,
- CS_BUTTON_SHOULDER_L,CS_BUTTON_SHOULDER_R,CS_BUTTON_START,CS_BUTTON_SELECT
+ CS_BUTTON_SHOULDER_L,CS_BUTTON_SHOULDER_R,CS_BUTTON_START,CS_BUTTON_SELECT,CS_BUTTON_TRIANGLE
 } CsInputButton;
 typedef enum CsInputKey {
- CS_KEY_LEFT=37,CS_KEY_RIGHT=39,CS_KEY_UP=38,CS_KEY_DOWN=40,CS_KEY_ENTER=13,CS_KEY_ESCAPE=27,CS_KEY_SPACE=32,CS_KEY_BACKSPACE=8
+ CS_KEY_LEFT=37,CS_KEY_RIGHT=39,CS_KEY_UP=38,CS_KEY_DOWN=40,CS_KEY_ENTER=13,CS_KEY_ESCAPE=27,CS_KEY_SPACE=32,CS_KEY_BACKSPACE=8,CS_KEY_SLASH=191
 } CsInputKey;
 typedef enum CsInputGesture {
  CS_GESTURE_NONE=0,CS_GESTURE_TAP,CS_GESTURE_TWO_FINGER_TAP,CS_GESTURE_LONG_PRESS,
@@ -46,6 +46,8 @@ typedef struct CsInputState {
  int32_t gesture_dx,gesture_dy;
  float gesture_scale,gesture_rotation;
  uint32_t finger_buttons;
+ uint64_t enter_down_timestamp;
+ uint8_t enter_long_press_fired;
 } CsInputState;
 typedef struct CsInputContext CsInputContext;
 CsInputContext* cs_input_create(void);
@@ -63,6 +65,10 @@ int cs_input_gamepad_button(CsInputContext*,uint32_t button,int down,uint64_t ti
 /* Convenience constructors for platform adapters. */
 int cs_input_finger_gesture(CsInputContext*,uint32_t gesture,uint32_t contacts,
  int32_t x,int32_t y,int32_t dx,int32_t dy,float scale,float rotation,uint64_t timestamp);
+/* Call from the platform event loop to recognize a held Enter as a long press.
+   The default threshold is CS_INPUT_LONG_PRESS_MS. */
+#define CS_INPUT_LONG_PRESS_MS 500
+int cs_input_advance_time(CsInputContext*,uint64_t timestamp);
 #ifdef __cplusplus
 }
 #endif
