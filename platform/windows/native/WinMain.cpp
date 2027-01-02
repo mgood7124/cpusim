@@ -695,8 +695,14 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
                     int gx=(int)std::lround((x-app->gate_drag_anchor.x)/(2.0*app->zoom));
                     int gy=(int)std::lround((y-app->gate_drag_anchor.y)/(2.0*app->zoom));
                     std::lock_guard<std::mutex> l(app->sim_mutex);
-                    for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate)
-                        cs_move_gate(&app->sim,i,app->gate_drag_start_x[i]+gx,app->gate_drag_start_y[i]+gy);
+                    int move_ids[CS_MAX_GATES],move_x[CS_MAX_GATES],move_y[CS_MAX_GATES],move_count=0;
+                    for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate){
+                        move_ids[move_count]=i;move_x[move_count]=app->gate_drag_start_x[i]+gx;move_y[move_count]=app->gate_drag_start_y[i]+gy;move_count++;
+                    }
+                    /* Move a selection as one layout transaction so selected
+                       nodes can move through one another's old positions, but
+                       the final arrangement can never overlap. */
+                    cs_move_gates(&app->sim,move_ids,move_x,move_y,move_count);
                     cs_render_snapshot_capture(&app->sim,&app->snapshot);
                 }else{
                     app->view_x=std::clamp(app->view_x-dx,0,4096);app->view_y=std::clamp(app->view_y-dy,0,4096);
