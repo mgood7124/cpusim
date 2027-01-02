@@ -30,7 +30,9 @@ int cs_font_resolve_glyph(CsFontSystem*,uint32_t codepoint,uint32_t*glyph_id,uin
 int cs_font_draw_utf8(CsFontSystem*,const char*text,int length,float x,float baseline,float scale,CsFontDrawSdfFn,void*);
 /* Visibility is tested from metrics before a cache miss can rasterize/generate SDF. */
 int cs_font_draw_utf8_visible(CsFontSystem*,const char*text,int length,float x,float baseline,float scale,CsFontGlyphVisibleFn,CsFontDrawSdfFn,void*);
-/* Draw within max_width font-space units, replacing a truncated suffix with U+2026 (or three periods when unavailable). UTF-8 boundaries are preserved. */
+/* Return the next extended grapheme-cluster boundary; offset is advanced in UTF-8 bytes. Uses Unicode UAX #29. */
+int cs_font_grapheme_next(const char*text,int length,int*offset);
+/* Draw within max_width font-space units, replacing a truncated suffix with U+2026 (or three periods when unavailable). Truncation never splits an extended grapheme cluster. */
 int cs_font_draw_utf8_ellipsis(CsFontSystem*,const char*text,int length,float x,float baseline,float scale,float max_width,CsFontGlyphVisibleFn,CsFontDrawSdfFn,void*);
 int cs_font_measure_utf8(CsFontSystem*,const char*text,int length,float*advance);
 /* Metrics-only measurement; returns 0 if a face cannot provide outline metrics. */
