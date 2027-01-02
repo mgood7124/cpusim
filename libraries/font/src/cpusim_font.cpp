@@ -29,6 +29,7 @@ extern "C" CsFontSystem*cs_font_create(const CsFontFace*f,int h,int p){if(!f||!f
 extern "C" void cs_font_destroy(CsFontSystem*s){delete s;}
 extern "C" int cs_font_add_fallback(CsFontSystem*s,const CsFontFace*f){if(!s||!f||!f->glyph_index||!f->rasterize||s->count>=CS_FONT_MAX_FALLBACKS+1)return 0;s->faces[s->count++]=*f;return 1;}
 extern "C" void cs_font_set_shaper(CsFontSystem*s,CsFontShapeFn fn,void*u){if(s){s->shaper=fn;s->shape_user=u;}}
+extern "C" int cs_font_resolve_glyph(CsFontSystem*s,uint32_t cp,uint32_t*out_id,uint8_t*out_face){if(!s||!out_id||!out_face)return 0;for(uint8_t fi=0;fi<s->count;fi++){uint32_t id=s->faces[fi].glyph_index(s->faces[fi].user,cp);if(id){*out_id=id;*out_face=fi;return 1;}}return 0;}
 static Glyph*get_glyph(CsFontSystem*s,uint32_t cp,uint8_t*face_out){
  for(uint8_t fi=0;fi<s->count;fi++){uint32_t id=s->faces[fi].glyph_index(s->faces[fi].user,cp);if(!id)continue;
   for(size_t k=0;k<s->cache.size();k++)if(s->cache[k].cp==cp&&s->cache[k].face==fi){*face_out=fi;return &s->cache[k];}
