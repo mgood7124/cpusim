@@ -6,7 +6,7 @@
 #else
 #define API extern "C"
 #endif
-struct NativeSim { CsSim sim; CsRenderSnapshot snapshot; std::mutex mutex; };
+struct NativeSim { CsSim sim; CsRenderSnapshot snapshot; std::mutex mutex; NativeSim* parent=nullptr; int parent_instance=-1; };
 API void* cpusim_create(){
  NativeSim* n=new(std::nothrow) NativeSim();
  if(!n)return nullptr;
