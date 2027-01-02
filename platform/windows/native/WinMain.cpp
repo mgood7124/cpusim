@@ -106,11 +106,13 @@ uint64_t input_timestamp(){
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 void submit_native_input(App* a,const CsInputEvent& event){
+    if(a&&a->input)cs_input_push(a->input,&event);
+}
+void drain_native_input(App* a){
     if(!a||!a->input)return;
-    cs_input_push(a->input,&event);
     CsInputEvent queued{};
     while(cs_input_poll(a->input,&queued))cs_input_dispatch(a->input,&queued);
-    cs_input_advance_time(a->input,event.timestamp);
+    cs_input_advance_time(a->input,input_timestamp());
 }
 void native_pointer_event(App* a,uint32_t type,uint32_t device,uint32_t pointer,
                           int x,int y,uint32_t button=0){
@@ -828,7 +830,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_CREATE:{ SetTimer(hwnd,TIMER_FRAME,33,nullptr); SetTimer(hwnd,TIMER_METRICS,500,nullptr); app->android_rotate_button=CreateWindowW(L"BUTTON",L"Rotate device",WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON,0,0,112,26,hwnd,(HMENU)ID_ANDROID_ROTATE,GetModuleHandleW(nullptr),nullptr); ShowWindow(app->android_rotate_button,SW_HIDE); app->android_fold_button=CreateWindowW(L"BUTTON",L"Unfold",WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON,0,0,88,26,hwnd,(HMENU)ID_ANDROID_FOLD,GetModuleHandleW(nullptr),nullptr); ShowWindow(app->android_fold_button,SW_HIDE); GESTURECONFIG gestures[2]{};gestures[0].dwID=GID_TWOFINGERTAP;gestures[0].dwWant=GC_TWOFINGERTAP;gestures[1].dwID=GID_PAN;gestures[1].dwWant=GC_PAN;SetGestureConfig(hwnd,0,2,gestures,sizeof(GESTURECONFIG));return 0; }
     case WM_PAINT:{PAINTSTRUCT ps{};HDC dc=BeginPaint(hwnd,&ps);RECT r{};GetClientRect(hwnd,&r);HDC back=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,std::max<LONG>(1,r.right),std::max<LONG>(1,r.bottom));HGDIOBJ prior=SelectObject(back,bitmap);render(hwnd,back);BitBlt(dc,0,0,r.right,r.bottom,back,0,0,SRCCOPY);SelectObject(back,prior);DeleteObject(bitmap);DeleteDC(back);EndPaint(hwnd,&ps);return 0;}
     case WM_ERASEBKGND:return 1;
-    case WM_TIMER: if(wp==TIMER_METRICS){auto now=std::chrono::steady_clock::now();auto ticks=app->ticks.load();unsigned long long delta=ticks>=app->metric_last_ticks?ticks-app->metric_last_ticks:ticks;double elapsed=std::chrono::duration<double>(now-app->metric_last_time).count();if(elapsed>0)app->current_tps=delta/elapsed;app->metric_accumulated_ticks+=delta;double total=std::chrono::duration<double>(now-app->metric_start_time).count();app->average_tps=total>0?app->metric_accumulated_ticks/total:0;app->metric_last_ticks=ticks;app->metric_last_time=now;InvalidateRect(hwnd,nullptr,FALSE);return 0;} if(wp==TIMER_LONG_PRESS){ cs_input_advance_time(app->input,input_timestamp());KillTimer(hwnd,TIMER_LONG_PRESS); auto& t=app->touch[0]; if(t.active&&!t.moved&&!app->long_press_fired&&GetTickCount()-t.started>=600){ app->long_press_fired=true;app->suppress_touch_click=true;show_context_menu(hwnd,t.start); } return 0; } InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    case WM_TIMER: drain_native_input(app); if(wp==TIMER_METRICS){auto now=std::chrono::steady_clock::now();auto ticks=app->ticks.load();unsigned long long delta=ticks>=app->metric_last_ticks?ticks-app->metric_last_ticks:ticks;double elapsed=std::chrono::duration<double>(now-app->metric_last_time).count();if(elapsed>0)app->current_tps=delta/elapsed;app->metric_accumulated_ticks+=delta;double total=std::chrono::duration<double>(now-app->metric_start_time).count();app->average_tps=total>0?app->metric_accumulated_ticks/total:0;app->metric_last_ticks=ticks;app->metric_last_time=now;InvalidateRect(hwnd,nullptr,FALSE);return 0;} if(wp==TIMER_LONG_PRESS){ KillTimer(hwnd,TIMER_LONG_PRESS); auto& t=app->touch[0]; if(t.active&&!t.moved&&!app->long_press_fired&&GetTickCount()-t.started>=600){ app->long_press_fired=true;app->suppress_touch_click=true;show_context_menu(hwnd,t.start); } return 0; } InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+2:{std::unique_ptr<std::wstring> value((std::wstring*)lp);if(value)set_status(app,*value);return 0;}
     case WM_LBUTTONDOWN:{
