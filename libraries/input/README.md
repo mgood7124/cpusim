@@ -35,3 +35,15 @@ Supported gesture classifications are tap, two-finger tap, long press, pan, pinc
 - Cancel all active contacts on focus loss or platform cancellation.
 - Keep keyboard focus/navigation independent from finger hit-testing.
 - Use the same hit targets and actions across platforms; only the platform adapter should translate native events.
+
+## Triangle / long-press mapping
+
+The Triangle action is the shared long-press action:
+
+| Input | Logical action |
+| --- | --- |
+| Two-finger tap | Finger long press / Triangle |
+| Forward-slash key (/) | Finger long press / Triangle while held |
+| Enter held for at least 500 ms | Finger long press / Triangle; Enter still provides primary activation |
+ 
+Two-finger tap is normalized to `CS_GESTURE_LONG_PRESS` while retaining its two-contact count. Slash emits the same long-press action and holds the Triangle action until key-up. Enter remains a primary click immediately; the platform event loop calls `cs_input_advance_time` with its monotonic timestamp so a hold of 500 ms or more additionally emits the long-press/Triangle action. A short Enter press remains an ordinary click.
