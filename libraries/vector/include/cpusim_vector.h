@@ -15,7 +15,7 @@ typedef struct CsVectorCanvas CsVectorCanvas;
 typedef struct CsVectorTextMetrics { float width,ascent,descent; } CsVectorTextMetrics;
 #define CS_VECTOR_DEBUG_MAX_LAYOUT_BOXES 256
 #define CS_VECTOR_DEBUG_MAX_DRAWS 2048
-typedef struct CsVectorDebugStats { uint32_t layout_boxes,draw_calls,overdraw_pairs; uint32_t text_commands,text_commands_culled,glyphs_considered,glyphs_culled,glyphs_submitted; } CsVectorDebugStats;
+typedef struct CsVectorDebugStats { uint32_t layout_boxes,draw_calls,overdraw_pairs; uint32_t text_commands,glyphs_considered,glyphs_culled,glyphs_submitted; } CsVectorDebugStats;
 CsVectorCanvas* cs_vector_create(const CsVectorBackend*); void cs_vector_destroy(CsVectorCanvas*);
 void cs_vector_set_transform(CsVectorCanvas*,float,float,float,float,float,float);
 void cs_vector_begin(CsVectorCanvas*); void cs_vector_end(CsVectorCanvas*);
