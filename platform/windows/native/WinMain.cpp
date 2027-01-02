@@ -655,7 +655,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         if(app->input_rewire_active&&(wp&MK_LBUTTON)){
             int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);app->input_rewire_cursor={x,y};
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
-            int target=-1,input=-1;if(find_input_pin(app,snap,x,y,target,input)&&!(target==app->input_rewire_original.to&&input==app->input_rewire_original.input)){app->input_rewire_target=target;app->input_rewire_target_input=input;}else{app->input_rewire_target=-1;app->input_rewire_target_input=-1;}
+            int target=-1,input=-1;if(find_input_pin(app,snap,x,y,target,input)){app->input_rewire_target=target;app->input_rewire_target_input=input;}else{app->input_rewire_target=-1;app->input_rewire_target_input=-1;}
             InvalidateRect(hwnd,nullptr,FALSE);return 0;
         }
         if(app->connection_drag_active&&(wp&MK_LBUTTON)){
