@@ -410,6 +410,42 @@ void preset(HWND hwnd,int p){
 }
 int canvas_x(const App* a,int world){return 80+(int)std::lround(world*2.0*a->zoom)-a->view_x;}
 int canvas_y(const App* a,int world){return TOOLBAR_H+45+(int)std::lround(world*2.0*a->zoom)-a->view_y;}
+POINT zoom_selection_anchor(HWND hwnd){
+    RECT client{};GetClientRect(hwnd,&client);
+    CsRenderSnapshot snap{};{std::lock_guard<std::mutex> lock(app->sim_mutex);snap=app->snapshot;}
+    double sx=0,sy=0;int count=0;
+    for(int i=0;i<snap.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate){
+        sx+=canvas_x(app,snap.gates[i].x);sy+=canvas_y(app,snap.gates[i].y);count++;
+    }
+    if(count)return {(int)std::lround(sx/count),(int)std::lround(sy/count)};
+    if(app->selected_wire>=0&&app->selected_wire<snap.wire_count){
+        CsWireRoute route{};if(cs_wire_route(&snap,app->selected_wire,&route)&&route.count){
+            const int mid=route.count/2;
+            return {canvas_x(app,route.points[mid].x),canvas_y(app,route.points[mid].y)};
+        }
+    }
+    return {client.right/2,(TOOLBAR_H+client.bottom-STATUS_H)/2};
+}
+void zoom_at(HWND hwnd,double factor,POINT anchor){
+    const double old_zoom=app->zoom;
+    const double new_zoom=std::clamp(old_zoom*factor,0.25,3.0);
+    if(std::abs(new_zoom-old_zoom)<1e-9)return;
+    /* Preserve the world coordinate under the chosen screen anchor. */
+    const double world_x=(anchor.x-80.0+app->view_x)/(2.0*old_zoom);
+    const double world_y=(anchor.y-TOOLBAR_H-45.0+app->view_y)/(2.0*old_zoom);
+    app->zoom=new_zoom;
+    app->view_x=(int)std::lround(80.0+world_x*2.0*new_zoom-anchor.x);
+    app->view_y=(int)std::lround(TOOLBAR_H+45.0+world_y*2.0*new_zoom-anchor.y);
+    app->view_x=std::clamp(app->view_x,-4096,8192);
+    app->view_y=std::clamp(app->view_y,-4096,8192);
+    SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;
+    si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);
+    si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);
+    InvalidateRect(hwnd,nullptr,FALSE);
+}
+void zoom_to_selection_or_center(HWND hwnd,double factor){
+    zoom_at(hwnd,factor,zoom_selection_anchor(hwnd));
+}
 bool rect_intersects(const RECT& a,const RECT& b){return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;}
 int gate_hit_radius_x(const App* a){return std::max(18,(int)std::lround(34*a->zoom));}
 int gate_hit_radius_y(const App* a){return std::max(14,(int)std::lround(22*a->zoom));}
@@ -844,7 +880,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
                     cs_move_gates(&app->sim,move_ids,move_x,move_y,move_count);
                     cs_render_snapshot_capture(&app->sim,&app->snapshot);
                 }else{
-                    app->view_x=std::clamp(app->view_x-dx,0,4096);app->view_y=std::clamp(app->view_y-dy,0,4096);
+                    app->view_x=std::clamp(app->view_x-dx,-4096,8192);app->view_y=std::clamp(app->view_y-dy,-4096,8192);
                     SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);
                     app->mouse_down={x,y};
                 }
@@ -893,7 +929,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         }
         InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_KEYDOWN:{bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(ctrl&&wp=='Z'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_UNDO,0),0);return 0;}if(ctrl&&wp=='Y'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_REDO,0),0);return 0;}if(ctrl&&wp=='O'){choose_file(hwnd,false);return 0;}if(ctrl&&wp=='S'){choose_file(hwnd,true);return 0;}if(ctrl&&wp=='N'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_NEW,0),0);return 0;}if(ctrl&&wp=='A'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_SELECT_ALL,0),0);return 0;}if(ctrl&&wp=='C'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_COPY,0),0);return 0;}if(ctrl&&wp=='X'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_CUT,0),0);return 0;}if(ctrl&&wp=='V'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_PASTE,0),0);return 0;}if(ctrl&&wp=='D'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DUPLICATE,0),0);return 0;}if(wp=='+'||wp==VK_ADD){app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp=='-'||wp==VK_SUBTRACT){app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp=='0'){fit_view(hwnd);return 0;}if(wp==VK_DELETE){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DELETE,0),0);return 0;}if(wp==VK_ESCAPE){app->selected_gate=-1;app->selected_wire=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,L"Selection cleared.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp==VK_SPACE&&!(lp&(1L<<30))){app->running=!app->running;set_status(app,app->running?L"Running (Space pauses).":L"Paused (Space runs).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}break;}
+    case WM_KEYDOWN:{bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(ctrl&&wp=='Z'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_UNDO,0),0);return 0;}if(ctrl&&wp=='Y'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_REDO,0),0);return 0;}if(ctrl&&wp=='O'){choose_file(hwnd,false);return 0;}if(ctrl&&wp=='S'){choose_file(hwnd,true);return 0;}if(ctrl&&wp=='N'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_NEW,0),0);return 0;}if(ctrl&&wp=='A'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_SELECT_ALL,0),0);return 0;}if(ctrl&&wp=='C'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_COPY,0),0);return 0;}if(ctrl&&wp=='X'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_CUT,0),0);return 0;}if(ctrl&&wp=='V'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_PASTE,0),0);return 0;}if(ctrl&&wp=='D'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DUPLICATE,0),0);return 0;}if(wp=='+'||wp==VK_ADD){zoom_to_selection_or_center(hwnd,1.2);return 0;}if(wp=='-'||wp==VK_SUBTRACT){zoom_to_selection_or_center(hwnd,1.0/1.2);return 0;}if(wp=='0'){fit_view(hwnd);return 0;}if(wp==VK_DELETE){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DELETE,0),0);return 0;}if(wp==VK_ESCAPE){app->selected_gate=-1;app->selected_wire=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,L"Selection cleared.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp==VK_SPACE&&!(lp&(1L<<30))){app->running=!app->running;set_status(app,app->running?L"Running (Space pauses).":L"Paused (Space runs).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}break;}
     case WM_COMMAND:switch(LOWORD(wp)){
       case ID_ANDROID_ROTATE:if(app->preset==2||app->preset==3||app->preset==4||app->preset==5){app->android_rotated=!app->android_rotated;preset(hwnd,app->preset);}return 0;
       case ID_ANDROID_FOLD:if(app->preset==5){app->android_unfolded=!app->android_unfolded;SetWindowTextW(app->android_fold_button,app->android_unfolded?L"Fold":L"Unfold");preset(hwnd,5);}return 0;
@@ -908,7 +944,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_PROFILING:{std::lock_guard<std::mutex> l(app->sim_mutex);int enabled=!app->sim.profile_enabled;cs_set_profiling(&app->sim,enabled);set_status(app,enabled?L"Profiling enabled.":L"Profiling disabled.");return 0;}case ID_PROFILE_RESET:{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_reset(&app->sim);set_status(app,L"Profiling counters reset.");return 0;}case ID_PROFILE_REPORT:{CsProfile p{};char report[2048]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_get(&app->sim,&p);}std::snprintf(report,sizeof(report),"Simulation profiling\nTicks: %llu\nGates evaluated: %llu\nLogic operations: %llu\nInstance executions: %llu\nFused operations: %llu\nPlan rebuilds: %llu\nOptimized nodes: %llu\nConstant folds: %llu\nCoalesced nodes: %llu\nDeduplicated links: %llu",(unsigned long long)p.ticks,(unsigned long long)p.gates_evaluated,(unsigned long long)p.logic_operations,(unsigned long long)p.instance_executions,(unsigned long long)p.fused_operations,(unsigned long long)p.plan_rebuilds,(unsigned long long)p.optimized_nodes,(unsigned long long)p.constant_folds,(unsigned long long)p.coalesced_nodes,(unsigned long long)p.links_deduplicated);std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Profiling",MB_OK|MB_ICONINFORMATION);return 0;}case ID_OPT_REPORT:{char report[8192]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_optimizer_report(&app->sim,report,sizeof(report));}std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Optimization Report",MB_OK|MB_ICONINFORMATION);return 0;}
       case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{history_record(app);CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);RECT client{};GetClientRect(hwnd,&client);int px=app->placement_x,py=app->placement_y;if(!app->placement_from_context){px=(int)std::lround((client.right/2-80+app->view_x)/(2.0*app->zoom));py=(int)std::lround(((client.bottom-STATUS_H+TOOLBAR_H)/2-TOOLBAR_H-45+app->view_y)/(2.0*app->zoom));}bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],px,py,name)>=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
-case ID_ZOOM_OUT:app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_ZOOM_IN:app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_FIT_VIEW:fit_view(hwnd);return 0;case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_FOLDABLE_SQUARE:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=true;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_TABLET:app->android_tablet=true;app->android_square=false;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,3);return 0;case ID_PRESET_ANDROID_SQUARE:app->android_tablet=true;app->android_square=true;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,4);return 0;
+case ID_ZOOM_OUT:zoom_to_selection_or_center(hwnd,1.0/1.2);return 0;case ID_ZOOM_IN:zoom_to_selection_or_center(hwnd,1.2);return 0;case ID_FIT_VIEW:fit_view(hwnd);return 0;case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_FOLDABLE_SQUARE:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=true;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_TABLET:app->android_tablet=true;app->android_square=false;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,3);return 0;case ID_PRESET_ANDROID_SQUARE:app->android_tablet=true;app->android_square=true;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,4);return 0;
 case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
     case WM_NCHITTEST:{
@@ -959,9 +995,9 @@ case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
         break;
     }
     case WM_SIZE:{
-        update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);if(app->android_rotate_button){if(app->preset==2||app->preset==3||app->preset==4||app->preset==5){MoveWindow(app->android_rotate_button,std::max(8,(int)r.right-124),8,116,28,TRUE);ShowWindow(app->android_rotate_button,SW_SHOW);}else ShowWindow(app->android_rotate_button,SW_HIDE);}if(app->android_fold_button){if(app->preset==5){MoveWindow(app->android_fold_button,std::max(8,(int)r.right-220),8,88,28,TRUE);SetWindowTextW(app->android_fold_button,app->android_unfolded?L"Fold":L"Unfold");ShowWindow(app->android_fold_button,SW_SHOW);}else ShowWindow(app->android_fold_button,SW_HIDE); }SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max<LONG>(1L,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max<LONG>(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
+        update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);if(app->android_rotate_button){if(app->preset==2||app->preset==3||app->preset==4||app->preset==5){MoveWindow(app->android_rotate_button,std::max(8,(int)r.right-124),8,116,28,TRUE);ShowWindow(app->android_rotate_button,SW_SHOW);}else ShowWindow(app->android_rotate_button,SW_HIDE);}if(app->android_fold_button){if(app->preset==5){MoveWindow(app->android_fold_button,std::max(8,(int)r.right-220),8,88,28,TRUE);SetWindowTextW(app->android_fold_button,app->android_unfolded?L"Fold":L"Unfold");ShowWindow(app->android_fold_button,SW_SHOW);}else ShowWindow(app->android_fold_button,SW_HIDE); }SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=-4096;si.nMax=8192;si.nPage=(UINT)std::max<LONG>(1L,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max<LONG>(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_MOUSEWHEEL:case WM_MOUSEHWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);if(msg==WM_MOUSEWHEEL&&(GetKeyState(VK_CONTROL)&0x8000)){app->zoom=std::clamp(app->zoom*(delta>0?1.15:1.0/1.15),0.25,3.0);InvalidateRect(hwnd,nullptr,FALSE);return 0;}bool horizontal=msg==WM_MOUSEHWHEEL;double& remainder=horizontal?app->wheel_remainder_x:app->wheel_remainder_y;double amount=delta*1.0+remainder;int movement=(int)amount;remainder=amount-movement;int& pos=horizontal?app->view_x:app->view_y;pos=std::clamp(pos-movement,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
+    case WM_MOUSEWHEEL:case WM_MOUSEHWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);if(msg==WM_MOUSEWHEEL&&(GetKeyState(VK_CONTROL)&0x8000)){POINT anchor{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(hwnd,&anchor);zoom_at(hwnd,std::pow(1.15,delta/(double)WHEEL_DELTA),anchor);return 0;}bool horizontal=msg==WM_MOUSEHWHEEL;double& remainder=horizontal?app->wheel_remainder_x:app->wheel_remainder_y;double amount=delta*1.0+remainder;int movement=(int)amount;remainder=amount-movement;int& pos=horizontal?app->view_x:app->view_y;pos=std::clamp(pos-movement,-4096,8192);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
     case WM_RBUTTONUP:{
         POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ClientToScreen(hwnd,&p);show_context_menu(hwnd,p);return 0;
     }
@@ -983,8 +1019,8 @@ case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
             else if(app->gesture_pan_active){
                 int dx=current.x-app->gesture_pan_last.x,dy=current.y-app->gesture_pan_last.y;
                 app->gesture_pan_last=current;
-                app->view_x=std::clamp(app->view_x-dx,0,4096);
-                app->view_y=std::clamp(app->view_y-dy,0,4096);
+                app->view_x=std::clamp(app->view_x-dx,-4096,8192);
+                app->view_y=std::clamp(app->view_y-dy,-4096,8192);
                 SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;
                 si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);
                 si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);
@@ -1018,7 +1054,7 @@ case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
     case WM_HSCROLL:case WM_VSCROLL:{
         bool horizontal=msg==WM_HSCROLL;int& pos=horizontal?app->view_x:app->view_y;SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_ALL;GetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si);
         switch(LOWORD(wp)){case SB_LINELEFT:pos=std::max(0,pos-32);break;case SB_LINERIGHT:pos+=32;break;case SB_PAGELEFT:pos=std::max(0,pos-(int)si.nPage);break;case SB_PAGERIGHT:pos+=(int)si.nPage;break;case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=si.nTrackPos;break;case SB_TOP:pos=0;break;case SB_BOTTOM:pos=si.nMax;break;}
-        pos=std::clamp(pos,0,4096);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
+        pos=std::clamp(pos,-4096,8192);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
     case WM_DESTROY:KillTimer(hwnd,TIMER_FRAME);KillTimer(hwnd,TIMER_LONG_PRESS);KillTimer(hwnd,TIMER_METRICS);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
     }
