@@ -1086,8 +1086,8 @@ static void test_obstacle_aware_wire_routing(){
  CsRenderSnapshot snap{};assert(cs_render_snapshot_capture(&sim,&snap));
  CsWireRoute route{};assert(cs_wire_route(&snap,0,&route));assert(route.count>=4);
  bool detour=false;for(int i=1;i<route.count;i++){CsRoutePoint a=route.points[i-1],b=route.points[i];assert(a.x==b.x||a.y==b.y);
-  if(a.x==b.x){int lo=std::min(a.y,b.y),hi=std::max(a.y,b.y);if(a.x>=18&&a.x<=78&&hi>=-18&&lo<=18)detour=true;}
-  else {int lo=std::min(a.x,b.x),hi=std::max(a.x,b.x);if(lo<=78&&hi>=18&&a.y>=-18&&a.y<=18)detour=true;}
+  if(a.x==b.x){int lo=a.y<b.y?a.y:b.y,hi=a.y>b.y?a.y:b.y;if(a.x>=18&&a.x<=78&&hi>=-18&&lo<=18)detour=true;}
+  else {int lo=a.x<b.x?a.x:b.x,hi=a.x>b.x?a.x:b.x;if(lo<=78&&hi>=18&&a.y>=-18&&a.y<=18)detour=true;}
  }assert(!detour);
 }
 int main() {
