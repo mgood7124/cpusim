@@ -724,7 +724,7 @@ void render(HWND hwnd,HDC dc){
     SelectObject(dc,previous_font);DeleteObject(status_font);
 }
 LRESULT CALLBACK gallery_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
-    static const wchar_t* titles[]={L"Getting started",L"Inputs and pulse controls",L"Wiring and editing",L"Groups and commentary boxes",L"Simulation speed and stepping",L"Debugging and signal tracing",L"Zoom, pan and navigation",L"Undo, redo and clipboard"};
+    static const wchar_t* titles[]={L"Getting started",L"Inputs and pulse controls",L"Wiring and editing",L"Groups and commentary boxes",L"Simulation speed and stepping",L"Debugging and signal tracing",L"Zoom, pan and navigation",L"Undo, redo and clipboard",L"Custom chips and nesting"};
     static const wchar_t* pages[]={
       L"BUILD A CIRCUIT\\r\\n\\r\\n1. Right-click an empty area and choose Add component.\\r\\n2. Add Input, logic gates and Output components.\\r\\n3. Drag an orange output pin to a blue input pin to create a wire.\\r\\n4. Click Run or press Space. Use Step to advance exactly one tick.",
       L"TOGGLE AND PULSE INPUTS\\r\\n\\r\\nToggle inputs keep their selected value until clicked again. Pulse inputs briefly activate and then return low automatically.\\r\\n\\r\\nThe built-in Basic Logic demo has A and B as independent toggle inputs, plus a dedicated C pulse input. Click Pulse C (or the C input) to send a one-tick pulse into the OR gate. The AND gate combines A and B; its output is ORed with C.",
@@ -733,7 +733,8 @@ LRESULT CALLBACK gallery_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       L"RUNNING THE SIMULATION\\r\\n\\r\\nRun continuously with Space or the Run button. Space toggles run/pause. Step advances one tick and pauses continuous execution. Reset clears the simulation state. Reverse one step restores the previous recorded state when available.\\r\\n\\r\\nThe status bar reports ticks, current and average TPS, gate and wire counts, and memory use.",
       L"DEBUGGING\\r\\n\\r\\nRight-click a component to set or remove a breakpoint or watchpoint. Breakpoints stop execution when the gate is evaluated. Watchpoints stop when the watched value changes. Use the signal trace tools to inspect upstream logic and highlighted signal paths.",
       L"NAVIGATION\\r\\n\\r\\nDrag empty canvas space to pan. Use the mouse wheel to scroll and Ctrl+wheel to zoom. The Zoom - and Zoom + buttons adjust scale; Fit view frames the circuit. Press 0 to fit, + or - to zoom. Scrollbars are also available.",
-      L"EDITING SAFELY\\r\\n\\r\\nCtrl+Z undoes and Ctrl+Y redoes editor changes. Ctrl+C copies selected components and internal connections; Ctrl+X cuts; Ctrl+V pastes; Ctrl+D duplicates. Ctrl+A selects all. Delete removes the selection. Escape clears selection and pending wire source."
+      L"EDITING SAFELY\\r\\n\\r\\nCtrl+Z undoes and Ctrl+Y redoes editor changes. Ctrl+C copies selected components and internal connections; Ctrl+X cuts; Ctrl+V pastes; Ctrl+D duplicates. Ctrl+A selects all. Delete removes the selection. Escape clears selection and pending wire source.",
+      L"REUSABLE CUSTOM CHIPS\\r\\n\\r\\nSelect a connected combinational circuit, then open Component library > Create custom chip from selection. The selected circuit becomes a reusable definition and output proxy components are added to the parent circuit. Duplicate selected custom chip creates another instance that shares the immutable definition.\\r\\n\\r\\nChoose Edit selected custom chip to open the copy-on-edit definition editor. Add internal logic components, select two gates and connect them to input A or B, or select a circuit and choose Nest selected circuit to create a nested custom-chip instance. Save commits only this instance; other instances keep their previous definition. External input/output pin counts remain fixed while editing."
     };
     if(msg==WM_CREATE){
       HWND list=CreateWindowExW(WS_EX_CLIENTEDGE,L"LISTBOX",nullptr,WS_CHILD|WS_VISIBLE|LBS_NOTIFY|WS_VSCROLL|LBS_NOINTEGRALHEIGHT,12,12,205,390,hwnd,(HMENU)2001,GetModuleHandleW(nullptr),nullptr);
@@ -744,7 +745,7 @@ LRESULT CALLBACK gallery_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       return 0;
     }
     if(msg==WM_SIZE){int width=LOWORD(lp),height=HIWORD(lp);HWND list=GetDlgItem(hwnd,2001),page=GetDlgItem(hwnd,2002),close=GetDlgItem(hwnd,IDOK);MoveWindow(list,12,12,205,height-64,TRUE);MoveWindow(page,230,12,std::max(200,width-242),height-64,TRUE);MoveWindow(close,width-102,height-42,90,30,TRUE);return 0;}
-    if(msg==WM_COMMAND){if(LOWORD(wp)==2001&&HIWORD(wp)==LBN_SELCHANGE){int index=(int)SendDlgItemMessageW(hwnd,2001,LB_GETCURSEL,0,0);if(index>=0&&index<8)SetWindowTextW(GetDlgItem(hwnd,2002),pages[index]);return 0;}if(LOWORD(wp)==IDOK){DestroyWindow(hwnd);return 0;}}
+    if(msg==WM_COMMAND){if(LOWORD(wp)==2001&&HIWORD(wp)==LBN_SELCHANGE){int index=(int)SendDlgItemMessageW(hwnd,2001,LB_GETCURSEL,0,0);if(index>=0&&index<9)SetWindowTextW(GetDlgItem(hwnd,2002),pages[index]);return 0;}if(LOWORD(wp)==IDOK){DestroyWindow(hwnd);return 0;}}
     if(msg==WM_CLOSE){DestroyWindow(hwnd);return 0;}
     if(msg==WM_NCDESTROY){if(app&&app->gallery_window==hwnd)app->gallery_window=nullptr;}
     return DefWindowProcW(hwnd,msg,wp,lp);
