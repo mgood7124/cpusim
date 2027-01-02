@@ -26,6 +26,15 @@ import java.security.MessageDigest;
 
 
 public class MainActivity extends Activity {
+    // Mirrors core/ui_theme.h; shared visual values are available to every view.
+    private static final int UI_CANVAS=Color.rgb(17,24,32), UI_GRID=Color.rgb(29,39,50);
+    private static final int UI_PANEL=Color.rgb(32,40,51), UI_TEXT=Color.rgb(225,233,242);
+    private static final int UI_MUTED=Color.rgb(125,145,165), UI_HIGH=Color.rgb(65,220,145);
+    private static final int UI_LOW=Color.rgb(83,105,125), UI_UP=Color.rgb(65,170,255);
+    private static final int UI_DOWN=Color.rgb(255,145,55), UI_ORIGIN=Color.rgb(235,70,220);
+    private static final int UI_SELECT=Color.rgb(255,215,75), UI_INPUT=Color.rgb(55,165,235);
+    private static final int UI_OUTPUT=Color.rgb(245,165,55);
+    private static final int GATE_HALF_W=30,GATE_HALF_H=16,GRID_SPACING=24,PIN_RADIUS=6;
     static { System.loadLibrary("cpusim"); }
     private long handle;
     private int pendingChipEditInstance=-1;
@@ -524,15 +533,6 @@ public class MainActivity extends Activity {
             return super.onKeyDown(keyCode,event);
         }
 
-        // Mirrors core/ui_theme.h; the shared header is the visual source of truth.
-        private static final int UI_CANVAS=Color.rgb(17,24,32), UI_GRID=Color.rgb(29,39,50);
-        private static final int UI_PANEL=Color.rgb(32,40,51), UI_TEXT=Color.rgb(225,233,242);
-        private static final int UI_MUTED=Color.rgb(125,145,165), UI_HIGH=Color.rgb(65,220,145);
-        private static final int UI_LOW=Color.rgb(83,105,125), UI_UP=Color.rgb(65,170,255);
-        private static final int UI_DOWN=Color.rgb(255,145,55), UI_ORIGIN=Color.rgb(235,70,220);
-        private static final int UI_SELECT=Color.rgb(255,215,75), UI_INPUT=Color.rgb(55,165,235);
-        private static final int UI_OUTPUT=Color.rgb(245,165,55);
-        private static final int GATE_HALF_W=30,GATE_HALF_H=16,GRID_SPACING=24,PIN_RADIUS=6;
         private boolean typeHasTwoInputs(int type){return type==2||type==3||type==4||type==6||type==7||type==9;}
         private int gateInputCount(int type){return type==2||type==3||type==4||type==6||type==7||type==9?2:(type==5||type==1?1:0);}
         void text(Canvas c,String s,float x,float y,int size,int color){p.setColor(color);p.setTextSize(size);c.drawText(s,x,y,p);}
