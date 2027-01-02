@@ -469,7 +469,6 @@ void render(HWND hwnd,HDC dc){
             SelectObject(dc,old);DeleteObject(wire);
         }
     }
-    if(app->selected_wire>=0&&app->selected_wire<snap.wire_count){const CsWire& w=snap.wires[app->selected_wire];if(w.from>=0&&w.from<snap.gate_count&&w.to>=0&&w.to<snap.gate_count){double dx=points[w.to].x-points[w.from].x,dy=points[w.to].y-points[w.from].y,len=std::sqrt(dx*dx+dy*dy);if(len>1){double ux=dx/len,uy=dy/len;int radius=std::max(5,(int)std::lround(5*app->zoom));for(int side=0;side<2;side++){int gate=side?w.to:w.from;double sign=side?-1.0:1.0;int hx=(int)std::lround(points[gate].x+sign*ux*std::max(8.0,36.0*app->zoom)),hy=(int)std::lround(points[gate].y+sign*uy*std::max(8.0,36.0*app->zoom));HBRUSH handle=CreateSolidBrush(rgb(CS_UI_SELECT_R,CS_UI_SELECT_G,CS_UI_SELECT_B));HGDIOBJ priorBrush=SelectObject(dc,handle);HPEN hp=CreatePen(PS_SOLID,1,rgb(25,30,38));HGDIOBJ priorPen=SelectObject(dc,hp);Ellipse(dc,hx-radius,hy-radius,hx+radius,hy+radius);SelectObject(dc,priorBrush);SelectObject(dc,priorPen);DeleteObject(handle);DeleteObject(hp);}}}}
     const COLORREF colors[]={rgb(40,115,190),rgb(45,155,105),rgb(120,85,180),rgb(195,115,35),rgb(170,145,45),rgb(180,75,75),rgb(85,100,180),rgb(35,135,130),rgb(65,125,145),rgb(90,100,110)};
     for(int i=0;i<snap.gate_count;i++){
         const CsGate& g=snap.gates[i];int type=std::clamp((int)g.type,0,9);
