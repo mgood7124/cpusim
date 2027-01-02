@@ -382,13 +382,13 @@ int gate_input_count(const CsGate& g){
 }
 bool gate_has_output(const CsGate& g){return g.type!=CS_OUTPUT;}
 POINT gate_input_pin(const App* a,const CsGate& g,int input){
-    int x=canvas_x(a,g.x)-std::max(18,(int)std::lround(30*a->zoom))-3;
+    int x=canvas_x(a,g.x)-std::max(18,(int)std::lround(CS_UI_GATE_HALF_WIDTH*a->zoom));
     int y=canvas_y(a,g.y);
-    if(gate_input_count(g)>1)y+=(input==0?-1:1)*std::max(6,(int)std::lround(8*a->zoom));
+    if(gate_input_count(g)>1)y+=(input==0?-1:1)*std::max(6,(int)std::lround((CS_UI_GRID_SPACING/2)*a->zoom));
     return {x,y};
 }
 POINT gate_output_pin(const App* a,const CsGate& g){
-    return {canvas_x(a,g.x)+std::max(18,(int)std::lround(30*a->zoom))+3,canvas_y(a,g.y)};
+    return {canvas_x(a,g.x)+std::max(18,(int)std::lround(CS_UI_GATE_HALF_WIDTH*a->zoom)),canvas_y(a,g.y)};
 }
 bool find_input_pin(App* a,const CsRenderSnapshot& snap,int x,int y,int& gate,int& input){
     double best=784.0;gate=-1;input=-1;
