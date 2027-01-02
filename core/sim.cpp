@@ -4,6 +4,10 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <math.h>
+#include <vector>
+#include <queue>
+#include <algorithm>
+#include <limits>
 
 /* Gate centres sit on intersections of the shared 24-unit screen grid.
    The renderer maps one logical world unit to two screen units. */
@@ -605,6 +609,61 @@ int cs_optimizer_report(CsSim*s,char*out,int capacity){
 }
 int cs_run_ticks(CsSim*s,unsigned int count){if(!s)return 0;for(unsigned int i=0;i<count;i++)if(!cs_step(s))return 0;return 1;}
 int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;if(!cs_layout_find_position(s,&x,&y))return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;s->fusion_dirty=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
+
+/* Deterministic orthogonal A* routing on the shared 12-unit grid. */
+extern "C" int cs_wire_route(const CsRenderSnapshot*snap,int wire_index,CsWireRoute*out){
+ if(!snap||!out||wire_index<0||wire_index>=snap->wire_count)return 0;
+ out->count=0;const CsWire&w=snap->wires[wire_index];
+ if(w.from<0||w.from>=snap->gate_count||w.to<0||w.to>=snap->gate_count||w.from==w.to)return 0;
+ const CsGate&src=snap->gates[w.from];const CsGate&dst=snap->gates[w.to];
+ int sy=src.y,ey=dst.y;
+ int two=dst.type==CS_AND||dst.type==CS_OR||dst.type==CS_XOR||dst.type==CS_NAND||dst.type==CS_NOR||dst.type==CS_CUSTOM;
+ if(two)ey+=(w.input==0?-12:12);
+ int sx=src.x+18,ex=dst.x-18;
+ int ax=(int)lround(sx/12.0)*12,ay=(int)lround(sy/12.0)*12;
+ int bx=(int)lround(ex/12.0)*12,by=(int)lround(ey/12.0)*12;
+ int minx=std::min(ax,bx),maxx=std::max(ax,bx),miny=std::min(ay,by),maxy=std::max(ay,by);
+ for(int i=0;i<snap->gate_count;i++){minx=std::min(minx,(int)snap->gates[i].x-48);maxx=std::max(maxx,(int)snap->gates[i].x+48);miny=std::min(miny,(int)snap->gates[i].y-36);maxy=std::max(maxy,(int)snap->gates[i].y+36);}
+ int gx0=(int)floor(minx/12.0)-2,gy0=(int)floor(miny/12.0)-2,gx1=(int)ceil(maxx/12.0)+2,gy1=(int)ceil(maxy/12.0)+2;
+ if(gx1-gx0>512){int mid=(ax+bx)/24;gx0=mid-256;gx1=mid+256;}
+ if(gy1-gy0>512){int mid=(ay+by)/24;gy0=mid-256;gy1=mid+256;}
+ int width=gx1-gx0+1,height=gy1-gy0+1;if(width<2||height<2||width*height>512*512)return 0;
+ int startx=ax/12-gx0,starty=ay/12-gy0,goalx=bx/12-gx0,goaly=by/12-gy0;
+ if(startx<0||startx>=width||goalx<0||goalx>=width||starty<0||starty>=height||goaly<0||goaly>=height)return 0;
+ int cells=width*height,states=cells*4,inf=std::numeric_limits<int>::max()/4;
+ std::vector<int>cost(states,inf),parent(states,-1);std::vector<uint8_t>closed(states,0),blocked(cells,0);
+ for(int i=0;i<snap->gate_count;i++){if(i==w.from||i==w.to)continue;const CsGate&g=snap->gates[i];
+  int l=(int)floor((g.x-30)/12.0)-gx0,r=(int)ceil((g.x+30)/12.0)-gx0;
+  int top=(int)floor((g.y-18)/12.0)-gy0,bottom=(int)ceil((g.y+18)/12.0)-gy0;
+  for(int y=std::max(0,top);y<=std::min(height-1,bottom);y++)for(int x=std::max(0,l);x<=std::min(width-1,r);x++)blocked[y*width+x]=1;
+ }
+ int start=starty*width+startx,goal=goaly*width+goalx;blocked[start]=blocked[goal]=0;
+ struct Item{int f,g,state;bool operator<(const Item&o)const{return f>o.f;}};
+ std::priority_queue<Item>open;
+ for(int d=0;d<4;d++){int s=start*4+d;cost[s]=0;open.push({(abs(goalx-startx)+abs(goaly-starty))*10,0,s});}
+ const int dx[4]={1,0,-1,0},dy[4]={0,1,0,-1};int finish=-1;
+ while(!open.empty()){
+  Item cur=open.top();open.pop();if(closed[cur.state]||cur.g!=cost[cur.state])continue;closed[cur.state]=1;
+  int cell=cur.state/4,dir=cur.state%4,x=cell%width,y=cell/width;if(cell==goal){finish=cur.state;break;}
+  for(int nd=0;nd<4;nd++){int nx=x+dx[nd],ny=y+dy[nd];if(nx<0||nx>=width||ny<0||ny>=height)continue;int nc=ny*width+nx;if(blocked[nc])continue;
+   int ns=nc*4+nd,ng=cur.g+10+(nd==dir?0:5);if(ng>=cost[ns])continue;
+   cost[ns]=ng;parent[ns]=cur.state;open.push({ng+(abs(goalx-nx)+abs(goaly-ny))*10,ng,ns});
+  }
+ }
+ if(finish<0)return 0;
+ std::vector<int>rev;for(int s=finish;s>=0;s=parent[s]){rev.push_back(s/4);if(s/4==start)break;}
+ if(rev.empty()||rev.back()!=start)return 0;std::reverse(rev.begin(),rev.end());
+ struct P{int x,y;};std::vector<P>path;path.push_back({sx,sy});
+ for(size_t i=0;i<rev.size();i++){int cell=rev[i];P p={(cell%width+gx0)*12,(cell/width+gy0)*12};if(path.back().x!=p.x||path.back().y!=p.y)path.push_back(p);}
+ path.push_back({ex,ey});
+ std::vector<P>compact;for(size_t i=0;i<path.size();i++){P p=path[i];if(!compact.empty()&&compact.back().x==p.x&&compact.back().y==p.y)continue;
+  if(compact.size()>=2){P a=compact[compact.size()-2],b=compact.back();if((b.x-a.x)*(p.y-b.y)==(b.y-a.y)*(p.x-b.x))compact.pop_back();}
+  compact.push_back(p);
+ }
+ if(compact.size()>CS_MAX_WIRE_ROUTE_POINTS)return 0;
+ out->count=(int)compact.size();for(int i=0;i<out->count;i++){out->points[i].x=(int16_t)compact[i].x;out->points[i].y=(int16_t)compact[i].y;}return 1;
+}
+
 int cs_connect(CsSim*s,int f,int t,int p){
  if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1))return 0;
  /* A destination pin has exactly one live link. Reconnecting it replaces the
