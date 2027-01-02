@@ -12,6 +12,9 @@ typedef struct CsVectorStyle { CsColor stroke,fill; float stroke_width; uint8_t 
 typedef struct CsVectorBackend { void* user; void (*begin)(void*); void (*end)(void*); void (*line)(void*,CsVec2,CsVec2,CsColor,float); void (*rect)(void*,CsRect,CsVectorStyle); void (*circle)(void*,CsVec2,float,CsVectorStyle); void (*polyline)(void*,const CsVec2*,uint32_t,CsColor,float); void (*clip)(void*,CsRect,int); void (*sdf)(void*,const uint8_t*,int,int,int,float,float,float,float,float,CsColor); } CsVectorBackend;
 typedef struct CsVectorCanvas CsVectorCanvas;
 typedef struct CsVectorTextMetrics { float width,ascent,descent; } CsVectorTextMetrics;
+#define CS_VECTOR_DEBUG_MAX_LAYOUT_BOXES 256
+#define CS_VECTOR_DEBUG_MAX_DRAWS 2048
+typedef struct CsVectorDebugStats { uint32_t layout_boxes,draw_calls,overdraw_pairs; } CsVectorDebugStats;
 CsVectorCanvas* cs_vector_create(const CsVectorBackend*); void cs_vector_destroy(CsVectorCanvas*);
 void cs_vector_set_transform(CsVectorCanvas*,float,float,float,float,float,float);
 void cs_vector_begin(CsVectorCanvas*); void cs_vector_end(CsVectorCanvas*);
@@ -21,6 +24,12 @@ void cs_vector_clip(CsVectorCanvas*,CsRect,int); void cs_vector_sdf(CsVectorCanv
 void cs_vector_set_font(CsVectorCanvas*,CsFontSystem*);
 int cs_vector_text(CsVectorCanvas*,const char*,int,float,float,float,CsColor);
 int cs_vector_measure_text(CsVectorCanvas*,const char*,int,float,CsVectorTextMetrics*);
+/* Layout inspection: boxes are in canvas-local coordinates and may be nested. */
+void cs_vector_debug_reset(CsVectorCanvas*);
+int cs_vector_debug_layout_box(CsVectorCanvas*,const char*name,CsRect bounds);
+void cs_vector_debug_set_overlay(CsVectorCanvas*,int enabled);
+void cs_vector_debug_get_stats(const CsVectorCanvas*,CsVectorDebugStats*);
+void cs_vector_debug_draw_overlay(CsVectorCanvas*);
 #ifdef __cplusplus
 }
 #endif
