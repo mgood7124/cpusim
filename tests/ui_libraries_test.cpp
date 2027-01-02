@@ -16,7 +16,15 @@ int main(){
  CsInputContext*in=cs_input_create();assert(in);
  CsInputEvent e={};e.type=CS_INPUT_POINTER_DOWN;e.device=CS_DEVICE_TOUCH;e.code=CS_BUTTON_PRIMARY;e.x=23;e.y=42;
  assert(cs_input_push(in,&e));CsInputEvent out={};assert(cs_input_poll(in,&out));assert(cs_input_dispatch(in,&out));
- CsInputState state={};assert(cs_input_state(in,&state));assert(state.pointer_down&&state.pointer_x==23&&state.pointer_y==42);
+ CsInputState state={};assert(cs_input_state(in,&state));
+ CsInputEvent moves[4]={};
+ for(int i=0;i<4;i++){moves[i].type=CS_INPUT_POINTER_MOVE;moves[i].device=CS_DEVICE_TOUCH;moves[i].source=CS_SOURCE_FINGER;moves[i].pointer_id=7;moves[i].x=10+i*5;moves[i].y=20+i*3;moves[i].timestamp=100+i;moves[i].dx=5;moves[i].dy=3;}
+ assert(cs_input_push_batch(in,moves,4));assert(cs_input_poll(in,&out));assert(out.type==CS_INPUT_POINTER_MOVE&&out.x==25&&out.y==29&&out.history_count==3&&out.history[0].x==10&&out.history[2].x==20);
+ assert(cs_input_dispatch(in,&out));assert(cs_input_state(in,&state)&&state.pointer_x==25&&state.pointer_y==29);
+ CsInputEvent boundaries[3]={};boundaries[0].type=CS_INPUT_POINTER_MOVE;boundaries[0].device=CS_DEVICE_TOUCH;boundaries[0].pointer_id=9;boundaries[0].x=1;
+ boundaries[1].type=CS_INPUT_POINTER_UP;boundaries[1].device=CS_DEVICE_TOUCH;boundaries[1].pointer_id=9;
+ boundaries[2]=boundaries[0];boundaries[2].x=2;
+ assert(cs_input_push_batch(in,boundaries,3));assert(cs_input_poll(in,&out)&&out.type==CS_INPUT_POINTER_MOVE);assert(cs_input_poll(in,&out)&&out.type==CS_INPUT_POINTER_UP);assert(cs_input_poll(in,&out)&&out.type==CS_INPUT_POINTER_MOVE);assert(state.pointer_down&&state.pointer_x==23&&state.pointer_y==42);
  e={};e.type=CS_INPUT_FOCUS;e.value=0;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!state.focused&&!state.pointer_down);
  e={};e.type=CS_INPUT_ROTATE;e.value=1;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state)&&state.orientation==1);
  assert(cs_input_gamepad_button(in,CS_BUTTON_DPAD_LEFT,1,10));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_KEYBOARD&&(state.keys[CS_KEY_LEFT>>5]&(1u<<(CS_KEY_LEFT&31))));
