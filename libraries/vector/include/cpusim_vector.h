@@ -21,7 +21,9 @@ void cs_vector_set_transform(CsVectorCanvas*,float,float,float,float,float,float
 void cs_vector_begin(CsVectorCanvas*); void cs_vector_end(CsVectorCanvas*);
 void cs_vector_line(CsVectorCanvas*,CsVec2,CsVec2,CsColor,float); void cs_vector_rect(CsVectorCanvas*,CsRect,CsVectorStyle);
 void cs_vector_circle(CsVectorCanvas*,CsVec2,float,CsVectorStyle); void cs_vector_polyline(CsVectorCanvas*,const CsVec2*,uint32_t,CsColor,float);
-void cs_vector_clip(CsVectorCanvas*,CsRect,int); void cs_vector_sdf(CsVectorCanvas*,const uint8_t*,int,int,int,float,float,float,float,float,CsColor);
+void cs_vector_clip(CsVectorCanvas*,CsRect,int);
+int cs_vector_push_clip(CsVectorCanvas*,CsRect); int cs_vector_pop_clip(CsVectorCanvas*);
+void cs_vector_sdf(CsVectorCanvas*,const uint8_t*,int,int,int,float,float,float,float,float,CsColor);
 void cs_vector_set_font(CsVectorCanvas*,CsFontSystem*);
 int cs_vector_begin_text_batch(CsVectorCanvas*);
 int cs_vector_end_text_batch(CsVectorCanvas*);
