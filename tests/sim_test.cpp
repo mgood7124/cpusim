@@ -1055,7 +1055,30 @@ static void test_compiled_in_basic_logic_demo(){
  cs_reset(&s);assert(cs_gate_value(&s,3)==0);
 }
 
+static void test_shared_grid_layout_and_collision_rules(){
+ CsSim s;cs_init(&s);
+ int a=cs_add_gate(&s,CS_INPUT,0,0,"A");
+ int b=cs_add_gate(&s,CS_AND,0,0,"B");
+ assert(a==0&&b==1);
+ const CsGate*ga=cs_gate(&s,a);const CsGate*gb=cs_gate(&s,b);
+ assert(ga&&gb&&ga->x%12==0&&ga->y%12==0&&gb->x%12==0&&gb->y%12==0);
+ assert(abs((int)ga->x-(int)gb->x)>=30||abs((int)ga->y-(int)gb->y)>=16);
+ int old_x=gb->x,old_y=gb->y;
+ assert(!cs_move_gate(&s,b,ga->x,ga->y));
+ gb=cs_gate(&s,b);assert(gb->x==old_x&&gb->y==old_y);
+ int ids[2]={a,b},xs[2]={48,0},ys[2]={0,0};
+ /* Atomic moves may occupy another selected node's vacated location. */
+ assert(cs_move_gates(&s,ids,xs,ys,2));
+ ga=cs_gate(&s,a);gb=cs_gate(&s,b);
+ assert(ga->x==48&&gb->x==0);
+ int c=cs_add_gate(&s,CS_OUTPUT,96,0,"C");assert(c>=0);
+ int bad_ids[2]={a,b},bad_x[2]={96,96},bad_y[2]={0,0};
+ assert(!cs_move_gates(&s,bad_ids,bad_x,bad_y,2));
+ ga=cs_gate(&s,a);gb=cs_gate(&s,b);assert(ga->x==48&&gb->x==0);
+}
+
 int main() {
+    test_shared_grid_layout_and_collision_rules();
     test_compiled_in_basic_logic_demo();
     test_toggle_input_stays_latched_across_steps();
     test_two_input_and_toggle_state_is_stable();
