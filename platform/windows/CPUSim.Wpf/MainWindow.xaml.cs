@@ -41,6 +41,11 @@ public partial class MainWindow : Window
   worker.AddGate(component.Type,x,y,component.Name);StatusText.Text="Added "+component.Name+".";
  }
  private void OnSelectionChanged(int[] ids){SelectionText.Text=ids.Length==0?"No selection":ids.Length+" selected";StatusText.Text=ids.Length==0?"Ready": "Selected "+string.Join(", ",ids);}
+ private void EditChip_Click(object sender,RoutedEventArgs e){
+  int[] ids=Simulator.SelectedGates;if(ids.Length!=1||worker==null||sim==IntPtr.Zero){StatusText.Text="Select one custom-chip output to edit.";return;}
+  try{var editor=new ChipEditorWindow(sim,ids[0]){Owner=this};editor.ShowDialog();worker.Refresh();StatusText.Text="Custom-chip editor closed; parent instance refreshed.";}
+  catch(Exception ex){StatusText.Text="Could not open chip editor: "+ex.Message;}
+ }
  private void ConnectSelection(int input){
   int[] ids=Simulator.SelectedGates;if(worker==null||ids.Length!=2){StatusText.Text="Select exactly two gates: source first, destination second.";return;}
   worker.Connect(ids[0],ids[1],input);StatusText.Text=$"Connecting gate {ids[0]} to input {(input==0?"A":"B")} of gate {ids[1]}.";
