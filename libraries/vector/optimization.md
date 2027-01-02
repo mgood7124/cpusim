@@ -319,3 +319,16 @@ Ellipsis is a text-layout operation, not a control-specific decoration. Callers 
 - If even the ellipsis marker cannot fit, no glyphs are drawn.
 
 The current truncation boundary is UTF-8-codepoint-safe; full Unicode grapheme-cluster segmentation (for example, emoji ZWJ sequences and combining-mark clusters) remains a future shaping/layout enhancement. Width measurement uses the configured shaping callback when present. Keep the available width in layout units and avoid pre-truncating strings in widgets, so resizing can naturally restore the full text.
+
+
+### Unicode grapheme-safe text truncation
+
+The font library vendors utf8proc (MIT-licensed) and uses its Unicode 18.0.0
+extended grapheme segmentation implementation (UAX #29). The public
+`cs_font_grapheme_next` API advances a UTF-8 byte offset by one extended
+grapheme cluster. Width-constrained ellipsis uses these cluster boundaries,
+so combining sequences, emoji modifiers, ZWJ emoji sequences, regional-
+indicator flags, keycaps, Hangul syllables and other UAX #29 sequences are
+kept intact. This is segmentation, not normalization: the original UTF-8
+bytes are preserved. Shaping and glyph fallback remain the responsibility
+of the configured text shaper and font faces.
