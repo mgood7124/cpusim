@@ -31,4 +31,6 @@ internal static class Native{
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)]internal static extern int cpusim_connect(IntPtr p,int from,int to,int input);
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)]internal static extern int cpusim_gate_instance(IntPtr p,int gate);
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Ansi)]internal static extern int cpusim_duplicate_chip(IntPtr p,int gate,int x,int y,string name);
+ [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)]internal static extern IntPtr cpusim_chip_editor_create(IntPtr parent,int gate);
+ [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)]internal static extern int cpusim_chip_editor_commit(IntPtr editor);
 }
