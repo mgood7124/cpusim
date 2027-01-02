@@ -19,6 +19,11 @@ int main(){
  CsVectorCanvas*v=cs_vector_create(&backend);assert(v);cs_vector_set_transform(v,2,3,10,20,0,0);
  CsColor color={255,255,255,255};cs_vector_line(v,{1,2},{3,4},color,1);assert(count.lines==1&&count.last.x==12&&count.last.y==26);
  CsVectorStyle style={};cs_vector_rect(v,{0,0,10,10},style);cs_vector_circle(v,{2,3},4,style);cs_vector_clip(v,{0,0,5,5},1);
- assert(count.rects==1&&count.circles==1&&count.clips==1);cs_vector_destroy(v);
+ assert(count.rects==1&&count.circles==1&&count.clips==1);
+ cs_vector_debug_reset(v);assert(cs_vector_debug_layout_box(v,"root",{0,0,100,80}));assert(cs_vector_debug_layout_box(v,"child",{10,10,30,20}));
+ cs_vector_rect(v,{0,0,20,20},style);cs_vector_rect(v,{10,10,20,20},style);
+ CsVectorDebugStats stats={};cs_vector_debug_get_stats(v,&stats);assert(stats.layout_boxes==2&&stats.draw_calls==2&&stats.overdraw_pairs==1);
+ cs_vector_debug_set_overlay(v,1);cs_vector_debug_draw_overlay(v);assert(count.rects==5); // two content rects, two layout bounds, one overlap heatmap
+ cs_vector_debug_set_overlay(v,0);cs_vector_destroy(v);
  return 0;
 }
