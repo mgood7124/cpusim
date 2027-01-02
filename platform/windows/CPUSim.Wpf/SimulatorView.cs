@@ -19,6 +19,7 @@ public sealed class SimulatorView : FrameworkElement
     private readonly HashSet<int> selected = new();
     public event Action<int[]>? SelectionChanged;
     public int[] SelectedGates => selected.OrderBy(i => i).ToArray();
+    public Point GatePositionAtViewportCenter => new(((ActualWidth*0.5-panX)/zoom-80)/2,((ActualHeight*0.5-panY)/zoom-70)/2);
 
     private static readonly Brush BackgroundBrush = Freeze(new SolidColorBrush(Color.FromRgb(17, 24, 32)));
     private static readonly Brush GridBrush = Freeze(new SolidColorBrush(Color.FromRgb(31, 43, 55)));
