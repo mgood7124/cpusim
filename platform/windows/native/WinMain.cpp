@@ -197,6 +197,59 @@ void apply_update_mode(const wchar_t* source,const wchar_t* target,DWORD parentP
     else{DeleteFileW(target);CopyFileW(backup.c_str(),target,FALSE);MessageBoxW(nullptr,L"The updated CPUSim could not be started. The previous version was restored.",L"CPUSim Update",MB_OK|MB_ICONERROR);}
     MoveFileExW(source,nullptr,MOVEFILE_DELAY_UNTIL_REBOOT);
 }
+
+constexpr int UPDATE_PROMPT_YES=1, UPDATE_PROMPT_NO=2;
+std::wstring update_prompt_text;
+int update_prompt_result=UPDATE_PROMPT_NO;
+LRESULT CALLBACK update_prompt_proc(HWND w,UINT m,WPARAM wp,LPARAM lp){
+    switch(m){
+    case WM_CREATE:{
+        HFONT font=(HFONT)GetStockObject(DEFAULT_GUI_FONT);
+        HWND edit=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",update_prompt_text.c_str(),
+            WS_CHILD|WS_VISIBLE|WS_VSCROLL|ES_LEFT|ES_MULTILINE|ES_AUTOVSCROLL|ES_READONLY,
+            12,12,680,500,w,(HMENU)10,GetModuleHandleW(nullptr),nullptr);
+        HWND yes=CreateWindowW(L"BUTTON",L"Download and install",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_DEFPUSHBUTTON,
+            0,0,150,30,w,(HMENU)UPDATE_PROMPT_YES,GetModuleHandleW(nullptr),nullptr);
+        HWND no=CreateWindowW(L"BUTTON",L"Cancel",WS_CHILD|WS_VISIBLE|WS_TABSTOP,
+            0,0,100,30,w,(HMENU)UPDATE_PROMPT_NO,GetModuleHandleW(nullptr),nullptr);
+        SendMessageW(edit,WM_SETFONT,(WPARAM)font,TRUE);SendMessageW(yes,WM_SETFONT,(WPARAM)font,TRUE);SendMessageW(no,WM_SETFONT,(WPARAM)font,TRUE);
+        return 0;
+    }
+    case WM_SIZE:{
+        int width=LOWORD(lp),height=HIWORD(lp),buttonY=height-48;
+        HWND edit=GetDlgItem(w,10),yes=GetDlgItem(w,UPDATE_PROMPT_YES),no=GetDlgItem(w,UPDATE_PROMPT_NO);
+        if(edit)MoveWindow(edit,12,12,std::max(100,width-24),std::max(80,height-72),TRUE);
+        if(yes)MoveWindow(yes,width-232,buttonY,150,30,TRUE);
+        if(no)MoveWindow(no,width-72,buttonY,60,30,TRUE);
+        return 0;
+    }
+    case WM_COMMAND:
+        if(LOWORD(wp)==UPDATE_PROMPT_YES||LOWORD(wp)==UPDATE_PROMPT_NO){update_prompt_result=LOWORD(wp);DestroyWindow(w);return 0;}
+        break;
+    case WM_CLOSE:update_prompt_result=UPDATE_PROMPT_NO;DestroyWindow(w);return 0;
+    }
+    return DefWindowProcW(w,m,wp,lp);
+}
+int show_update_prompt(HWND owner,const std::wstring& text){
+    update_prompt_text=text;update_prompt_result=UPDATE_PROMPT_NO;
+    RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
+    int width=std::min(760,(int)(work.right-work.left-40));
+    int height=std::min(640,(int)(work.bottom-work.top-40));
+    EnableWindow(owner,FALSE);
+    HWND dialog=CreateWindowExW(WS_EX_DLGMODALFRAME,L"CPUSimUpdatePrompt",L"CPUSim Update Available",
+        WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_VISIBLE,
+        work.left+((work.right-work.left)-width)/2,work.top+((work.bottom-work.top)-height)/2,
+        width,height,owner,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if(!dialog){EnableWindow(owner,TRUE);return UPDATE_PROMPT_NO;}
+    SetFocus(GetDlgItem(dialog,10));
+    MSG msg{};
+    while(IsWindow(dialog)&&GetMessageW(&msg,nullptr,0,0)>0){
+        if(!IsDialogMessageW(dialog,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
+    }
+    EnableWindow(owner,TRUE);SetForegroundWindow(owner);
+    return update_prompt_result;
+}
+
 void check_updates(HWND hwnd){
     set_status(app,L"Checking GitHub for updates...");
     std::thread([hwnd](){
@@ -254,7 +307,7 @@ void check_updates(HWND hwnd){
             }
             if(changeCount!=totalCommits)throw std::runtime_error("The complete update history could not be verified; update details are incomplete.");
             std::wstring message=L"An update is available.\r\n\r\nInstalled: v"+installedVersion+L"\r\nAvailable: v"+version+L"\r\nChanges since installed commit ("+std::to_wstring(changeCount)+L" commits):\r\n\r\n"+allChanges+L"\r\nRelease summary:\r\n"+(notes.empty()?L"No separate release summary.":notes)+L"\r\n\r\nSHA-256 verification will be performed before installation.\r\n\r\nDownload and install it now?";
-            if(MessageBoxW(hwnd,message.c_str(),L"CPUSim Update Available",MB_YESNO|MB_ICONINFORMATION)!=IDYES){update_status(hwnd,L"Update cancelled.");return;}
+            if(show_update_prompt(hwnd,message)!=UPDATE_PROMPT_YES){update_status(hwnd,L"Update cancelled.");return;}
             wchar_t exe[MAX_PATH]{};if(!GetModuleFileNameW(nullptr,exe,MAX_PATH))throw std::runtime_error("Could not locate the installed executable.");
             wchar_t tempExe[MAX_PATH]{};GetTempFileNameW(tempDir,L"cpu",0,tempExe);DeleteFileW(tempExe);std::wstring staged=tempExe;staged+=L".exe";
             if(!download_url(asset,staged)){DeleteFileW(staged.c_str());throw std::runtime_error("Could not download the Windows update.");}
@@ -838,7 +891,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     SetProcessDPIAware();
     if(!cs_load_builtin_demo(&state.sim))return 5;cs_render_snapshot_capture(&state.sim,&state.snapshot);
     WNDCLASSW wc{};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"CPUSimNativeWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);wc.hIcon=LoadIcon(nullptr,IDI_APPLICATION);
-    if(!RegisterClassW(&wc))return 2;WNDCLASSW rwc{};rwc.lpfnWndProc=rename_proc;rwc.hInstance=instance;rwc.lpszClassName=L"CPUSimRenameDialog";rwc.hCursor=LoadCursor(nullptr,IDC_ARROW);rwc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);if(!RegisterClassW(&rwc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;WNDCLASSW gwc{};gwc.lpfnWndProc=gallery_proc;gwc.hInstance=instance;gwc.lpszClassName=L"CPUSimFeatureGallery";gwc.hCursor=LoadCursor(nullptr,IDC_ARROW);gwc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);if(!RegisterClassW(&gwc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;
+    if(!RegisterClassW(&wc))return 2;WNDCLASSW rwc{};rwc.lpfnWndProc=rename_proc;rwc.hInstance=instance;rwc.lpszClassName=L"CPUSimRenameDialog";rwc.hCursor=LoadCursor(nullptr,IDC_ARROW);rwc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);if(!RegisterClassW(&rwc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;WNDCLASSW gwc{};gwc.lpfnWndProc=gallery_proc;gwc.hInstance=instance;gwc.lpszClassName=L"CPUSimFeatureGallery";gwc.hCursor=LoadCursor(nullptr,IDC_ARROW);gwc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);if(!RegisterClassW(&gwc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;WNDCLASSW uwc{};uwc.lpfnWndProc=update_prompt_proc;uwc.hInstance=instance;uwc.lpszClassName=L"CPUSimUpdatePrompt";uwc.hCursor=LoadCursor(nullptr,IDC_ARROW);uwc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);if(!RegisterClassW(&uwc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"CPUSim v0.4.0",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_HSCROLL|WS_VSCROLL,CW_USEDEFAULT,CW_USEDEFAULT,800,560,nullptr,nullptr,instance,nullptr);
     if(!hwnd)return 3;state.hwnd=hwnd;state.metric_start_time=state.metric_last_time=std::chrono::steady_clock::now();state.metric_last_ticks=state.ticks.load();ShowWindow(hwnd,SW_SHOW);update_window_title(hwnd);UpdateWindow(hwnd);if(state.smoke_demo&&!load_demo(hwnd)){DestroyWindow(hwnd);return 4;}
     state.worker=std::thread(worker_loop,&state);
