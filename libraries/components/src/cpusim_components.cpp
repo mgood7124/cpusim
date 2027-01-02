@@ -25,6 +25,7 @@ extern "C" int cs_components_layout(CsRect bounds,float item_height,float gap,Cs
 }
 extern "C" int cs_components_draw(CsVectorCanvas*canvas,CsRect bounds,float item_height,float gap,int selected_id,CsColor panel,CsColor tile,CsColor selected,CsColor text_color){
  if(!canvas)return 0;cs_vector_rect(canvas,bounds,{panel,panel,0,1});
+ if(!cs_vector_push_clip(canvas,bounds))return 0;
  CsComponentItem items[16];int count=cs_components_layout(bounds,item_height,gap,items,16);
  for(int i=0;i<count&&i<16;i++){
   const CsComponentDescriptor*d=cs_components_get(items[i].id);if(!d)continue;
@@ -32,5 +33,6 @@ extern "C" int cs_components_draw(CsVectorCanvas*canvas,CsRect bounds,float item
   cs_vector_rect(canvas,r,{fill,{0,0,0,0},0,1});
   cs_vector_text_ellipsis(canvas,d->name,(int)std::strlen(d->name),r.x+8,r.y+item_height*.64f,std::min(16.0f,item_height*.38f),std::max(1.0f,r.width-16),text_color);
  }
+ cs_vector_pop_clip(canvas);
  return count;
 }
