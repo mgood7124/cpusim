@@ -420,7 +420,11 @@ bool gate_has_output(const CsGate& g){return g.type!=CS_OUTPUT;}
 POINT gate_input_pin(const App* a,const CsGate& g,int input){
     int x=canvas_x(a,g.x)-std::max(18,(int)std::lround(CS_UI_GATE_HALF_WIDTH*a->zoom));
     int y=canvas_y(a,g.y);
-    if(gate_input_count(g)>1)y+=(input==0?-1:1)*std::max(6,(int)std::lround((CS_UI_GRID_SPACING/2)*a->zoom));
+    /* cs_wire_route offsets two-input destinations by 12 world units.
+       World coordinates are rendered at 2x, so the visible socket is 24px
+       from the gate centre at 1x zoom. Keep hit testing and drawing on that
+       exact same anchor. */
+    if(gate_input_count(g)>1)y+=(input==0?-1:1)*std::max(6,(int)std::lround(CS_UI_GRID_SPACING*a->zoom));
     return {x,y};
 }
 POINT gate_output_pin(const App* a,const CsGate& g){
@@ -458,6 +462,64 @@ double wire_distance_squared(const App* a,const CsRenderSnapshot& snap,const CsW
         POINT p1{canvas_x(a,route.points[i].x),canvas_y(a,route.points[i].y)};
         best=std::min(best,segment_distance_squared(x,y,p0.x,p0.y,p1.x,p1.y));
     }return best;
+}
+
+/* Build a temporary candidate edge and ask the simulator's own A* router for
+   its path. The preview therefore uses the same endpoint anchors, obstacle
+   avoidance and bend decisions as the committed wire. If the pointer is not
+   over a socket, a temporary destination gate places its input pin at cursor. */
+bool preview_wire_route(const App* a,CsRenderSnapshot& snap,int source,int target,int input,
+                        POINT cursor,bool cursor_endpoint,CsWireRoute& route){
+    if(source<0||source>=snap.gate_count||snap.wire_count<0)return false;
+    const int old_gate_count=snap.gate_count,old_wire_count=snap.wire_count;
+    CsWire saved_wire{};
+    int wire_index=old_wire_count;
+    if(wire_index>=CS_MAX_WIRES)wire_index=CS_MAX_WIRES-1;
+    saved_wire=snap.wires[wire_index];
+    int destination=target;
+    if(cursor_endpoint){
+        if(old_gate_count>=CS_MAX_GATES)return false;
+        const double z=std::max(0.0001,a->zoom);
+        int wx=(int)std::lround((cursor.x-80+a->view_x)/(2.0*z));
+        int wy=(int)std::lround((cursor.y-TOOLBAR_H-45+a->view_y)/(2.0*z));
+        CsGate ghost{};
+        ghost.type=CS_AND;
+        ghost.x=(int16_t)std::clamp(wx+18,-32768,32767);
+        ghost.y=(int16_t)std::clamp(wy+12,-32768,32767);
+        destination=old_gate_count;
+        snap.gates[destination]=ghost;
+        snap.gate_count=old_gate_count+1;
+        input=0;
+    }
+    if(destination<0||destination>=snap.gate_count||destination==source||
+       input<0||input>1){
+        snap.gate_count=old_gate_count;
+        return false;
+    }
+    snap.wires[wire_index].from=(int16_t)source;
+    snap.wires[wire_index].to=(int16_t)destination;
+    snap.wires[wire_index].input=(int8_t)input;
+    snap.wire_count=std::max(old_wire_count,wire_index+1);
+    const bool ok=cs_wire_route(&snap,wire_index,&route)!=0;
+    snap.gate_count=old_gate_count;
+    snap.wire_count=old_wire_count;
+    snap.wires[wire_index]=saved_wire;
+    return ok;
+}
+void draw_preview_wire(HDC dc,const App* a,CsRenderSnapshot& snap,int source,int target,int input,
+                       POINT cursor,bool cursor_endpoint,COLORREF color,int pen_width,int pen_style){
+    CsWireRoute route{};
+    if(!preview_wire_route(a,snap,source,target,input,cursor,cursor_endpoint,route)||route.count<2)return;
+    HPEN pen=CreatePen(pen_style,std::max(1,pen_width),color);
+    HGDIOBJ old=SelectObject(dc,pen);
+    POINT p{canvas_x(a,route.points[0].x),canvas_y(a,route.points[0].y)};
+    MoveToEx(dc,p.x,p.y,nullptr);
+    for(int i=1;i<route.count;i++){
+        p={canvas_x(a,route.points[i].x),canvas_y(a,route.points[i].y)};
+        LineTo(dc,p.x,p.y);
+    }
+    SelectObject(dc,old);
+    DeleteObject(pen);
 }
 
 void fit_view(HWND hwnd){CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}RECT r{};GetClientRect(hwnd,&r);if(snap.gate_count<=0){app->zoom=1.0;app->view_x=app->view_y=0;}else{int minx=32767,miny=32767,maxx=-32768,maxy=-32768;for(int i=0;i<snap.gate_count;i++){minx=std::min(minx,(int)snap.gates[i].x);miny=std::min(miny,(int)snap.gates[i].y);maxx=std::max(maxx,(int)snap.gates[i].x);maxy=std::max(maxy,(int)snap.gates[i].y);}double w=std::max(1,(maxx-minx)*2+80),h=std::max(1,(maxy-miny)*2+64);app->zoom=std::clamp(std::min((r.right-100)/w,(r.bottom-TOOLBAR_H-STATUS_H-90)/h),0.25,3.0);app->view_x=std::max(0,(int)std::lround(80+(minx+maxx)*app->zoom-r.right/2.0));app->view_y=std::max(0,(int)std::lround(TOOLBAR_H+45+(miny+maxy)*app->zoom-(TOOLBAR_H+(r.bottom-STATUS_H))/2.0));}InvalidateRect(hwnd,nullptr,FALSE);}
@@ -548,11 +610,10 @@ void render(HWND hwnd,HDC dc){
         /* Dragging a connected blue input is the inverse gesture of dragging its
            orange source: keep the source visibly grabbed and preview its wire
            toward the pointer instead of leaving the existing wire looking idle. */
-        POINT start=gate_output_pin(app,snap.gates[app->input_rewire_original.from]);
-        HPEN preview=CreatePen(PS_SOLID,std::max(3,(int)std::lround(3*app->zoom)),rgb(255,178,65));
-        HGDIOBJ op=SelectObject(dc,preview);int mid=(start.x+app->input_rewire_cursor.x)/2;
-        MoveToEx(dc,start.x,start.y,nullptr);LineTo(dc,mid,start.y);LineTo(dc,mid,app->input_rewire_cursor.y);LineTo(dc,app->input_rewire_cursor.x,app->input_rewire_cursor.y);
-        SelectObject(dc,op);DeleteObject(preview);
+        draw_preview_wire(dc,app,snap,app->input_rewire_original.from,
+                          app->input_rewire_target,app->input_rewire_target_input,
+                          app->input_rewire_cursor,app->input_rewire_target<0,
+                          rgb(255,178,65),std::max(3,(int)std::lround(3*app->zoom)),PS_SOLID);
         int source_radius=std::max(9,(int)std::lround(10*app->zoom));
         HPEN halo=CreatePen(PS_SOLID,std::max(2,(int)std::lround(3*app->zoom)),rgb(255,220,145));
         HBRUSH clear=(HBRUSH)GetStockObject(HOLLOW_BRUSH);op=SelectObject(dc,halo);HGDIOBJ ob=SelectObject(dc,clear);
@@ -566,7 +627,10 @@ void render(HWND hwnd,HDC dc){
         }
     }
     if(app->connection_drag_active&&app->connection_drag_source>=0&&app->connection_drag_source<snap.gate_count){
-        POINT start=gate_output_pin(app,snap.gates[app->connection_drag_source]);HPEN preview=CreatePen(PS_DOT,2,rgb(245,190,90));HGDIOBJ op=SelectObject(dc,preview);int mid=(start.x+app->connection_drag_cursor.x)/2;MoveToEx(dc,start.x,start.y,nullptr);LineTo(dc,mid,start.y);LineTo(dc,mid,app->connection_drag_cursor.y);LineTo(dc,app->connection_drag_cursor.x,app->connection_drag_cursor.y);SelectObject(dc,op);DeleteObject(preview);
+        draw_preview_wire(dc,app,snap,app->connection_drag_source,
+                          app->connection_drag_target,app->connection_drag_input,
+                          app->connection_drag_cursor,app->connection_drag_target<0,
+                          rgb(245,190,90),2,PS_DOT);
         if(app->connection_drag_target>=0){POINT q=gate_input_pin(app,snap.gates[app->connection_drag_target],app->connection_drag_input);int r=std::max(5,(int)std::lround(7*app->zoom));HBRUSH h=CreateSolidBrush(rgb(90,220,160));HGDIOBJ ob=SelectObject(dc,h);Ellipse(dc,q.x-r,q.y-r,q.x+r,q.y+r);SelectObject(dc,ob);DeleteObject(h);}
     }
     RestoreDC(dc,canvas_dc_state);
@@ -731,7 +795,16 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
                 app->connection_drag_active=true;app->connection_drag_source=output_source;app->connection_drag_target=-1;app->connection_drag_input=-1;app->connection_drag_cursor={x,y};SetCapture(hwnd);set_status(app,L"Drag the output pin to a gate input pin to create a connection.");InvalidateRect(hwnd,nullptr,FALSE);return 0;
             }
             int endpoint_wire=-1,endpoint_side=-1;double endpoint_best=324.0;
-            for(int i=0;i<snap.wire_count;i++){if(i!=app->selected_wire)continue;const CsWire& w=snap.wires[i];if(w.from<0||w.from>=snap.gate_count||w.to<0||w.to>=snap.gate_count)continue;double ax=canvas_x(app,snap.gates[w.from].x),ay=canvas_y(app,snap.gates[w.from].y),bx=canvas_x(app,snap.gates[w.to].x),by=canvas_y(app,snap.gates[w.to].y),dx=bx-ax,dy=by-ay,len=std::sqrt(dx*dx+dy*dy);if(len<1)continue;double ux=dx/len,uy=dy/len;double sx=ax+ux*std::max(8.0,36.0*app->zoom),sy=ay+uy*std::max(8.0,36.0*app->zoom),tx=bx-ux*std::max(8.0,36.0*app->zoom),ty=by-uy*std::max(8.0,36.0*app->zoom);double ds=(x-sx)*(x-sx)+(y-sy)*(y-sy),dt=(x-tx)*(x-tx)+(y-ty)*(y-ty);if(ds<endpoint_best){endpoint_best=ds;endpoint_wire=i;endpoint_side=0;}if(dt<endpoint_best){endpoint_best=dt;endpoint_wire=i;endpoint_side=1;}}
+            for(int i=0;i<snap.wire_count;i++){
+                if(i!=app->selected_wire)continue;
+                CsWireRoute route{};if(!cs_wire_route(&snap,i,&route)||route.count<2)continue;
+                POINT source{canvas_x(app,route.points[0].x),canvas_y(app,route.points[0].y)};
+                POINT destination{canvas_x(app,route.points[route.count-1].x),canvas_y(app,route.points[route.count-1].y)};
+                double ds=(x-source.x)*(x-source.x)+(y-source.y)*(y-source.y);
+                double dt=(x-destination.x)*(x-destination.x)+(y-destination.y)*(y-destination.y);
+                if(ds<endpoint_best){endpoint_best=ds;endpoint_wire=i;endpoint_side=0;}
+                if(dt<endpoint_best){endpoint_best=dt;endpoint_wire=i;endpoint_side=1;}
+            }
             if(endpoint_wire>=0&&endpoint_best<=324.0){history_record(app);app->wire_drag_active=true;app->wire_drag_endpoint=endpoint_side;app->wire_drag_original=snap.wires[endpoint_wire];app->wire_drag_target=-1;app->selected_wire=endpoint_wire;SetCapture(hwnd);set_status(app,L"Dragging wire endpoint. Release on a component to reconnect.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
             int hit=-1;for(int i=0;i<snap.gate_count;i++){int gx=canvas_x(app,snap.gates[i].x),gy=canvas_y(app,snap.gates[i].y);if(abs(x-gx)<=gate_hit_radius_x(app)&&abs(y-gy)<=gate_hit_radius_y(app)){hit=i;break;}}
             if(hit>=0){history_record(app);app->selected_wire=-1;app->gate_drag_anchor={x,y};for(int gi=0;gi<snap.gate_count;gi++){app->gate_drag_start_x[gi]=snap.gates[gi].x;app->gate_drag_start_y[gi]=snap.gates[gi].y;}bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(!ctrl){std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);int group=snap.gates[hit].group;if(group>=0){for(int gi=0;gi<snap.gate_count;gi++)if(snap.gates[gi].group==group)app->selected_gates[gi]=true;}else app->selected_gates[hit]=true;app->selected_gate=hit;}else{app->selected_gates[hit]=!app->selected_gates[hit];app->selected_gate=app->selected_gates[hit]?hit:-1;}app->mouse_gate_drag_active=app->selected_gates[hit];SetCapture(hwnd);set_status(app,ctrl?L"Selection toggled. Ctrl-click adds or removes components.":L"Component selected. Drag to move.");InvalidateRect(hwnd,nullptr,FALSE);}
