@@ -1,6 +1,7 @@
 #include "cpusim_components.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 static const CsComponentDescriptor catalog[]={
  {0,0,"Input","Sources","Toggle or pulse logic input"},
  {1,1,"Output","Sinks","Display a logic signal"},
@@ -29,7 +30,7 @@ extern "C" int cs_components_draw(CsVectorCanvas*canvas,CsRect bounds,float item
   const CsComponentDescriptor*d=cs_components_get(items[i].id);if(!d)continue;
   CsRect r=items[i].bounds;CsColor fill=d->id==selected_id?selected:tile;
   cs_vector_rect(canvas,r,{fill,{0,0,0,0},0,1});
-  cs_vector_text_ellipsis(canvas,d->name,(int)__builtin_strlen(d->name),r.x+8,r.y+item_height*.64f,std::min(16.0f,item_height*.38f),std::max(1.0f,r.width-16),text_color);
+  cs_vector_text_ellipsis(canvas,d->name,(int)std::strlen(d->name),r.x+8,r.y+item_height*.64f,std::min(16.0f,item_height*.38f),std::max(1.0f,r.width-16),text_color);
  }
  return count;
 }
