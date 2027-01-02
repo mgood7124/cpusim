@@ -43,6 +43,7 @@ constexpr UINT ID_PRESET_DESKTOP=1010, ID_PRESET_PSP=1011, ID_PRESET_ANDROID=101
 constexpr UINT TIMER_FRAME=1, TIMER_LONG_PRESS=2;
 constexpr int TOOLBAR_H=0, STATUS_H=28;
 constexpr UINT ID_ANDROID_ROTATE=1054, ID_PRESET_ANDROID_TABLET=1055, ID_PRESET_ANDROID_SQUARE=1056, ID_PRESET_ANDROID_FOLDABLE_SQUARE=1057, ID_ANDROID_FOLD=1058;
+constexpr UINT ID_CREATE_CHIP=1060,ID_DUPLICATE_CHIP=1061,ID_EDIT_CHIP=1062;
 struct GateView { int x,y,type,value; };
 struct WireView { int from,to,input; };
 struct App {
@@ -983,6 +984,26 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_WATCHPOINT:if(app->context_gate>=0){std::lock_guard<std::mutex> l(app->sim_mutex);int on=!app->snapshot.watchpoints[app->context_gate];cs_set_watchpoint(&app->sim,app->context_gate,on,app->snapshot.gates[app->context_gate].value);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,on?L"Watchpoint enabled.":L"Watchpoint removed.");InvalidateRect(hwnd,nullptr,FALSE);}return 0;
       case ID_OPT_MINIMAL:case ID_OPT_ADVANCED:{std::lock_guard<std::mutex> l(app->sim_mutex);cs_set_optimization_level(&app->sim,LOWORD(wp)==ID_OPT_ADVANCED?1:0);cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,LOWORD(wp)==ID_OPT_ADVANCED?L"Optimization: Advanced":L"Optimization: Minimal");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_PROFILING:{std::lock_guard<std::mutex> l(app->sim_mutex);int enabled=!app->sim.profile_enabled;cs_set_profiling(&app->sim,enabled);set_status(app,enabled?L"Profiling enabled.":L"Profiling disabled.");return 0;}case ID_PROFILE_RESET:{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_reset(&app->sim);set_status(app,L"Profiling counters reset.");return 0;}case ID_PROFILE_REPORT:{CsProfile p{};char report[2048]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_get(&app->sim,&p);}std::snprintf(report,sizeof(report),"Simulation profiling\nTicks: %llu\nGates evaluated: %llu\nLogic operations: %llu\nInstance executions: %llu\nFused operations: %llu\nPlan rebuilds: %llu\nOptimized nodes: %llu\nConstant folds: %llu\nCoalesced nodes: %llu\nDeduplicated links: %llu",(unsigned long long)p.ticks,(unsigned long long)p.gates_evaluated,(unsigned long long)p.logic_operations,(unsigned long long)p.instance_executions,(unsigned long long)p.fused_operations,(unsigned long long)p.plan_rebuilds,(unsigned long long)p.optimized_nodes,(unsigned long long)p.constant_folds,(unsigned long long)p.coalesced_nodes,(unsigned long long)p.links_deduplicated);std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Profiling",MB_OK|MB_ICONINFORMATION);return 0;}case ID_OPT_REPORT:{char report[8192]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_optimizer_report(&app->sim,report,sizeof(report));}std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Optimization Report",MB_OK|MB_ICONINFORMATION);return 0;}
+      case ID_CREATE_CHIP:{
+        int ids[CS_MAX_GATES],outputs[CS_MAX_GATES],count=0,minx=INT_MAX,miny=INT_MAX;
+        for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate){ids[count++]=i;minx=std::min(minx,(int)app->snapshot.gates[i].x);miny=std::min(miny,(int)app->snapshot.gates[i].y);}
+        if(count<2){set_status(app,L"Select at least two connected components to create a custom chip.");return 0;}
+        history_record(app);int made=0;
+        {std::lock_guard<std::mutex> lock(app->sim_mutex);made=cs_create_custom_chip_from_selection(&app->sim,ids,count,minx+120,miny,"Custom",outputs,CS_MAX_GATES);if(made>0)cs_render_snapshot_capture(&app->sim,&app->snapshot);}
+        if(made>0){std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->selected_gate=outputs[0];for(int i=0;i<made;i++)app->selected_gates[outputs[i]]=true;app->selected_wire=-1;set_status(app,L"Reusable custom chip created. Its definition is shared by future instances; nested chips are retained.");}
+        else set_status(app,L"Could not create custom chip. Selection must be a valid connected combinational circuit.");
+        InvalidateRect(hwnd,nullptr,FALSE);return 0;
+      }
+      case ID_DUPLICATE_CHIP:{
+        int gate=app->selected_gate;if(gate<0){for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]){gate=i;break;}}
+        if(gate<0){set_status(app,L"Select a custom-chip output to duplicate.");return 0;}
+        int outputs[CS_MAX_GATES],made=0;const CsGate& source=app->snapshot.gates[gate];history_record(app);
+        {std::lock_guard<std::mutex> lock(app->sim_mutex);int iid=cs_gate_instance(&app->sim,gate);if(iid>=0)made=cs_duplicate_custom_chip_instance(&app->sim,iid,source.x+48,source.y+24,"Custom",outputs,CS_MAX_GATES);if(made>0)cs_render_snapshot_capture(&app->sim,&app->snapshot);}
+        if(made>0){std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->selected_gate=outputs[0];for(int i=0;i<made;i++)app->selected_gates[outputs[i]]=true;set_status(app,L"Custom-chip instance duplicated. The definition remains shared.");}
+        else set_status(app,L"Selected component is not a custom-chip instance.");
+        InvalidateRect(hwnd,nullptr,FALSE);return 0;
+      }
+      case ID_EDIT_CHIP:set_status(app,L"Custom-chip copy-on-edit editor is being integrated.");return 0;
       case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{history_record(app);CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);RECT client{};GetClientRect(hwnd,&client);int px=app->placement_x,py=app->placement_y;if(!app->placement_from_context){px=(int)std::lround((client.right/2-80+app->view_x)/(2.0*app->zoom));py=(int)std::lround(((client.bottom-STATUS_H+TOOLBAR_H)/2-TOOLBAR_H-45+app->view_y)/(2.0*app->zoom));}bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],px,py,name)>=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
 case ID_ZOOM_OUT:zoom_to_selection_or_center(hwnd,1.0/1.2);return 0;case ID_ZOOM_IN:zoom_to_selection_or_center(hwnd,1.2);return 0;case ID_FIT_VIEW:fit_view(hwnd);return 0;case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_FOLDABLE_SQUARE:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=true;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_TABLET:app->android_tablet=true;app->android_square=false;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,3);return 0;case ID_PRESET_ANDROID_SQUARE:app->android_tablet=true;app->android_square=true;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,4);return 0;
@@ -1149,7 +1170,11 @@ HMENU make_menu(){
     AppendMenuW(components,MF_STRING,ID_ADD_NAND,L"NAND");
     AppendMenuW(components,MF_STRING,ID_ADD_NOR,L"NOR");
     AppendMenuW(components,MF_STRING,ID_ADD_CLOCK,L"Clock");
-    section(L"Add component  >",components);
+    AppendMenuW(components,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(components,MF_STRING,ID_CREATE_CHIP,L"Create custom chip from selection...");
+    AppendMenuW(components,MF_STRING,ID_DUPLICATE_CHIP,L"Duplicate selected custom chip");
+    AppendMenuW(components,MF_STRING,ID_EDIT_CHIP,L"Edit selected custom chip...");
+    section(L"Component library  >",components);
 
     HMENU view=CreatePopupMenu();
     AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"Desktop / Resizable");
