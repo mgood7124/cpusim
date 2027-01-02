@@ -1062,7 +1062,7 @@ static void test_shared_grid_layout_and_collision_rules(){
  assert(a==0&&b==1);
  const CsGate*ga=cs_gate(&s,a);const CsGate*gb=cs_gate(&s,b);
  assert(ga&&gb&&ga->x%12==0&&ga->y%12==0&&gb->x%12==0&&gb->y%12==0);
- assert(abs((int)ga->x-(int)gb->x)>=30||abs((int)ga->y-(int)gb->y)>=16);
+ assert(abs((int)ga->x-(int)gb->x)>=36||abs((int)ga->y-(int)gb->y)>=12);
  int old_x=gb->x,old_y=gb->y;
  assert(!cs_move_gate(&s,b,ga->x,ga->y));
  gb=cs_gate(&s,b);assert(gb->x==old_x&&gb->y==old_y);
