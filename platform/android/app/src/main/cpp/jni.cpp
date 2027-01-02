@@ -10,10 +10,12 @@
 static CsInputContext* android_input=0;
 static CsSim* sim(jlong p) { return reinterpret_cast<CsSim*>(p); }
 static void android_input_submit(const CsInputEvent& event){
- if(!android_input)return;
- cs_input_push(android_input,&event);CsInputEvent queued{};
+ if(android_input)cs_input_push(android_input,&event);
+}
+static void android_input_drain(uint64_t timestamp){
+ if(!android_input)return;CsInputEvent queued{};
  while(cs_input_poll(android_input,&queued))cs_input_dispatch(android_input,&queued);
- cs_input_advance_time(android_input,event.timestamp);
+ cs_input_advance_time(android_input,timestamp);
 }
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNIEnv*,jclass) {
     cs_memory_set_limit(CS_MEMORY_BUDGET_BYTES);
@@ -85,7 +87,7 @@ extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeGateValue(J
 /* Packed immutable render snapshot: seven-int header, eight ints per gate,
    three per wire, 31 per group, then detached gate and wire trace flags. */
 extern "C" JNIEXPORT jint JNICALL Java_org_cpusim_MainActivity_nativeRenderSnapshot(JNIEnv*e,jclass,jlong p,jintArray output,jint traceRoot,jint traceWire){
- if(!p||!output)return 0;CsRenderSnapshot snapshot;if(!cs_render_snapshot_capture_with_trace(sim(p),&snapshot,traceRoot,traceWire))return 0;
+ if(!p||!output)return 0;android_input_drain((uint64_t)({struct timespec ts;clock_gettime(CLOCK_MONOTONIC,&ts);(uint64_t)ts.tv_sec*1000ull+(uint64_t)ts.tv_nsec/1000000ull;}));CsRenderSnapshot snapshot;if(!cs_render_snapshot_capture_with_trace(sim(p),&snapshot,traceRoot,traceWire))return 0;
  const int header=7,gate_stride=8,wire_stride=3,group_stride=31;
  const int count=header+snapshot.gate_count*gate_stride+snapshot.wire_count*wire_stride+snapshot.group_count*group_stride+snapshot.gate_count+snapshot.wire_count;
  if(e->GetArrayLength(output)<count)return 0;
