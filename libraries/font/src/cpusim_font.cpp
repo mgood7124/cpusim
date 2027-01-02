@@ -1,4 +1,5 @@
 #include "cpusim_font.h"
+#include "../third_party/utf8proc/utf8proc.h"
 #include <vector>
 #include <string>
 #include <cmath>
@@ -89,6 +90,19 @@ extern "C" int cs_font_measure_utf8(CsFontSystem*s,const char*t,int n,float*out)
  int offset=0;uint32_t cp;while(cs_font_utf8_next(t,n,&offset,&cp)){uint8_t face=0;Glyph*g=get_glyph(s,cp,&face);if(!g&&cp!=0xfffdu)g=get_glyph(s,0xfffdu,&face);width+=g?g->advance:(float)s->height*.5f;}*out=width;return 1;
 }
 
+extern "C" int cs_font_grapheme_next(const char*t,int n,int*offset){
+ if(!t||!offset||n<0||*offset<0||*offset>=n)return 0;
+ int cursor=*offset,decode=cursor;uint32_t previous=0;
+ if(!cs_font_utf8_next(t,n,&decode,&previous))return 0;
+ cursor=decode;utf8proc_int32_t state=0;
+ while(cursor<n){
+  decode=cursor;uint32_t current=0;
+  if(!cs_font_utf8_next(t,n,&decode,&current))break;
+  if(utf8proc_grapheme_break_stateful((utf8proc_int32_t)previous,(utf8proc_int32_t)current,&state))break;
+  previous=current;cursor=decode;
+ }
+ *offset=cursor;return 1;
+}
 extern "C" int cs_font_draw_utf8_ellipsis(CsFontSystem*s,const char*t,int n,float x,float baseline,float scale,float max_width,CsFontGlyphVisibleFn visible,CsFontDrawSdfFn draw,void*u){
  if(!s||!t||n<0||!draw||scale<=0||max_width<=0)return 0;
  float full=0;if(!cs_font_measure_utf8(s,t,n,&full))return 0;
@@ -98,7 +112,7 @@ extern "C" int cs_font_draw_utf8_ellipsis(CsFontSystem*s,const char*t,int n,floa
  if(!cs_font_measure_utf8(s,ellipsis,ellipsis_bytes,&ellipsis_width))return 0;
  if(ellipsis_width>max_width)return 0;
  std::vector<int> boundaries;boundaries.reserve((size_t)n+1);boundaries.push_back(0);
- int offset=0;uint32_t cp=0;while(cs_font_utf8_next(t,n,&offset,&cp))boundaries.push_back(offset);
+ int offset=0;while(cs_font_grapheme_next(t,n,&offset))boundaries.push_back(offset);
  int lo=0,hi=(int)boundaries.size()-1,best=0;std::string candidate;candidate.reserve((size_t)n+(size_t)ellipsis_bytes);
  while(lo<=hi){
   int mid=lo+(hi-lo)/2;candidate.assign(t,(size_t)boundaries[(size_t)mid]);float prefix=0;
