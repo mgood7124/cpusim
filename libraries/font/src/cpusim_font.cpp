@@ -27,7 +27,7 @@ static void make_sdf(Glyph&g,const CsFontBitmap&b,int pad){
  }
  g.advance=b.advance;g.bx=b.bearing_x-(float)pad;g.by=b.bearing_y+(float)pad;
 }
-extern "C" CsFontSystem*cs_font_create(const CsFontFace*f,int h,int p){if(!f||!f->glyph_index||!f->rasterize||h<=0)return 0;CsFontSystem*s=new(std::nothrow)CsFontSystem();if(!s)return 0;s->faces[0]=*f;s->count=1;s->height=h;s->padding=std::max(2,p);s->shaper=0;s->shape_user=0;s->cache.reserve(MAX_CACHED_GLYPHS);s->shaped.reserve(MAX_SHAPED_GLYPHS);return s;}
+extern "C" CsFontSystem*cs_font_create(const CsFontFace*f,int h,int p){if(!f||!f->glyph_index||!f->rasterize||h<=0)return 0;CsFontSystem*s=new(std::nothrow)CsFontSystem();if(!s)return 0;s->faces[0]=*f;s->count=1;s->height=h;s->padding=std::max(2,p);s->shaper=0;s->shape_user=0;s->cache.reserve(MAX_CACHED_GLYPHS);s->shaped.resize(MAX_SHAPED_GLYPHS);return s;}
 extern "C" void cs_font_destroy(CsFontSystem*s){delete s;}
 extern "C" int cs_font_add_fallback(CsFontSystem*s,const CsFontFace*f){if(!s||!f||!f->glyph_index||!f->rasterize||s->count>=CS_FONT_MAX_FALLBACKS+1)return 0;s->faces[s->count++]=*f;return 1;}
 extern "C" void cs_font_set_shaper(CsFontSystem*s,CsFontShapeFn fn,void*u){if(s){s->shaper=fn;s->shape_user=u;}}
