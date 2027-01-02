@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private static final int UI_DOWN=Color.rgb(255,145,55), UI_ORIGIN=Color.rgb(235,70,220);
     private static final int UI_SELECT=Color.rgb(255,215,75), UI_INPUT=Color.rgb(55,165,235);
     private static final int UI_OUTPUT=Color.rgb(245,165,55);
-    private static final int GATE_HALF_W=30,GATE_HALF_H=16,GRID_SPACING=24,PIN_RADIUS=6;
+    private static final int GATE_HALF_W=36,GATE_HALF_H=12,GRID_SPACING=24,PIN_RADIUS=6;
     static { System.loadLibrary("cpusim"); }
     private long handle;
     private int pendingChipEditInstance=-1;
@@ -603,8 +603,8 @@ public class MainActivity extends Activity {
                 if(a<0||a>=gateCount||b<0||b>=gateCount)continue;
                 int gateAOffset=7+a*8,gateBOffset=7+b*8;
                 int input=frame[wi+2],ay=frame[gateAOffset+1],by=frame[gateBOffset+1];
-                int targetY=by+((typeHasTwoInputs(frame[gateBOffset+2]))?(input==0?-8:8):0);
-                int startX=frame[gateAOffset]+GATE_HALF_W+3,endX=frame[gateBOffset]-GATE_HALF_W-3,midX=(startX+endX)/2;
+                int targetY=by+((typeHasTwoInputs(frame[gateBOffset+2]))?(input==0?-12:12):0);
+                int startX=frame[gateAOffset]+GATE_HALF_W,endX=frame[gateBOffset]-GATE_HALF_W,midX=(startX+endX)/2;
                 p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?UI_ORIGIN:((f&1)!=0?UI_UP:((f&2)!=0?UI_DOWN:(frame[gateAOffset+3]==1?UI_HIGH:UI_LOW))));
                 c.drawLine(startX,ay,midX,ay,p);c.drawLine(midX,ay,midX,targetY,p);c.drawLine(midX,targetY,endX,targetY,p);
             }
@@ -618,12 +618,12 @@ public class MainActivity extends Activity {
                 c.drawRoundRect(x-GATE_HALF_W,y-GATE_HALF_H,x+GATE_HALF_W,y+GATE_HALF_H,9,9,p);p.setStyle(Paint.Style.FILL);
                 String[] labels={"IN","OUT","AND","OR","XOR","NOT","NAND","NOR","CLK","CHIP"};
                 p.setColor(UI_TEXT);p.setTextSize(12);p.setTextAlign(Paint.Align.CENTER);String label=type>=0&&type<labels.length?labels[type]:"?";
-                if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [P]":" [T]";c.drawText(label,x,y+4,p);p.setTextAlign(Paint.Align.LEFT);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+GATE_HALF_W-3,y-GATE_HALF_H+3,4,p);
+                if(nativeGateType(handle,i)==0)label += nativeInputMode(handle,i)==1?" [P]":" [T]";c.drawText(label,x,y+4,p);p.setTextAlign(Paint.Align.LEFT);p.setColor(v==1?Color.GREEN:Color.LTGRAY);c.drawCircle(x+GATE_HALF_W,y-GATE_HALF_H+3,4,p);
                 if(frame[gi+6]!=0){p.setColor(Color.RED);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,25,p);p.setStyle(Paint.Style.FILL);}
                 if(frame[gi+7]!=0){p.setColor(UI_UP);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawCircle(x,y,29,p);p.setStyle(Paint.Style.FILL);}
                 int inputCount=gateInputCount(type);
-                for(int pin=0;pin<inputCount;pin++){float py=y+(inputCount>1?(pin==0?-8:8):0);p.setColor(Color.rgb(12,18,26));c.drawCircle(x-GATE_HALF_W-3,py,PIN_RADIUS+1,p);p.setColor(UI_INPUT);c.drawCircle(x-GATE_HALF_W-3,py,PIN_RADIUS-2,p);}
-                if(type!=1){p.setColor(Color.rgb(12,18,26));c.drawCircle(x+GATE_HALF_W+3,y,PIN_RADIUS+1,p);p.setColor(UI_OUTPUT);c.drawCircle(x+GATE_HALF_W+3,y,PIN_RADIUS-2,p);}
+                for(int pin=0;pin<inputCount;pin++){float py=y+(inputCount>1?(pin==0?-12:12):0);p.setColor(Color.rgb(12,18,26));c.drawCircle(x-GATE_HALF_W,py,PIN_RADIUS+1,p);p.setColor(UI_INPUT);c.drawCircle(x-GATE_HALF_W,py,PIN_RADIUS-2,p);}
+                if(type!=1){p.setColor(Color.rgb(12,18,26));c.drawCircle(x+GATE_HALF_W,y,PIN_RADIUS+1,p);p.setColor(UI_OUTPUT);c.drawCircle(x+GATE_HALF_W,y,PIN_RADIUS-2,p);}
             }
             if(areaDragging){p.setColor(Color.argb(65,60,170,255));c.drawRect(Math.min(areaX,areaNowX),Math.min(areaY,areaNowY),Math.max(areaX,areaNowX),Math.max(areaY,areaNowY),p);p.setColor(Color.CYAN);p.setStyle(Paint.Style.STROKE);c.drawRect(Math.min(areaX,areaNowX),Math.min(areaY,areaNowY),Math.max(areaX,areaNowX),Math.max(areaY,areaNowY),p);p.setStyle(Paint.Style.FILL);}
             placementValid=selectedSource<0&&canPlace(cursorX,cursorY);
