@@ -26,8 +26,8 @@ static void text_sdf(void*u,const uint8_t*p,int w,int h,int stride,float x,float
 extern "C" void cs_vector_set_font(CsVectorCanvas*c,CsFontSystem*f){if(c)c->font=f;}
 extern "C" int cs_vector_text(CsVectorCanvas*c,const char*t,int n,float x,float baseline,float size,CsColor color){
  if(!c||!c->font||!c->backend.sdf||!t||n<0||size<=0)return 0;
- CsVec2 origin=point(c,{x,baseline});c->text_color=color;
- return cs_font_draw_utf8(c->font,t,n,origin.x,origin.y,size*scale(c),text_sdf,c);
+ c->text_color=color;
+ return cs_font_draw_utf8(c->font,t,n,x,baseline,size*scale(c),text_sdf,c);
 }
 extern "C" int cs_vector_measure_text(CsVectorCanvas*c,const char*t,int n,float size,CsVectorTextMetrics*m){
  if(!c||!c->font||!t||n<0||size<=0||!m)return 0;
