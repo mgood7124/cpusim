@@ -5,7 +5,7 @@ namespace CPUSim;
 public partial class MainWindow : Window
 {
  private IntPtr sim; private SimulatorWorker? worker; private bool disposed,changingPreset; private int refreshQueued;
- public MainWindow(){InitializeComponent();try{
+ public MainWindow(){InitializeComponent();ComponentLibrary.Populate(ComponentPalette,AddComponent);Simulator.SelectionChanged+=OnSelectionChanged;try{
   sim=Native.cpusim_create();if(sim==IntPtr.Zero)throw new InvalidOperationException("The embedded native simulator could not be initialized.");
   Simulator.Handle=sim;worker=new SimulatorWorker(sim);worker.SnapshotReady+=QueueSnapshotRefresh;
   worker.WorkerError+=message=>{if(Dispatcher.HasShutdownStarted||Dispatcher.HasShutdownFinished)return;try{Dispatcher.BeginInvoke(()=>{if(!disposed){StatusText.Text=message;RunButton.Content="Run";}});}catch(InvalidOperationException){}};
@@ -35,6 +35,22 @@ public partial class MainWindow : Window
  private void RefreshSnapshot(){if(disposed||sim==IntPtr.Zero)return;Native.cpusim_memory(sim,out uint current,out uint peak,out uint limit);Simulator.InvalidateVisual();MetricsText.Text=$"Ticks: {Native.cpusim_ticks(sim)} | Gates: {Native.cpusim_gate_count(sim)} | Wires: {Native.cpusim_wire_count(sim)} | Memory: {current/1048576.0:F1} / {limit/1048576.0:F0} MiB (peak {peak/1048576.0:F1} MiB)";}
  private async void Open_Click(object sender,RoutedEventArgs e){var d=new OpenFileDialog{Filter="CPUSim project (*.cps)|*.cps|All files (*.*)|*.*"};if(d.ShowDialog()==true)try{if(worker==null||!await worker.LoadAsync(d.FileName))MessageBox.Show("Could not load project.");else StatusText.Text=d.FileName;}catch(Exception ex){MessageBox.Show(ex.ToString());}}
  private async void Save_Click(object sender,RoutedEventArgs e){var d=new SaveFileDialog{Filter="CPUSim project (*.cps)|*.cps",DefaultExt=".cps"};if(d.ShowDialog()==true)try{if(worker==null||!await worker.SaveAsync(d.FileName))MessageBox.Show("Could not save project.");else StatusText.Text="Saved "+d.FileName;}catch(Exception ex){MessageBox.Show(ex.ToString());}}
+ private void AddComponent(ComponentDescriptor component){
+  if(worker==null)return;var p=Simulator.GatePositionAtViewportCenter;
+  int x=(int)Math.Clamp(Math.Round(p.X),-30000,30000),y=(int)Math.Clamp(Math.Round(p.Y),-30000,30000);
+  worker.AddGate(component.Type,x,y,component.Name);StatusText.Text="Added "+component.Name+".";
+ }
+ private void OnSelectionChanged(int[] ids){SelectionText.Text=ids.Length==0?"No selection":ids.Length+" selected";StatusText.Text=ids.Length==0?"Ready": "Selected "+string.Join(", ",ids);}
+ private async void CreateChip_Click(object sender,RoutedEventArgs e){
+  int[] ids=Simulator.SelectedGates;if(worker==null||ids.Length==0){StatusText.Text="Select connected components first.";return;}
+  var p=Simulator.GatePositionAtViewportCenter;string name=string.IsNullOrWhiteSpace(ChipNameBox.Text)?"Custom chip":ChipNameBox.Text.Trim();
+  try{int outputs=await worker.CreateChipAsync(ids,(int)p.X,(int)p.Y,name);StatusText.Text=outputs>0?$"Created reusable chip '{name}' with {outputs} output(s). Nested chips are preserved.":"Could not create chip: selection must form a valid combinational component."; }catch(Exception ex){StatusText.Text="Chip creation failed: "+ex.Message;}
+ }
+ private async void DuplicateChip_Click(object sender,RoutedEventArgs e){
+  int[] ids=Simulator.SelectedGates;if(worker==null||ids.Length!=1){StatusText.Text="Select one custom-chip output to duplicate.";return;}
+  var p=Simulator.GatePositionAtViewportCenter;string name=string.IsNullOrWhiteSpace(ChipNameBox.Text)?"Custom chip":ChipNameBox.Text.Trim();
+  try{int outputs=await worker.DuplicateChipAsync(ids[0],(int)p.X,(int)p.Y,name);StatusText.Text=outputs>0?$"Duplicated chip '{name}' ({outputs} output(s)).":"The selected gate is not a custom-chip instance."; }catch(Exception ex){StatusText.Text="Chip duplication failed: "+ex.Message;}
+ }
  private void Step_Click(object sender,RoutedEventArgs e)=>worker?.Step();
  private void Run_Click(object sender,RoutedEventArgs e){bool start=RunButton.Content?.ToString()!="Pause";RunButton.Content=start?"Pause":"Run";worker?.SetRunning(start);}
  private void Reset_Click(object sender,RoutedEventArgs e){RunButton.Content="Run";worker?.Reset();StatusText.Text="Simulation reset.";}
