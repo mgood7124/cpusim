@@ -360,7 +360,7 @@ void preset(HWND hwnd,int p){
        event loop and rendering backend remain native Windows. Only the target
        platform's drawable viewport dimensions change here. */
     int android_base_w=app->android_foldable?(app->android_unfolded?600:320):(app->android_square?600:(app->android_tablet?480:320));
-    int android_base_h=app->android_foldable?(app->android_unfolded?800:640):(app->android_square?600:(app->android_tablet?768:640));
+    int android_base_h=app->android_foldable?640:(app->android_square?600:(app->android_tablet?768:640));
     bool android_preview=p==2||p==3||p==4||p==5;
     int client_w=p==1?480:android_preview?(app->android_rotated?android_base_h:android_base_w):800;
     int client_h=p==1?272:android_preview?(app->android_rotated?android_base_w:android_base_h):560;
@@ -395,7 +395,7 @@ void preset(HWND hwnd,int p){
     if(scale<1.0){w=(int)std::lround(w*scale);h=(int)std::lround(h*scale);}
     SetWindowPos(hwnd,nullptr,work.left+20,work.top+20,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
     set_status(app,p==1?L"PSP preview: 480 x 272 client display":
-                   android_preview?(app->android_foldable?(app->android_unfolded?L"Android foldable unfolded: 600 x 800 (3:4 resize)":L"Android foldable folded: 320 x 640 (cover display resize)"):(app->android_square?L"Android square tablet preview: 600 x 600 (square resize)":app->android_tablet?
+                   android_preview?(app->android_foldable?(app->android_unfolded?L"Android foldable unfolded: 600 x 640 (one-axis expansion)":L"Android foldable folded: 320 x 640 (cover display resize)"):(app->android_square?L"Android square tablet preview: 600 x 600 (square resize)":app->android_tablet?
                        (app->android_rotated?L"Android tablet preview: 768 x 480 landscape (aspect-ratio resize)":L"Android tablet preview: 480 x 768 portrait (aspect-ratio resize)")):
                        (app->android_rotated?L"Android phone preview: 640 x 320 landscape (aspect-ratio resize)":L"Android phone preview: 320 x 640 portrait (aspect-ratio resize)")):
                         L"Desktop preview: resizable"));
@@ -819,7 +819,7 @@ case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
             int frame_w=client.right-client.left;
             int frame_h=client.bottom-client.top;
             int base_w=app->android_foldable?(app->android_unfolded?600:320):(app->android_square?600:(app->android_tablet?480:320));
-            int base_h=app->android_foldable?(app->android_unfolded?800:640):(app->android_square?600:(app->android_tablet?768:640));
+            int base_h=app->android_foldable?640:(app->android_square?600:(app->android_tablet?768:640));
             double ratio=app->android_square?1.0:(app->android_rotated?(double)base_h/base_w:(double)base_w/base_h);
             int cw=std::max(1,(int)(r->right-r->left)-frame_w);
             int ch=std::max(1,(int)(r->bottom-r->top)-frame_h);
