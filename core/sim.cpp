@@ -9,6 +9,40 @@
    The renderer maps one logical world unit to two screen units. */
 static int cs_snap_node_coordinate(int value){int snapped=(int)lround((double)value/12.0)*12;return snapped>32760?32760:(snapped<-32760?-32760:snapped);}
 
+/* Shared layout geometry is expressed in world units. The Windows renderer's
+   60x32 screen-unit gate body maps to 30x16 world units. Centres stay on the
+   12-unit grid, so adjacent occupied cells cannot overlap on any frontend. */
+#define CS_LAYOUT_HALF_WIDTH 15
+#define CS_LAYOUT_HALF_HEIGHT 8
+static int cs_layout_overlap(int ax,int ay,int bx,int by){
+ return abs(ax-bx)<CS_LAYOUT_HALF_WIDTH*2 && abs(ay-by)<CS_LAYOUT_HALF_HEIGHT*2;
+}
+static int cs_layout_position_clear(const CsSim*s,int x,int y,const uint8_t moving[CS_MAX_GATES]){
+ for(int i=0;i<s->gate_count;i++){
+  if(moving&&moving[i])continue;
+  if(cs_layout_overlap(x,y,s->gates[i].x,s->gates[i].y))return 0;
+ }
+ return 1;
+}
+static int cs_layout_find_position(const CsSim*s,int* x,int* y){
+ int ox=cs_snap_node_coordinate(*x),oy=cs_snap_node_coordinate(*y);
+ if(cs_layout_position_clear(s,ox,oy,0)){*x=ox;*y=oy;return 1;}
+ /* Search concentric Manhattan rings. The first free location is the nearest
+    grid cell by Manhattan distance and is deterministic across platforms. */
+ for(int radius=1;radius<=128;radius++){
+  for(int dx=-radius;dx<=radius;dx++){
+   int dy=radius-abs(dx);
+   int candidates[2]={dy,-dy};
+   for(int k=0;k<(dy?2:1);k++){
+    int nx=ox+dx*12,ny=oy+candidates[k]*12;
+    if(nx<-32760||nx>32760||ny<-32760||ny>32760)continue;
+    if(cs_layout_position_clear(s,nx,ny,0)){*x=nx;*y=ny;return 1;}
+   }
+  }
+ }
+ return 0;
+}
+
 /* Account for large temporary simulator workspaces. This reports only
    allocations routed through this core allocator, not total process memory.
    Counters saturate instead of wrapping on long-running or unusual workloads. */
@@ -570,7 +604,7 @@ int cs_optimizer_report(CsSim*s,char*out,int capacity){
  return used;
 }
 int cs_run_ticks(CsSim*s,unsigned int count){if(!s)return 0;for(unsigned int i=0;i<count;i++)if(!cs_step(s))return 0;return 1;}
-int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;x=cs_snap_node_coordinate(x);y=cs_snap_node_coordinate(y);int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;s->fusion_dirty=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
+int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;if(!cs_layout_find_position(s,&x,&y))return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;s->fusion_dirty=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
 int cs_connect(CsSim*s,int f,int t,int p){
  if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1))return 0;
  /* A destination pin has exactly one live link. Reconnecting it replaces the
@@ -606,7 +640,21 @@ int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].
 int cs_set_input_mode(CsSim*s,int g,int mode){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT||(mode!=CS_INPUT_TOGGLE&&mode!=CS_INPUT_PULSE))return 0;s->gates[g].input_mode=(uint8_t)mode;if(mode==CS_INPUT_TOGGLE)s->gates[g].value=0;return 1;}
 int cs_input_mode(const CsSim*s,int g){return s&&g>=0&&g<s->gate_count&&s->gates[g].type==CS_INPUT?s->gates[g].input_mode:-1;}
 int cs_activate_input(CsSim*s,int g){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;CsGate*input=&s->gates[g];if(input->input_mode==CS_INPUT_PULSE)input->value=1;else input->value=(uint8_t)!input->value;return 1;}
-int cs_move_gate(CsSim*s,int g,int x,int y){if(!s||g<0||g>=s->gate_count||x<-32768||x>32767||y<-32768||y>32767)return 0;x=cs_snap_node_coordinate(x);y=cs_snap_node_coordinate(y);s->gates[g].x=x;s->gates[g].y=y;return 1;}
+int cs_move_gates(CsSim*s,const int*ids,const int*xs,const int*ys,int count){
+ if(!s||!ids||!xs||!ys||count<1||count>CS_MAX_GATES)return 0;
+ uint8_t moving[CS_MAX_GATES]={0};int nx[CS_MAX_GATES],ny[CS_MAX_GATES];
+ for(int i=0;i<count;i++){
+  int id=ids[i];if(id<0||id>=s->gate_count||moving[id]||xs[i]<-32768||xs[i]>32767||ys[i]<-32768||ys[i]>32767)return 0;
+  moving[id]=1;nx[i]=cs_snap_node_coordinate(xs[i]);ny[i]=cs_snap_node_coordinate(ys[i]);
+ }
+ for(int i=0;i<count;i++){
+  for(int j=0;j<s->gate_count;j++)if(!moving[j]&&cs_layout_overlap(nx[i],ny[i],s->gates[j].x,s->gates[j].y))return 0;
+  for(int j=0;j<i;j++)if(cs_layout_overlap(nx[i],ny[i],nx[j],ny[j]))return 0;
+ }
+ for(int i=0;i<count;i++){s->gates[ids[i]].x=(int16_t)nx[i];s->gates[ids[i]].y=(int16_t)ny[i];}
+ return 1;
+}
+int cs_move_gate(CsSim*s,int g,int x,int y){return cs_move_gates(s,&g,&x,&y,1);}
 static int remove_gate_raw(CsSim*s,int id){
  if(!s||id<0||id>=s->gate_count)return 0;
  for(int i=0;i<s->wire_count;){
