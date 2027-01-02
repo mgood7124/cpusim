@@ -677,6 +677,9 @@ public class MainActivity extends Activity {
                 float d=spacing(e);
                 if(pinchDistance>0){
                     float next=Math.max(0.35f,Math.min(3.0f,pinchZoom*d/pinchDistance));
+                    float gestureScale=pinchDistance>0?d/pinchDistance:1f;
+                    float gestureX=(e.getX(0)+e.getX(1))*0.5f*480f/getWidth(),gestureY=(e.getY(0)+e.getY(1))*0.5f*272f/getHeight();
+                    nativeInputGesture(handle,5,e.getPointerCount(),Math.round(gestureX),Math.round(gestureY),0,0,gestureScale,0f,e.getEventTime());
                     float mx=(e.getX(0)+e.getX(1))*0.5f*480f/getWidth();
                     float my=(e.getY(0)+e.getY(1))*0.5f*272f/getHeight();
                     panX=mx-(mx-panX)*(next/zoom);panY=my-(my-panY)*(next/zoom);zoom=next;
@@ -693,7 +696,9 @@ public class MainActivity extends Activity {
             }
             if(e.getAction()==MotionEvent.ACTION_MOVE&&areaDragging){areaNowX=(x-panX)/zoom;areaNowY=(y-panY)/zoom;invalidate();return true;}
             if(e.getAction()==MotionEvent.ACTION_MOVE&&panning){
-                panX+=x-lastTouchX;panY+=y-lastTouchY;lastTouchX=x;lastTouchY=y;invalidate();return true;
+                int pdx=Math.round(x-lastTouchX),pdy=Math.round(y-lastTouchY);
+                nativeInputGesture(handle,4,1,Math.round(x),Math.round(y),pdx,pdy,1f,0f,e.getEventTime());
+                panX+=pdx;panY+=pdy;lastTouchX=x;lastTouchY=y;invalidate();return true;
             }
             if(e.getAction()==MotionEvent.ACTION_POINTER_UP){pinchDistance=0;return true;}
             if(e.getAction()==MotionEvent.ACTION_UP){
