@@ -1085,10 +1085,29 @@ static void test_obstacle_aware_wire_routing(){
  assert(src>=0&&obstacle>=0&&dst>=0);assert(cs_connect(&sim,src,dst,0));
  CsRenderSnapshot snap{};assert(cs_render_snapshot_capture(&sim,&snap));
  CsWireRoute route{};assert(cs_wire_route(&snap,0,&route));assert(route.count>=4);
+ /* Route endpoints are socket anchors, not component centres. The Windows
+    renderer maps logical world units at 2x, matching its pin coordinates. */
+ assert(route.points[0].x==18&&route.points[0].y==0);
+ assert(route.points[route.count-1].x==78&&route.points[route.count-1].y==0);
  bool detour=false;for(int i=1;i<route.count;i++){CsRoutePoint a=route.points[i-1],b=route.points[i];assert(a.x==b.x||a.y==b.y);
   if(a.x==b.x){int lo=a.y<b.y?a.y:b.y,hi=a.y>b.y?a.y:b.y;if(a.x>=30&&a.x<=66&&hi>=-6&&lo<=6)detour=true;}
   else {int lo=a.x<b.x?a.x:b.x,hi=a.x>b.x?a.x:b.x;if(lo<=66&&hi>=30&&a.y>=-6&&a.y<=6)detour=true;}
  }assert(!detour);
+
+ /* Two-input destinations expose separate upper/lower socket anchors. */
+ CsSim two_input;cs_init(&two_input);
+ int source=cs_add_gate(&two_input,CS_INPUT,0,24,"SRC");
+ int gate=cs_add_gate(&two_input,CS_AND,96,24,"AND");
+ assert(source>=0&&gate>=0);
+ assert(cs_connect(&two_input,source,gate,0));
+ assert(cs_render_snapshot_capture(&two_input,&snap));
+ assert(cs_wire_route(&snap,0,&route));
+ assert(route.points[0].x==18&&route.points[0].y==24);
+ assert(route.points[route.count-1].x==78&&route.points[route.count-1].y==12);
+ assert(cs_connect(&two_input,source,gate,1));
+ assert(cs_render_snapshot_capture(&two_input,&snap));
+ assert(cs_wire_route(&snap,0,&route));
+ assert(route.points[route.count-1].x==78&&route.points[route.count-1].y==36);
 }
 int main() {
     test_obstacle_aware_wire_routing();
