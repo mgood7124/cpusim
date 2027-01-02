@@ -1341,7 +1341,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     int argc=0;LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);
     if(argv&&argc>=5&&wcscmp(argv[1],L"--apply-update")==0){DWORD pid=(DWORD)wcstoul(argv[4],nullptr,10);apply_update_mode(argv[2],argv[3],pid);LocalFree(argv);return 0;}
     if(argv)LocalFree(argv);
-    App state;app=&state;state.input=cs_input_create();if(!state.input)return 6;state.smoke=command&&wcsstr(command,L"--smoke-test");state.smoke_demo=command&&wcsstr(command,L"--smoke-test-demo");
+    App state;app=&state;state.input=cs_input_create();if(!state.input)return 6;state.vector_canvas=create_windows_vector_canvas(&state);if(!state.vector_canvas){cs_input_destroy(state.input);return 7;}state.smoke=command&&wcsstr(command,L"--smoke-test");state.smoke_demo=command&&wcsstr(command,L"--smoke-test-demo");
     timeBeginPeriod(1);
     SetProcessDPIAware();
     if(!cs_load_builtin_demo(&state.sim))return 5;cs_render_snapshot_capture(&state.sim,&state.snapshot);
@@ -1353,6 +1353,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     if(state.smoke)SetTimer(hwnd,99,2000,nullptr);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(msg.message==WM_TIMER&&msg.wParam==99){DestroyWindow(hwnd);continue;}TranslateMessage(&msg);DispatchMessageW(&msg);}
     state.stopping=true;state.running=false;if(state.worker.joinable())state.worker.join();
+    cs_vector_destroy(state.vector_canvas);state.vector_canvas=nullptr;
+    cs_input_destroy(state.input);state.input=nullptr;
     timeEndPeriod(1);
     return state.smoke_demo&&!state.demo_loaded?4:(int)msg.wParam;
 }
