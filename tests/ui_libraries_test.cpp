@@ -24,6 +24,11 @@ int main(){
  assert(cs_input_gamepad_button(in,CS_BUTTON_ACCEPT,1,12));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_FINGER&&(state.finger_buttons&(1u<<CS_BUTTON_PRIMARY)));
  assert(cs_input_gamepad_button(in,CS_BUTTON_ACCEPT,0,13));assert(cs_input_gamepad_button(in,CS_BUTTON_BACK,1,14));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_FINGER&&(state.finger_buttons&(1u<<CS_BUTTON_BACK)));
  assert(cs_input_gamepad_button(in,CS_BUTTON_BACK,0,15));
+ e={};e.type=CS_INPUT_KEY_DOWN;e.device=CS_DEVICE_KEYBOARD;e.code=CS_KEY_ENTER;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert((state.keys[CS_KEY_ENTER>>5]&(1u<<(CS_KEY_ENTER&31)))&&(state.finger_buttons&(1u<<CS_BUTTON_PRIMARY))&&(state.buttons&(1u<<CS_BUTTON_PRIMARY)));
+ e.type=CS_INPUT_KEY_UP;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!(state.finger_buttons&(1u<<CS_BUTTON_PRIMARY))&&!(state.buttons&(1u<<CS_BUTTON_PRIMARY)));
+ e={};e.type=CS_INPUT_KEY_DOWN;e.device=CS_DEVICE_KEYBOARD;e.code=CS_KEY_BACKSPACE;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert((state.finger_buttons&(1u<<CS_BUTTON_BACK))&&(state.buttons&(1u<<CS_BUTTON_BACK)));
+ e.type=CS_INPUT_KEY_UP;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!(state.finger_buttons&(1u<<CS_BUTTON_BACK))&&!(state.buttons&(1u<<CS_BUTTON_BACK)));
+
  e={};e.type=CS_INPUT_POINTER_DOWN;e.device=CS_DEVICE_TOUCH;e.source=CS_SOURCE_FINGER;e.pointer_id=3;e.code=CS_BUTTON_PRIMARY;assert(cs_input_dispatch(in,&e));
  e.pointer_id=4;e.x=40;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state)&&state.active_fingers==2);
  assert(cs_input_finger_gesture(in,CS_GESTURE_TWO_FINGER_TAP,2,20,30,0,0,1.0f,0.0f,20));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_FINGER&&state.last_gesture==CS_GESTURE_TWO_FINGER_TAP&&state.last_contact_count==2);
