@@ -1,12 +1,13 @@
 #include "cpusim_input.h"
 #include "cpusim_vector.h"
 #include <cassert>
-struct DrawCount { int lines,rects,circles,clips,sdfs; CsVec2 last; };
+struct DrawCount { int lines,rects,circles,clips,sdfs,batches,glyphs; CsVec2 last; };
 static void line(void*u,CsVec2 a,CsVec2,CsColor,float){DrawCount*d=(DrawCount*)u;d->lines++;d->last=a;}
 static void rect_cb(void*u,CsRect,CsVectorStyle){((DrawCount*)u)->rects++;}
 static void circle_cb(void*u,CsVec2,float,CsVectorStyle){((DrawCount*)u)->circles++;}
 static void clip_cb(void*u,CsRect,int){((DrawCount*)u)->clips++;}
 static void sdf_cb(void*u,const uint8_t*p,int,int,int,float,float,float,float,float,CsColor color){DrawCount*d=(DrawCount*)u;assert(p&&color.a==255);d->sdfs++;}
+static void sdf_batch_cb(void*u,const CsVectorSdfGlyph*g,uint32_t n){DrawCount*d=(DrawCount*)u;assert(g&&n);d->batches++;d->glyphs+=(int)n;}
 int main(){
  CsInputContext*in=cs_input_create();assert(in);
  CsInputEvent e={};e.type=CS_INPUT_POINTER_DOWN;e.device=CS_DEVICE_TOUCH;e.code=CS_BUTTON_PRIMARY;e.x=23;e.y=42;
@@ -15,7 +16,7 @@ int main(){
  e={};e.type=CS_INPUT_FOCUS;e.value=0;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!state.focused&&!state.pointer_down);
  e={};e.type=CS_INPUT_ROTATE;e.value=1;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state)&&state.orientation==1);
  cs_input_destroy(in);
- DrawCount count={};CsVectorBackend backend={};backend.user=&count;backend.line=line;backend.rect=rect_cb;backend.circle=circle_cb;backend.clip=clip_cb;backend.sdf=sdf_cb;
+ DrawCount count={};CsVectorBackend backend={};backend.user=&count;backend.line=line;backend.rect=rect_cb;backend.circle=circle_cb;backend.clip=clip_cb;backend.sdf=sdf_cb;backend.sdf_batch=sdf_batch_cb;
  CsVectorCanvas*v=cs_vector_create(&backend);assert(v);cs_vector_set_transform(v,2,3,10,20,0,0);
  CsColor color={255,255,255,255};cs_vector_line(v,{1,2},{3,4},color,1);assert(count.lines==1&&count.last.x==12&&count.last.y==26);
  CsVectorStyle style={};cs_vector_rect(v,{0,0,10,10},style);cs_vector_circle(v,{2,3},4,style);cs_vector_clip(v,{0,0,5,5},1);
@@ -24,6 +25,6 @@ int main(){
  cs_vector_rect(v,{0,0,20,20},style);cs_vector_rect(v,{10,10,20,20},style);
  CsVectorDebugStats stats={};cs_vector_debug_get_stats(v,&stats);assert(stats.layout_boxes==2&&stats.draw_calls==2&&stats.overdraw_pairs==1);
  cs_vector_debug_set_overlay(v,1);cs_vector_debug_draw_overlay(v);assert(count.rects==6); // three content rects, two layout bounds, one overlap heatmap
- cs_vector_debug_set_overlay(v,0);cs_vector_destroy(v);
+ cs_vector_debug_set_overlay(v,0);assert(cs_vector_begin_text_batch(v));assert(!cs_vector_begin_text_batch(v));assert(cs_vector_end_text_batch(v));assert(!cs_vector_end_text_batch(v));cs_vector_destroy(v);
  return 0;
 }
