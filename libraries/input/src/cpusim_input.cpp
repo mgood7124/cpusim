@@ -37,9 +37,29 @@ extern "C" int cs_input_dispatch(CsInputContext*c,const CsInputEvent*e){
  }
  case CS_INPUT_WHEEL:s->wheel_x+=e->dx;s->wheel_y+=e->dy;break;
  case CS_INPUT_BUTTON_DOWN:case CS_INPUT_BUTTON_UP:{int down=e->type==CS_INPUT_BUTTON_DOWN;set_button(s,e->code,down);if(source==CS_SOURCE_FINGER&&e->code<32){if(down)s->finger_buttons|=1u<<e->code;else s->finger_buttons&=~(1u<<e->code);}break;}
- case CS_INPUT_KEY_DOWN:case CS_INPUT_KEY_UP:{ int down=e->type==CS_INPUT_KEY_DOWN;set_key(s,e->code,down);uint32_t mapped=e->code==CS_KEY_ENTER?CS_BUTTON_PRIMARY:(e->code==CS_KEY_BACKSPACE?CS_BUTTON_BACK:0);if(mapped){set_button(s,mapped,down);if(down)s->finger_buttons|=1u<<mapped;else s->finger_buttons&=~(1u<<mapped);s->last_source=CS_SOURCE_FINGER;}break;}
- case CS_INPUT_GESTURE:s->last_gesture=e->gesture;s->last_contact_count=e->contact_count;s->gesture_dx=e->dx;s->gesture_dy=e->dy;s->gesture_scale=e->scale>0?e->scale:1.0f;s->gesture_rotation=e->rotation;break;
- case CS_INPUT_FOCUS:s->focused=e->value?1:0;if(!s->focused){s->pointer_down=0;s->active_fingers=0;s->buttons=0;s->finger_buttons=0;std::memset(s->keys,0,sizeof(s->keys));std::memset(c->finger_ids,0,sizeof(c->finger_ids));}break;
+ case CS_INPUT_KEY_DOWN:case CS_INPUT_KEY_UP:{
+  int down=e->type==CS_INPUT_KEY_DOWN;set_key(s,e->code,down);
+  if(e->code==CS_KEY_ENTER){
+   set_button(s,CS_BUTTON_PRIMARY,down);
+   if(down){s->finger_buttons|=1u<<CS_BUTTON_PRIMARY;if(!s->enter_down_timestamp){s->enter_down_timestamp=e->timestamp;s->enter_long_press_fired=0;}}
+   else{s->finger_buttons&=~(1u<<CS_BUTTON_PRIMARY);if(!s->enter_long_press_fired&&s->enter_down_timestamp&&e->timestamp>=s->enter_down_timestamp&&e->timestamp-s->enter_down_timestamp>=CS_INPUT_LONG_PRESS_MS){s->last_gesture=CS_GESTURE_LONG_PRESS;s->last_contact_count=1;s->last_source=CS_SOURCE_FINGER;}s->enter_down_timestamp=0;s->enter_long_press_fired=0;}
+   s->last_source=CS_SOURCE_FINGER;
+  }else if(e->code==CS_KEY_BACKSPACE){
+   set_button(s,CS_BUTTON_BACK,down);if(down)s->finger_buttons|=1u<<CS_BUTTON_BACK;else s->finger_buttons&=~(1u<<CS_BUTTON_BACK);s->last_source=CS_SOURCE_FINGER;
+  }else if(e->code==CS_KEY_SLASH&&down){
+   s->last_gesture=CS_GESTURE_LONG_PRESS;s->last_contact_count=1;s->last_source=CS_SOURCE_FINGER;
+   set_button(s,CS_BUTTON_TRIANGLE,1);s->finger_buttons|=1u<<CS_BUTTON_TRIANGLE;
+  }else if(e->code==CS_KEY_SLASH&&!down){
+   set_button(s,CS_BUTTON_TRIANGLE,0);s->finger_buttons&=~(1u<<CS_BUTTON_TRIANGLE);
+  }
+  break;
+ }
+ case CS_INPUT_GESTURE:
+  s->last_gesture=(e->gesture==CS_GESTURE_TWO_FINGER_TAP)?CS_GESTURE_LONG_PRESS:e->gesture;
+  s->last_contact_count=e->contact_count;s->gesture_dx=e->dx;s->gesture_dy=e->dy;s->gesture_scale=e->scale>0?e->scale:1.0f;s->gesture_rotation=e->rotation;
+  if(e->gesture==CS_GESTURE_TWO_FINGER_TAP){s->last_source=CS_SOURCE_FINGER;set_button(s,CS_BUTTON_TRIANGLE,1);s->finger_buttons|=1u<<CS_BUTTON_TRIANGLE;}
+  break;
+ case CS_INPUT_FOCUS:s->focused=e->value?1:0;if(!s->focused){s->pointer_down=0;s->active_fingers=0;s->buttons=0;s->finger_buttons=0;s->enter_down_timestamp=0;s->enter_long_press_fired=0;std::memset(s->keys,0,sizeof(s->keys));std::memset(c->finger_ids,0,sizeof(c->finger_ids));}break;
  case CS_INPUT_ROTATE:s->orientation=(uint8_t)(e->value&3);break;default:break;
  }
  return 1;
@@ -62,4 +82,13 @@ extern "C" int cs_input_gamepad_button(CsInputContext*c,uint32_t button,int down
 }
 extern "C" int cs_input_finger_gesture(CsInputContext*c,uint32_t gesture,uint32_t contacts,int32_t x,int32_t y,int32_t dx,int32_t dy,float scale,float rotation,uint64_t timestamp){
  if(!c)return 0;CsInputEvent e={};e.type=CS_INPUT_GESTURE;e.device=CS_DEVICE_TOUCH;e.source=CS_SOURCE_FINGER;e.gesture=gesture;e.contact_count=contacts;e.x=x;e.y=y;e.dx=dx;e.dy=dy;e.scale=scale;e.rotation=rotation;e.timestamp=timestamp;return cs_input_dispatch(c,&e);
+}
+
+extern "C" int cs_input_advance_time(CsInputContext*c,uint64_t timestamp){
+ if(!c)return 0;CsInputState*s=&c->state;
+ if(s->enter_down_timestamp&&!s->enter_long_press_fired&&timestamp>=s->enter_down_timestamp&&timestamp-s->enter_down_timestamp>=CS_INPUT_LONG_PRESS_MS){
+  s->enter_long_press_fired=1;s->last_gesture=CS_GESTURE_LONG_PRESS;s->last_contact_count=1;s->last_source=CS_SOURCE_FINGER;
+  set_button(s,CS_BUTTON_TRIANGLE,1);s->finger_buttons|=1u<<CS_BUTTON_TRIANGLE;
+ }
+ return 1;
 }
