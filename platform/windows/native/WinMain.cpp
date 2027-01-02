@@ -823,22 +823,33 @@ case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
             DWORD style=(DWORD)GetWindowLongPtrW(hwnd,GWL_STYLE);
             DWORD ex=(DWORD)GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
             AdjustWindowRectEx(&client,style,GetMenu(hwnd)!=nullptr,ex);
-            int frame_w=client.right-client.left;
-            int frame_h=client.bottom-client.top;
-            int base_w=app->android_foldable?(app->android_unfolded?(app->android_foldable_square?640:600):320):(app->android_square?600:(app->android_tablet?480:320));
-            int base_h=app->android_foldable?640:(app->android_square?600:(app->android_tablet?768:640));
-            double ratio=app->android_rotated?(double)base_h/base_w:(double)base_w/base_h;
+            const int frame_w=client.right-client.left;
+            const int frame_h=client.bottom-client.top;
+            const int base_w=app->android_foldable?(app->android_unfolded?(app->android_foldable_square?640:600):320):(app->android_square?600:(app->android_tablet?480:320));
+            const int base_h=app->android_foldable?640:(app->android_square?600:(app->android_tablet?768:640));
+            const double ratio=app->android_rotated?(double)base_h/base_w:(double)base_w/base_h;
             int cw=std::max(1,(int)(r->right-r->left)-frame_w);
             int ch=std::max(1,(int)(r->bottom-r->top)-frame_h);
-            if(wp==WMSZ_LEFT||wp==WMSZ_RIGHT){
-                ch=(int)std::lround(cw/ratio);
-                if(wp==WMSZ_LEFT)r->top=r->bottom-(ch+frame_h);
-                else r->bottom=r->top+ch+frame_h;
-            }else{
-                cw=(int)std::lround(ch*ratio);
-                if(wp==WMSZ_TOP||wp==WMSZ_TOPLEFT||wp==WMSZ_BOTTOMLEFT)r->left=r->right-(cw+frame_w);
-                else r->right=r->left+cw+frame_w;
+            const bool left=wp==WMSZ_LEFT||wp==WMSZ_TOPLEFT||wp==WMSZ_BOTTOMLEFT;
+            const bool right=wp==WMSZ_RIGHT||wp==WMSZ_TOPRIGHT||wp==WMSZ_BOTTOMRIGHT;
+            const bool top=wp==WMSZ_TOP||wp==WMSZ_TOPLEFT||wp==WMSZ_TOPRIGHT;
+            const bool bottom=wp==WMSZ_BOTTOM||wp==WMSZ_BOTTOMLEFT||wp==WMSZ_BOTTOMRIGHT;
+            const bool corner=(left||right)&&(top||bottom);
+            bool width_driven=left||right;
+            if(corner){
+                RECT current{};GetWindowRect(hwnd,&current);
+                const double current_w=std::max(1L,current.right-current.left-frame_w);
+                const double current_h=std::max(1L,current.bottom-current.top-frame_h);
+                const double width_change=std::abs(cw-current_w)/current_w;
+                const double height_change=std::abs(ch-current_h)/current_h;
+                width_driven=width_change>=height_change;
             }
+            if(width_driven) ch=std::max(1,(int)std::lround(cw/ratio));
+            else cw=std::max(1,(int)std::lround(ch*ratio));
+            if(left) r->left=r->right-(cw+frame_w);
+            else if(right) r->right=r->left+cw+frame_w;
+            if(top) r->top=r->bottom-(ch+frame_h);
+            else if(bottom) r->bottom=r->top+ch+frame_h;
             return TRUE;
         }
         break;
