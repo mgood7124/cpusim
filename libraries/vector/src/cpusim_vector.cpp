@@ -27,7 +27,7 @@ extern "C" void cs_vector_clip(CsVectorCanvas*c,CsRect r,int enabled){if(c&&c->b
 
 extern "C" void cs_vector_sdf(CsVectorCanvas*c,const uint8_t*p,int w,int h,int stride,float x,float y,float dw,float dh,float smoothing,CsColor color){if(!c||!p||!c->backend.sdf)return;CsVec2 a=point(c,{x,y}),b=point(c,{x+dw,y+dh});record_draw(c,{std::min(a.x,b.x),std::min(a.y,b.y),std::fabs(b.x-a.x),std::fabs(b.y-a.y)});c->backend.sdf(c->backend.user,p,w,h,stride,a.x,a.y,b.x-a.x,b.y-a.y,smoothing/scale(c),color);}
 static void text_sdf(void*u,const uint8_t*p,int w,int h,int stride,float x,float y,float dw,float dh,float smoothing){
- CsVectorCanvas*c=(CsVectorCanvas*)u;if(!c||!c->backend.sdf)return;CsVec2 a=point(c,{x,y}),b=point(c,{x+dw,y+dh});record_draw(c,{std::min(a.x,b.x),std::min(a.y,b.y),std::fabs(b.x-a.x),std::fabs(b.y-a.y)});
+ CsVectorCanvas*c=(CsVectorCanvas*)u;if(!c||(!c->backend.sdf&&!c->sdf_batch))return;CsVec2 a=point(c,{x,y}),b=point(c,{x+dw,y+dh});record_draw(c,{std::min(a.x,b.x),std::min(a.y,b.y),std::fabs(b.x-a.x),std::fabs(b.y-a.y)});
  CsVectorSdfGlyph g={p,w,h,stride,a.x,a.y,b.x-a.x,b.y-a.y,smoothing/scale(c),c->text_color};
  if(c->collecting_glyphs){c->batch_glyphs.push_back(g);return;}
  if(c->backend.sdf)c->backend.sdf(c->backend.user,p,w,h,stride,a.x,a.y,b.x-a.x,b.y-a.y,smoothing/scale(c),c->text_color);
