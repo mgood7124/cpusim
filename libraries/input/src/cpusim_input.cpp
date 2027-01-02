@@ -10,7 +10,30 @@ struct CsInputContext {
 extern "C" CsInputContext* cs_input_create(void){CsInputContext*c=new(std::nothrow) CsInputContext();if(c)cs_input_reset(c);return c;}
 extern "C" void cs_input_destroy(CsInputContext*c){delete c;}
 extern "C" void cs_input_reset(CsInputContext*c){if(c){std::memset(c,0,sizeof(*c));c->state.focused=1;c->state.gesture_scale=1.0f;}}
-extern "C" int cs_input_push(CsInputContext*c,const CsInputEvent*e){if(!c||!e)return 0;if(c->count==CS_INPUT_QUEUE_CAPACITY){c->state.dropped_events++;return 0;}c->queue[c->tail]=*e;c->tail=(c->tail+1)%CS_INPUT_QUEUE_CAPACITY;c->count++;return 1;}
+extern "C" int cs_input_push(CsInputContext*c,const CsInputEvent*e){
+ if(!c||!e)return 0;
+ /* Merge only adjacent moves for the same contact; transitions are barriers. */
+ if(e->type==CS_INPUT_POINTER_MOVE&&c->count){
+  uint32_t last=(c->tail+CS_INPUT_QUEUE_CAPACITY-1)%CS_INPUT_QUEUE_CAPACITY;
+  CsInputEvent*p=&c->queue[last];
+  if(p->type==CS_INPUT_POINTER_MOVE&&p->device==e->device&&p->pointer_id==e->pointer_id){
+   if(p->history_count<CS_INPUT_MAX_HISTORY)p->history[p->history_count++]={p->x,p->y,p->timestamp};
+   else{for(uint32_t i=1;i<CS_INPUT_MAX_HISTORY;i++)p->history[i-1]=p->history[i];p->history[CS_INPUT_MAX_HISTORY-1]={p->x,p->y,p->timestamp};}
+   for(uint32_t i=0;i<e->history_count;i++){
+    if(p->history_count<CS_INPUT_MAX_HISTORY)p->history[p->history_count++]=e->history[i];
+    else{for(uint32_t j=1;j<CS_INPUT_MAX_HISTORY;j++)p->history[j-1]=p->history[j];p->history[CS_INPUT_MAX_HISTORY-1]=e->history[i];}
+   }
+   p->x=e->x;p->y=e->y;p->timestamp=e->timestamp;p->dx+=e->dx;p->dy+=e->dy;return 1;
+  }
+ }
+ if(c->count==CS_INPUT_QUEUE_CAPACITY){c->state.dropped_events++;return 0;}
+ c->queue[c->tail]=*e;c->tail=(c->tail+1)%CS_INPUT_QUEUE_CAPACITY;c->count++;return 1;
+}
+extern "C" int cs_input_push_batch(CsInputContext*c,const CsInputEvent*events,uint32_t count){
+ if(!c||(!events&&count))return 0;int accepted=1;
+ for(uint32_t i=0;i<count;i++)if(!cs_input_push(c,&events[i]))accepted=0;
+ return accepted;
+}
 extern "C" int cs_input_poll(CsInputContext*c,CsInputEvent*out){if(!c||!out||!c->count)return 0;*out=c->queue[c->head];c->head=(c->head+1)%CS_INPUT_QUEUE_CAPACITY;c->count--;return 1;}
 static void set_button(CsInputState*s,uint32_t button,int down){if(button<32){uint32_t bit=1u<<button;if(down)s->buttons|=bit;else s->buttons&=~bit;}}
 static void set_key(CsInputState*s,uint32_t key,int down){if(key<256){uint32_t bit=1u<<(key&31);if(down)s->keys[key>>5]|=bit;else s->keys[key>>5]&=~bit;}}
