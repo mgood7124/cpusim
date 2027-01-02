@@ -523,7 +523,14 @@ public class MainActivity extends Activity {
             simulation.add("More info: simulation — Run, step, reverse and reset").setOnMenuItemClickListener(item->{showHelpEntry(0);return true;});
             menu.show();
         }
+        @Override public boolean onKeyUp(int keyCode,KeyEvent event){
+            int sharedKey=keyCode==KeyEvent.KEYCODE_DPAD_LEFT?37:keyCode==KeyEvent.KEYCODE_DPAD_RIGHT?39:keyCode==KeyEvent.KEYCODE_DPAD_UP?38:keyCode==KeyEvent.KEYCODE_DPAD_DOWN?40:(keyCode==KeyEvent.KEYCODE_ENTER||keyCode==KeyEvent.KEYCODE_DPAD_CENTER)?13:0;
+            if(sharedKey!=0)nativeInputKey(handle,7,sharedKey,event.getEventTime());
+            return super.onKeyUp(keyCode,event);
+        }
         @Override public boolean onKeyDown(int keyCode,KeyEvent event){
+            int sharedKey=keyCode==KeyEvent.KEYCODE_DPAD_LEFT?37:keyCode==KeyEvent.KEYCODE_DPAD_RIGHT?39:keyCode==KeyEvent.KEYCODE_DPAD_UP?38:keyCode==KeyEvent.KEYCODE_DPAD_DOWN?40:(keyCode==KeyEvent.KEYCODE_ENTER||keyCode==KeyEvent.KEYCODE_DPAD_CENTER)?13:0;
+            if(sharedKey!=0)nativeInputKey(handle,6,sharedKey,event.getEventTime());
             switch(keyCode){
                 case KeyEvent.KEYCODE_DPAD_LEFT:moveSelectionOrCursor(-1,0);return true;
                 case KeyEvent.KEYCODE_DPAD_RIGHT:moveSelectionOrCursor(1,0);return true;
