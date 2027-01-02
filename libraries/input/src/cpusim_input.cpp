@@ -37,7 +37,7 @@ extern "C" int cs_input_dispatch(CsInputContext*c,const CsInputEvent*e){
  }
  case CS_INPUT_WHEEL:s->wheel_x+=e->dx;s->wheel_y+=e->dy;break;
  case CS_INPUT_BUTTON_DOWN:case CS_INPUT_BUTTON_UP:{int down=e->type==CS_INPUT_BUTTON_DOWN;set_button(s,e->code,down);if(source==CS_SOURCE_FINGER&&e->code<32){if(down)s->finger_buttons|=1u<<e->code;else s->finger_buttons&=~(1u<<e->code);}break;}
- case CS_INPUT_KEY_DOWN:case CS_INPUT_KEY_UP:set_key(s,e->code,e->type==CS_INPUT_KEY_DOWN);break;
+ case CS_INPUT_KEY_DOWN:case CS_INPUT_KEY_UP:{ int down=e->type==CS_INPUT_KEY_DOWN;set_key(s,e->code,down);uint32_t mapped=e->code==CS_KEY_ENTER?CS_BUTTON_PRIMARY:(e->code==CS_KEY_BACKSPACE?CS_BUTTON_BACK:0);if(mapped){set_button(s,mapped,down);if(down)s->finger_buttons|=1u<<mapped;else s->finger_buttons&=~(1u<<mapped);s->last_source=CS_SOURCE_FINGER;}break;}
  case CS_INPUT_GESTURE:s->last_gesture=e->gesture;s->last_contact_count=e->contact_count;s->gesture_dx=e->dx;s->gesture_dy=e->dy;s->gesture_scale=e->scale>0?e->scale:1.0f;s->gesture_rotation=e->rotation;break;
  case CS_INPUT_FOCUS:s->focused=e->value?1:0;if(!s->focused){s->pointer_down=0;s->active_fingers=0;s->buttons=0;s->finger_buttons=0;std::memset(s->keys,0,sizeof(s->keys));std::memset(c->finger_ids,0,sizeof(c->finger_ids));}break;
  case CS_INPUT_ROTATE:s->orientation=(uint8_t)(e->value&3);break;default:break;
