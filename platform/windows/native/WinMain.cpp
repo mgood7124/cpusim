@@ -896,7 +896,7 @@ HMENU make_menu(){
     HMENU view=CreatePopupMenu();
     AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"Desktop / Resizable");
     AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"PSP (480 x 272)");
-    AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"Android (412 x 915)");
+    AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"Android (320 x 640)");
     AppendMenuW(view,MF_SEPARATOR,0,nullptr);
     AppendMenuW(view,MF_STRING,ID_ZOOM_OUT,L"Zoom out");
     AppendMenuW(view,MF_STRING,ID_ZOOM_IN,L"Zoom in");
