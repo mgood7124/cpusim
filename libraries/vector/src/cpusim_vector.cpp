@@ -55,7 +55,7 @@ extern "C" void cs_vector_set_font(CsVectorCanvas*c,CsFontSystem*f){if(c)c->font
 extern "C" int cs_vector_text(CsVectorCanvas*c,const char*t,int n,float x,float baseline,float size,CsColor color){
  if(!c||!c->font||(!c->backend.sdf&&!c->sdf_batch)||!t||n<0||size<=0)return 0;
  if(c->text_batch){if(c->text_commands.size()>=MAX_TEXT_COMMANDS||(size_t)n>MAX_TEXT_BYTES-c->text_bytes)return 0;TextCommand cmd;cmd.text.assign(t,(size_t)n);c->text_bytes+=(size_t)n;cmd.x=x;cmd.baseline=baseline;cmd.size=size;cmd.color=color;cmd.font=c->font;cmd.m00=c->m00;cmd.m01=c->m01;cmd.m10=c->m10;cmd.m11=c->m11;cmd.tx=c->tx;cmd.ty=c->ty;cmd.clip_depth=c->clip_depth;cmd.clip_enabled=c->clip_enabled;cmd.clip=c->clip_enabled?c->clip_stack[c->clip_depth]:CsRect{0,0,0,0};c->text_commands.push_back(cmd);c->text_command_count++;return 1;}
- c->text_color=color;
+ c->text_color=color;c->text_command_count++;
  return cs_font_draw_utf8(c->font,t,n,x,baseline,size*scale(c),text_sdf,c);
 }
 extern "C" void cs_vector_set_sdf_batch_backend(CsVectorCanvas*c,void(*fn)(void*,const CsVectorSdfGlyph*,uint32_t)){if(c)c->sdf_batch=fn;}
