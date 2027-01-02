@@ -351,12 +351,11 @@ void preset(HWND hwnd,int p){
     app->preset=p;
     RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
 
-    /* Presets describe the platform's drawable client area, not the outer
-       Win32 window (whose non-client borders otherwise distort the preview).
-       Android's current View uses a 480x272 logical canvas stretched to the
-       device's portrait View bounds; PSP renders directly at 480x272. */
-    int client_w=p==1?480:p==2?(app->android_rotated?360:412):800;
-    int client_h=p==1?272:p==2?(app->android_rotated?412:360):560;
+    /* These are presentation profiles, not emulators. The simulator,
+       event loop and rendering backend remain native Windows. Only the target
+       platform's drawable viewport dimensions change here. */
+    int client_w=p==1?480:p==2?(app->android_rotated?915:412):800;
+    int client_h=p==1?272:p==2?(app->android_rotated?412:915):560;
     RECT outer{0,0,client_w,client_h};
     DWORD style=(DWORD)GetWindowLongPtrW(hwnd,GWL_STYLE);
     DWORD ex_style=(DWORD)GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
@@ -370,7 +369,7 @@ void preset(HWND hwnd,int p){
     if(scale<1.0){w=(int)std::lround(w*scale);h=(int)std::lround(h*scale);}
     SetWindowPos(hwnd,nullptr,work.left+20,work.top+20,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
     set_status(app,p==1?L"PSP preview: 480 x 272 client display":
-                   p==2?(app->android_rotated?L"Android preview: 360 x 412 rotated portrait display":L"Android preview: 412 x 360 compact portrait display"):
+                   p==2?(app->android_rotated?L"Android presentation preview: 915 x 412 landscape":L"Android presentation preview: 412 x 915 portrait"):
                         L"Desktop preview: resizable");
 }
 int canvas_x(const App* a,int world){return 80+(int)std::lround(world*2.0*a->zoom)-a->view_x;}
