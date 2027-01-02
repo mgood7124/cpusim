@@ -26,4 +26,8 @@ internal static class Native{
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)]internal static extern int cpusim_wire(IntPtr p,int i,out int from,out int to,out int input);
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)]internal static extern int cpusim_snapshot_copy(IntPtr p,[Out]NativeGate[] gates,int gateCapacity,[Out]NativeWire[] wires,int wireCapacity,out int gateCount,out int wireCount,out ulong ticks);
  [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)]internal static extern int cpusim_memory(IntPtr p,out uint current,out uint peak,out uint limit);
+ [DllImport(Dll,CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Ansi)]internal static extern int cpusim_add_gate(IntPtr p,int type,int x,int y,string name);
+ [DllImport(Dll,CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Ansi)]internal static extern int cpusim_create_chip(IntPtr p,[In]int[] ids,int count,int x,int y,string name);
+ [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)]internal static extern int cpusim_gate_instance(IntPtr p,int gate);
+ [DllImport(Dll,CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Ansi)]internal static extern int cpusim_duplicate_chip(IntPtr p,int gate,int x,int y,string name);
 }
