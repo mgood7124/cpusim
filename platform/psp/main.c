@@ -112,7 +112,7 @@ static void psp_input_button(unsigned int buttons,unsigned int mask,unsigned int
 static void psp_input_pointer(void){
  if(!psp_input)return;
  CsInputEvent e={};e.type=CS_INPUT_POINTER_MOVE;e.device=CS_DEVICE_GAMEPAD;
- e.source=CS_SOURCE_KEYBOARD;e.x=cursor_x;e.y=cursor_y;e.timestamp=psp_input_timestamp();
+ e.source=CS_SOURCE_KEYBOARD;e.x=vx(cursor_x);e.y=vy(cursor_y);e.timestamp=psp_input_timestamp();
  cs_input_dispatch(psp_input,&e);
 }
 static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1, help_scroll_line=0, help_filter=-1, help_search_keyboard=0;
