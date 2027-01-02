@@ -40,7 +40,7 @@ constexpr UINT TIMER_METRICS=3;
 constexpr UINT ID_PRESET_DESKTOP=1010, ID_PRESET_PSP=1011, ID_PRESET_ANDROID=1012, ID_REFRESH=1013, ID_SELECT_ALL=1014, ID_CHECK_UPDATES=1020;
 constexpr UINT TIMER_FRAME=1, TIMER_LONG_PRESS=2;
 constexpr int TOOLBAR_H=0, STATUS_H=28;
-constexpr UINT ID_ANDROID_ROTATE=1054, ID_PRESET_ANDROID_TABLET=1055, ID_PRESET_ANDROID_SQUARE=1056, ID_ANDROID_FOLD=1058;
+constexpr UINT ID_ANDROID_ROTATE=1054, ID_PRESET_ANDROID_TABLET=1055, ID_PRESET_ANDROID_SQUARE=1056, ID_PRESET_ANDROID_FOLDABLE_SQUARE=1057, ID_ANDROID_FOLD=1058;
 struct GateView { int x,y,type,value; };
 struct WireView { int from,to,input; };
 struct App {
@@ -63,6 +63,7 @@ struct App {
     bool android_tablet=false;
     bool android_square=false;
     bool android_foldable=false;
+    bool android_foldable_square=false;
     bool android_unfolded=false;
     int view_x=0,view_y=0;
     double zoom=1.0;
@@ -359,7 +360,7 @@ void preset(HWND hwnd,int p){
     /* These are presentation profiles, not emulators. The simulator,
        event loop and rendering backend remain native Windows. Only the target
        platform's drawable viewport dimensions change here. */
-    int android_base_w=app->android_foldable?(app->android_unfolded?600:320):(app->android_square?600:(app->android_tablet?480:320));
+    int android_base_w=app->android_foldable?(app->android_unfolded?(app->android_foldable_square?640:600):320):(app->android_square?600:(app->android_tablet?480:320));
     int android_base_h=app->android_foldable?640:(app->android_square?600:(app->android_tablet?768:640));
     bool android_preview=p==2||p==3||p==4||p==5;
     int client_w=p==1?480:android_preview?(app->android_rotated?android_base_h:android_base_w):800;
@@ -395,7 +396,7 @@ void preset(HWND hwnd,int p){
     if(scale<1.0){w=(int)std::lround(w*scale);h=(int)std::lround(h*scale);}
     SetWindowPos(hwnd,nullptr,work.left+20,work.top+20,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
     set_status(app,p==1?L"PSP preview: 480 x 272 client display":
-                   android_preview?(app->android_foldable?(app->android_unfolded?L"Android foldable unfolded: 600 x 640 (one-axis expansion)":L"Android foldable folded: 320 x 640 (cover display resize)"):(app->android_square?L"Android square tablet preview: 600 x 600 (square resize)":app->android_tablet?
+                   android_preview?(app->android_foldable?(app->android_unfolded?(app->android_foldable_square?L"Android foldable square unfolded: 640 x 640":L"Android foldable rectangular unfolded: 600 x 640"):L"Android foldable folded: 320 x 640"):(app->android_square?L"Android square tablet preview: 600 x 600 (square resize)":app->android_tablet?
                        (app->android_rotated?L"Android tablet preview: 768 x 480 landscape (aspect-ratio resize)":L"Android tablet preview: 480 x 768 portrait (aspect-ratio resize)")):
                        (app->android_rotated?L"Android phone preview: 640 x 320 landscape (aspect-ratio resize)":L"Android phone preview: 320 x 640 portrait (aspect-ratio resize)")):
                         L"Desktop preview: resizable"));
@@ -806,7 +807,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_PROFILING:{std::lock_guard<std::mutex> l(app->sim_mutex);int enabled=!app->sim.profile_enabled;cs_set_profiling(&app->sim,enabled);set_status(app,enabled?L"Profiling enabled.":L"Profiling disabled.");return 0;}case ID_PROFILE_RESET:{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_reset(&app->sim);set_status(app,L"Profiling counters reset.");return 0;}case ID_PROFILE_REPORT:{CsProfile p{};char report[2048]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_get(&app->sim,&p);}std::snprintf(report,sizeof(report),"Simulation profiling\nTicks: %llu\nGates evaluated: %llu\nLogic operations: %llu\nInstance executions: %llu\nFused operations: %llu\nPlan rebuilds: %llu\nOptimized nodes: %llu\nConstant folds: %llu\nCoalesced nodes: %llu\nDeduplicated links: %llu",(unsigned long long)p.ticks,(unsigned long long)p.gates_evaluated,(unsigned long long)p.logic_operations,(unsigned long long)p.instance_executions,(unsigned long long)p.fused_operations,(unsigned long long)p.plan_rebuilds,(unsigned long long)p.optimized_nodes,(unsigned long long)p.constant_folds,(unsigned long long)p.coalesced_nodes,(unsigned long long)p.links_deduplicated);std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Profiling",MB_OK|MB_ICONINFORMATION);return 0;}case ID_OPT_REPORT:{char report[8192]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_optimizer_report(&app->sim,report,sizeof(report));}std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Optimization Report",MB_OK|MB_ICONINFORMATION);return 0;}
       case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{history_record(app);CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);RECT client{};GetClientRect(hwnd,&client);int px=app->placement_x,py=app->placement_y;if(!app->placement_from_context){px=(int)std::lround((client.right/2-80+app->view_x)/(2.0*app->zoom));py=(int)std::lround(((client.bottom-STATUS_H+TOOLBAR_H)/2-TOOLBAR_H-45+app->view_y)/(2.0*app->zoom));}bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],px,py,name)>=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
-case ID_ZOOM_OUT:app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_ZOOM_IN:app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_FIT_VIEW:fit_view(hwnd);return 0;case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_TABLET:app->android_tablet=true;app->android_square=false;app->android_foldable=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,3);return 0;case ID_PRESET_ANDROID_SQUARE:app->android_tablet=true;app->android_square=true;app->android_foldable=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,4);return 0;
+case ID_ZOOM_OUT:app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_ZOOM_IN:app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_FIT_VIEW:fit_view(hwnd);return 0;case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_FOLDABLE_SQUARE:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=true;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_TABLET:app->android_tablet=true;app->android_square=false;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,3);return 0;case ID_PRESET_ANDROID_SQUARE:app->android_tablet=true;app->android_square=true;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,4);return 0;
 case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
     case WM_SIZING:{
@@ -818,9 +819,9 @@ case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
             AdjustWindowRectEx(&client,style,GetMenu(hwnd)!=nullptr,ex);
             int frame_w=client.right-client.left;
             int frame_h=client.bottom-client.top;
-            int base_w=app->android_foldable?(app->android_unfolded?600:320):(app->android_square?600:(app->android_tablet?480:320));
+            int base_w=app->android_foldable?(app->android_unfolded?(app->android_foldable_square?640:600):320):(app->android_square?600:(app->android_tablet?480:320));
             int base_h=app->android_foldable?640:(app->android_square?600:(app->android_tablet?768:640));
-            double ratio=app->android_square?1.0:(app->android_rotated?(double)base_h/base_w:(double)base_w/base_h);
+            double ratio=app->android_rotated?(double)base_h/base_w:(double)base_w/base_h;
             int cw=std::max(1,(int)(r->right-r->left)-frame_w);
             int ch=std::max(1,(int)(r->bottom-r->top)-frame_h);
             if(wp==WMSZ_LEFT||wp==WMSZ_RIGHT){
@@ -953,7 +954,8 @@ HMENU make_menu(){
     HMENU view=CreatePopupMenu();
     AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"Desktop / Resizable");
     AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"PSP (480 x 272)");
-    AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"Android phone / foldable (320 x 640 cover)");
+    AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"Android foldable rectangular (320 x 640 folded)");
+    AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID_FOLDABLE_SQUARE,L"Android foldable square (320 x 640 folded)");
     AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID_TABLET,L"Android tablet (480 x 768)");
     AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID_SQUARE,L"Android square tablet (600 x 600)");
     AppendMenuW(view,MF_SEPARATOR,0,nullptr);
