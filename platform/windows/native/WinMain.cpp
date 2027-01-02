@@ -483,9 +483,11 @@ void render(HWND hwnd,HDC dc){
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));DrawTextW(dc,label,-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
     }
     /* Draw sockets after every component so neighbouring chips cannot cover them. */
-    auto draw_node_pin=[&](POINT q,COLORREF color,bool highlighted){
+    auto draw_node_pin=[&](POINT q,COLORREF color,bool /*highlighted*/){
         int radius=std::max(5,(int)std::lround(CS_UI_PIN_RADIUS*app->zoom));
-        if(highlighted){int halo_radius=radius+std::max(4,(int)std::lround(5*app->zoom));HPEN halo=CreatePen(PS_SOLID,std::max(2,(int)std::lround(2*app->zoom)),rgb(255,235,105));HGDIOBJ old_halo=SelectObject(dc,halo);HGDIOBJ old_brush=SelectObject(dc,GetStockObject(HOLLOW_BRUSH));Ellipse(dc,q.x-halo_radius,q.y-halo_radius,q.x+halo_radius,q.y+halo_radius);SelectObject(dc,old_brush);SelectObject(dc,old_halo);DeleteObject(halo);}
+        /* Do not draw the offset yellow halo around highlighted inputs. The
+           selected wire itself carries the highlight, and the extra ellipse
+           can appear misaligned with the pin at non-integer zoom levels. */
         HBRUSH outer=CreateSolidBrush(rgb(12,18,26));HPEN outline=CreatePen(PS_SOLID,2,rgb(235,242,250));
         HGDIOBJ ob=SelectObject(dc,outer),op=SelectObject(dc,outline);
         Ellipse(dc,q.x-radius-1,q.y-radius-1,q.x+radius+1,q.y+radius+1);
