@@ -415,7 +415,7 @@ double segment_distance_squared(double x,double y,double ax,double ay,double bx,
 double wire_distance_squared(const App* a,const CsRenderSnapshot& snap,const CsWire& w,int x,int y){
     if(w.from<0||w.from>=snap.gate_count||w.to<0||w.to>=snap.gate_count)return 1e30;
     POINT start=gate_output_pin(a,snap.gates[w.from]),end=gate_input_pin(a,snap.gates[w.to],w.input);
-    int middle=(start.x+end.x)/2;
+    int middle=canvas_x(app,(int)std::lround((snap.gates[f].x+snap.gates[t].x)/24.0)*12);
     return std::min({segment_distance_squared(x,y,start.x,start.y,middle,start.y),
                      segment_distance_squared(x,y,middle,start.y,middle,end.y),
                      segment_distance_squared(x,y,middle,end.y,end.x,end.y)});
