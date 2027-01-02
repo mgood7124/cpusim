@@ -911,6 +911,18 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
 case ID_ZOOM_OUT:app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_ZOOM_IN:app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_FIT_VIEW:fit_view(hwnd);return 0;case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_FOLDABLE_SQUARE:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=true;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_TABLET:app->android_tablet=true;app->android_square=false;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,3);return 0;case ID_PRESET_ANDROID_SQUARE:app->android_tablet=true;app->android_square=true;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,4);return 0;
 case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
+    case WM_NCHITTEST:{
+        LRESULT hit=DefWindowProcW(hwnd,msg,wp,lp);
+        const bool android_preview=app->preset==2||app->preset==3||app->preset==4||app->preset==5;
+        if(android_preview){
+            /* Android device previews resize from corners only. Side-only
+               resizing changes one axis independently and can fight the
+               aspect-ratio correction during interactive sizing. */
+            if(hit==HTLEFT||hit==HTRIGHT||hit==HTTOP||hit==HTBOTTOM)
+                return HTCLIENT;
+        }
+        return hit;
+    }
     case WM_SIZING:{
         if(app->preset==2||app->preset==3||app->preset==4||app->preset==5){
             RECT* r=(RECT*)lp;
@@ -930,17 +942,14 @@ case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
             const bool top=wp==WMSZ_TOP||wp==WMSZ_TOPLEFT||wp==WMSZ_TOPRIGHT;
             const bool bottom=wp==WMSZ_BOTTOM||wp==WMSZ_BOTTOMLEFT||wp==WMSZ_BOTTOMRIGHT;
             const bool corner=(left||right)&&(top||bottom);
-            bool width_driven=left||right;
-            if(corner){
-                RECT current{};GetWindowRect(hwnd,&current);
-                const double current_w=std::max(1L,current.right-current.left-frame_w);
-                const double current_h=std::max(1L,current.bottom-current.top-frame_h);
-                const double width_change=std::abs(cw-current_w)/current_w;
-                const double height_change=std::abs(ch-current_h)/current_h;
-                width_driven=width_change>=height_change;
-            }
-            if(width_driven) ch=std::max(1,(int)std::lround(cw/ratio));
-            else cw=std::max(1,(int)std::lround(ch*ratio));
+            /* Corner drags use width as the single authoritative axis.
+               A fixed driver prevents the width/height decision from
+               oscillating between WM_SIZING messages, which caused visible
+               flicker during diagonal resizing. Side-only drags are blocked
+               in WM_NCHITTEST above. */
+            (void)corner;
+            cw=std::max(1,cw);
+            ch=std::max(1,(int)std::lround(cw/ratio));
             if(left) r->left=r->right-(cw+frame_w);
             else if(right) r->right=r->left+cw+frame_w;
             if(top) r->top=r->bottom-(ch+frame_h);
