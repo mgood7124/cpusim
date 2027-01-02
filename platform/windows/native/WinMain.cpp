@@ -26,6 +26,7 @@
 #include "sim.h"
 #include "cpusim_input.h"
 #include "cpusim_components.h"
+#include "cpusim_vector.h"
 #include "ui_theme.h"
 #ifndef CPUSIM_BUILD_COMMIT
 #define CPUSIM_BUILD_COMMIT "unknown"
@@ -50,6 +51,8 @@ struct WireView { int from,to,input; };
 struct App {
     CsSim sim{};
     CsInputContext* input=nullptr;
+    CsVectorCanvas* vector_canvas=nullptr;
+    HDC vector_dc=nullptr;
     CsRenderSnapshot snapshot{};
     std::mutex sim_mutex;
     // UI input events are queued for the simulation thread. The window thread
@@ -123,6 +126,36 @@ void native_pointer_event(App* a,uint32_t type,uint32_t device,uint32_t pointer,
     submit_native_input(a,event);
 }
 
+CsColor vector_color(COLORREF color){return {GetRValue(color),GetGValue(color),GetBValue(color),255};}
+void vector_line_backend(void* user,CsVec2 a,CsVec2 b,CsColor color,float width){
+    App* state=(App*)user;if(!state||!state->vector_dc)return;HPEN pen=CreatePen(PS_SOLID,std::max(1,(int)std::lround(width)),RGB(color.r,color.g,color.b));
+    HGDIOBJ old=SelectObject(state->vector_dc,pen);MoveToEx(state->vector_dc,(int)std::lround(a.x),(int)std::lround(a.y),nullptr);LineTo(state->vector_dc,(int)std::lround(b.x),(int)std::lround(b.y));SelectObject(state->vector_dc,old);DeleteObject(pen);
+}
+void vector_rect_backend(void* user,CsRect bounds,CsVectorStyle style){
+    App* state=(App*)user;if(!state||!state->vector_dc)return;RECT r{(LONG)std::lround(bounds.x),(LONG)std::lround(bounds.y),(LONG)std::lround(bounds.x+bounds.width),(LONG)std::lround(bounds.y+bounds.height)};
+    HBRUSH brush=style.filled?CreateSolidBrush(RGB(style.fill.r,style.fill.g,style.fill.b)):(HBRUSH)GetStockObject(HOLLOW_BRUSH);
+    HPEN pen=style.stroke_width>0?CreatePen(PS_SOLID,std::max(1,(int)std::lround(style.stroke_width)),RGB(style.stroke.r,style.stroke.g,style.stroke.b)):(HPEN)GetStockObject(NULL_PEN);
+    HGDIOBJ old_brush=SelectObject(state->vector_dc,brush),old_pen=SelectObject(state->vector_dc,pen);
+    int radius=std::max(2,(int)std::lround(std::min(bounds.width,bounds.height)*0.32f));RoundRect(state->vector_dc,r.left,r.top,r.right,r.bottom,radius,radius);
+    SelectObject(state->vector_dc,old_brush);SelectObject(state->vector_dc,old_pen);if(style.filled)DeleteObject(brush);if(style.stroke_width>0)DeleteObject(pen);
+}
+void vector_circle_backend(void* user,CsVec2 center,float radius,CsVectorStyle style){
+    App* state=(App*)user;if(!state||!state->vector_dc)return;HBRUSH brush=style.filled?CreateSolidBrush(RGB(style.fill.r,style.fill.g,style.fill.b)):(HBRUSH)GetStockObject(HOLLOW_BRUSH);
+    HPEN pen=style.stroke_width>0?CreatePen(PS_SOLID,std::max(1,(int)std::lround(style.stroke_width)),RGB(style.stroke.r,style.stroke.g,style.stroke.b)):(HPEN)GetStockObject(NULL_PEN);
+    HGDIOBJ old_brush=SelectObject(state->vector_dc,brush),old_pen=SelectObject(state->vector_dc,pen);
+    int r=(int)std::lround(radius);Ellipse(state->vector_dc,(int)std::lround(center.x)-r,(int)std::lround(center.y)-r,(int)std::lround(center.x)+r,(int)std::lround(center.y)+r);
+    SelectObject(state->vector_dc,old_brush);SelectObject(state->vector_dc,old_pen);if(style.filled)DeleteObject(brush);if(style.stroke_width>0)DeleteObject(pen);
+}
+void vector_polyline_backend(void* user,const CsVec2* points,uint32_t count,CsColor color,float width){
+    App* state=(App*)user;if(!state||!state->vector_dc||!points||count<2)return;std::vector<POINT> converted(count);
+    for(uint32_t i=0;i<count;i++)converted[i]={(LONG)std::lround(points[i].x),(LONG)std::lround(points[i].y)};
+    HPEN pen=CreatePen(PS_SOLID,std::max(1,(int)std::lround(width)),RGB(color.r,color.g,color.b));HGDIOBJ old=SelectObject(state->vector_dc,pen);
+    Polyline(state->vector_dc,converted.data(),(int)converted.size());SelectObject(state->vector_dc,old);DeleteObject(pen);
+}
+CsVectorCanvas* create_windows_vector_canvas(App* state){
+    CsVectorBackend backend{};backend.user=state;backend.line=vector_line_backend;backend.rect=vector_rect_backend;backend.circle=vector_circle_backend;backend.polyline=vector_polyline_backend;
+    return cs_vector_create(&backend);
+}
 COLORREF rgb(int r,int g,int b){return RGB(r,g,b);}
 void fill(HDC dc,const RECT& r,COLORREF c){HBRUSH b=CreateSolidBrush(c);FillRect(dc,&r,b);DeleteObject(b);}
 void text(HDC dc,int x,int y,const std::wstring& s,COLORREF c=RGB(225,233,242),int size=14,bool bold=false){
