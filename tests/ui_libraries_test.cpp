@@ -1,6 +1,8 @@
 #include "cpusim_input.h"
 #include "cpusim_vector.h"
+#include "cpusim_components.h"
 #include <cassert>
+#include <cstring>
 struct DrawCount { int lines,rects,circles,clips,sdfs,batches,glyphs; CsVec2 last; };
 static const uint8_t test_glyph_pixels[16]={0,0,0,0,255,255,0,0,0,0,0,0,255,255,0,0};
 static uint32_t test_glyph_index(void*,uint32_t cp){return cp=='A'?'A':0;}
@@ -13,6 +15,11 @@ static void clip_cb(void*u,CsRect,int){((DrawCount*)u)->clips++;}
 static void sdf_cb(void*u,const uint8_t*p,int,int,int,float,float,float,float,float,CsColor color){DrawCount*d=(DrawCount*)u;assert(p&&color.a==255);d->sdfs++;}
 static void sdf_batch_cb(void*u,const CsVectorSdfGlyph*g,uint32_t n){DrawCount*d=(DrawCount*)u;assert(g&&n);d->batches++;d->glyphs+=(int)n;}
 int main(){
+ assert(cs_components_count()==9);
+ const CsComponentDescriptor* component=cs_components_get(2);assert(component&&component->gate_type==2&&std::strcmp(component->name,"AND")==0);
+ CsComponentItem palette[16]={};int palette_count=cs_components_layout({0,0,320,220},40,8,palette,16);assert(palette_count==9);
+ assert(palette[0].bounds.x==0&&palette[1].bounds.x>palette[0].bounds.x);
+ assert(palette[0].bounds.y==palette[1].bounds.y&&palette[2].bounds.y>palette[0].bounds.y);
  CsInputContext*in=cs_input_create();assert(in);
  CsInputEvent e={};e.type=CS_INPUT_POINTER_DOWN;e.device=CS_DEVICE_TOUCH;e.code=CS_BUTTON_PRIMARY;e.x=23;e.y=42;
  assert(cs_input_push(in,&e));CsInputEvent out={};assert(cs_input_poll(in,&out));assert(cs_input_dispatch(in,&out));
