@@ -706,9 +706,11 @@ public class MainActivity extends Activity {
             if(e.getAction()==MotionEvent.ACTION_UP){
                 if(areaDragging){selectArea(areaX,areaY,(x-panX)/zoom,(y-panY)/zoom);dragGate=-1;panning=false;return true;}
                 if(dragGate>=0&&!dragMoved&&e.getEventTime()-e.getDownTime()>500){
+                    nativeInputGesture(handle,3,1,Math.round(x),Math.round(y),0,0,1f,0f,e.getEventTime());
                     cursorX=nativeGateX(handle,dragGate);cursorY=nativeGateY(handle,dragGate);
                     showGridContextMenu();
                 }else if(dragGate<0&&y<215&&e.getEventTime()-e.getDownTime()>500){
+                    nativeInputGesture(handle,3,1,Math.round(x),Math.round(y),0,0,1f,0f,e.getEventTime());
                     cursorX=Math.round(((x-panX)/zoom)/20f)*20;
                     cursorY=Math.round(((y-panY)/zoom)/20f)*20;
                     showGridContextMenu();
