@@ -50,7 +50,7 @@ extern "C" int cs_font_draw_utf8(CsFontSystem*s,const char*t,int n,float x,float
    float w=g->w*scale,h=g->h*scale;draw(u,g->sdf.data(),g->w,g->h,g->w,x+(g->bx+sg.offset_x)*scale,baseline-(g->by+sg.offset_y)*scale,w,h,0.08f*scale);x+=sg.advance_x*scale;baseline-=sg.advance_y*scale;count++;
   }return count;
  }
- int offset=0;uint32_t cp;while(cs_font_utf8_next(t,n,&offset,&cp)){uint8_t face=0;Glyph*g=get_glyph(s,cp,&face);if(!g){x+=s->height*.5f*scale;continue;}
+ int offset=0;uint32_t cp;while(cs_font_utf8_next(t,n,&offset,&cp)){uint8_t face=0;Glyph*g=get_glyph(s,cp,&face);if(!g&&cp!=0xfffdu)g=get_glyph(s,0xfffdu,&face);if(!g){x+=s->height*.5f*scale;continue;}
   float w=g->w*scale,h=g->h*scale;draw(u,g->sdf.data(),g->w,g->h,g->w,x+g->bx*scale,baseline-g->by*scale,w,h,0.08f*scale);x+=g->advance*scale;count++;
  }return count;
 }
@@ -58,5 +58,5 @@ extern "C" int cs_font_draw_utf8(CsFontSystem*s,const char*t,int n,float x,float
 extern "C" int cs_font_measure_utf8(CsFontSystem*s,const char*t,int n,float*out){
  if(!s||!t||n<0||!out)return 0;float width=0;
  if(s->shaper){std::vector<CsFontShapedGlyph> shaped(8192);int total=s->shaper(s->shape_user,t,n,s->faces,s->count,shaped.data(),(uint32_t)shaped.size());if(total<0||total>(int)shaped.size())return 0;for(int i=0;i<total;i++)width+=shaped[i].advance_x;*out=width;return 1;}
- int offset=0;uint32_t cp;while(cs_font_utf8_next(t,n,&offset,&cp)){uint8_t face=0;Glyph*g=get_glyph(s,cp,&face);width+=g?g->advance:(float)s->height*.5f;}*out=width;return 1;
+ int offset=0;uint32_t cp;while(cs_font_utf8_next(t,n,&offset,&cp)){uint8_t face=0;Glyph*g=get_glyph(s,cp,&face);if(!g&&cp!=0xfffdu)g=get_glyph(s,0xfffdu,&face);width+=g?g->advance:(float)s->height*.5f;}*out=width;return 1;
 }
