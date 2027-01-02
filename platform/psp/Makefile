@@ -1,5 +1,5 @@
 TARGET = cpusim
-OBJS = main.o ../../core/sim.o ../../libraries/input/src/cpusim_input.o ../../libraries/vector/src/cpusim_vector.o ../../libraries/font/src/cpusim_font.o
+OBJS = main.o gu_text_atlas.o ../../core/sim.o ../../libraries/input/src/cpusim_input.o ../../libraries/vector/src/cpusim_vector.o ../../libraries/font/src/cpusim_font.o
 INCDIR = ../../core ../../libraries/input/include ../../libraries/vector/include ../../libraries/font/include
 CFLAGS = -O2 -G0 -Wall
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
