@@ -55,6 +55,202 @@ Cull shaped glyphs, not UTF-8 bytes. Keep shaping and pen advancement intact for
 | Atlas | Many glyphs, low texture-bind budget | Fragmentation/eviction and upload policy complexity |
 | Separate textures | Few large/rare glyphs or isolated assets | More texture changes and resource management |
 
+## Rendering modes: selection, optimization, and hybrid use
+
+A rendering mode is a choice about where geometry is represented, how it is rasterized, and which hardware path submits it. Do not select one mode for the entire application merely for consistency. Choose per layer or workload, keep coordinate/layout semantics shared, and measure the complete frame (including uploads, compositing, and synchronization).
+
+### 1. Immediate CPU-side vector drawing
+
+**What it is:** The UI issues vector primitives (lines, paths, rectangles, circles, and text commands) directly to the active backend as it traverses the scene. Geometry is transformed and submitted as each command is encountered rather than accumulated into a large retained batch.
+
+**Use it when**
+- The scene is small, dynamic, or interaction-heavy.
+- Draw order changes frequently and the simplest correct painter's order is important.
+- Debug overlays, selection handles, cursors, and temporary drag previews need immediate updates.
+- You are bringing up a new platform backend and need a straightforward correctness baseline.
+
+**Why it works:** It minimizes retained command memory and makes invalidation simple. Small scenes may not have enough primitives to justify batch construction.
+
+**Limitations and symptoms**
+- CPU time or driver-call count grows with primitive count.
+- Many tiny draw submissions cause frame-time spikes.
+- Repeatedly rebuilding identical paths or text layout wastes CPU time.
+- A low GPU utilization reading combined with high UI-thread time often indicates submission or CPU geometry overhead.
+
+**Optimize it**
+- Cull whole objects against the clip before constructing detailed geometry.
+- Reuse path/vertex scratch storage; avoid per-frame heap allocations.
+- Cache static path tessellation and text layout, but invalidate on geometry/style/font changes.
+- Keep transient overlays small and draw them after the main scene.
+- Profile submission count and CPU time before introducing more complicated batching.
+
+**Switch away from immediate drawing when** many compatible primitives are submitted every frame, driver overhead dominates, or repeated static content is rebuilt. Batch stable geometry or render static content to a cache. Keep immediate drawing for small dynamic overlays.
+
+### 2. Batched vector geometry
+
+**What it is:** Commands or vertices are accumulated and submitted in groups. A batch normally shares backend, shader/pipeline, texture, blend state, and clipping state. The current vector API includes bounded text batching and an SDF batch callback; a backend may also batch compatible primitive geometry.
+
+**Use it when**
+- Many objects share the same rendering state.
+- Scrolling lists, node graphs, grids, wire networks, or dense vector diagrams produce many small draws.
+- GPU/driver submission overhead is a measurable bottleneck.
+- A predictable upper bound on queue memory is important, especially on PSP.
+
+**Why it works:** It amortizes state changes and draw submission overhead, and can improve locality in CPU-side command processing.
+
+**Limitations and symptoms**
+- Batches flush when capacity or state changes; too-small batches cause excess flushes.
+- Large batches increase latency and temporary memory.
+- Reordering translucent commands can change visual output; painter's order must be preserved unless independence is proven.
+- Capturing stale transforms or clips in queued commands creates scrolling and clipping bugs.
+- A batch can be slower for tiny scenes due to command construction and copying.
+
+**Optimize it**
+- Batch by compatible texture, shader, blend mode, and clip/scissor state.
+- Set realistic bounded capacities from measured peak workloads and expose flush/overflow counters.
+- Store compact commands; reserve storage before the frame and avoid temporary strings/arrays.
+- Flush only on capacity or incompatible state changes.
+- Preserve submission order for alpha-blended UI.
+- Keep scroll transform and clip state attached to the commands for the same frame.
+- On tile-based/mobile GPUs, measure the effect of frequent render-target and pipeline changes rather than assuming fewer draw calls always wins.
+
+**Switch toward immediate drawing when** batches are tiny, mostly unique in state, or command-building overhead exceeds the saved submission cost. Consider cached layers when the same batch is rebuilt unchanged over many frames.
+
+### 3. Signed distance field text (SDF)
+
+**What it is:** Glyph outlines are represented by a sampled scalar distance field. A shader converts distance to coverage, allowing the same cached glyph field to be drawn at multiple sizes without rerasterizing for every displayed font size. This is a text representation, not a general replacement for vector paths or bitmap images.
+
+**Use it when**
+- The same glyphs appear at many UI sizes or zoom levels.
+- Text is scaled smoothly during zoom/animation.
+- Glyphs are reused across frames and atlas reuse is effective.
+- Memory per glyph and shader support are constrained enough that a single-channel field is attractive.
+
+**Why it works:** A glyph's field is generated once and reused; changing display size changes quad dimensions and shader scale/threshold parameters rather than regenerating the glyph.
+
+**Limitations and symptoms**
+- Magnification beyond the encoded distance range/resolution softens edges or distorts thin features.
+- Tiny text can look softer than a native hinting-aware rasterizer.
+- A poor SDF generator, cache key, atlas policy, or upload path can cost more CPU time than it saves.
+- SDF does not remove shaping, layout, clipping, or glyph-cache lookup costs.
+- A bitmap-derived SDF is still limited by the source raster's resolution and hinting.
+
+**Optimize it**
+- Generate from vector outlines where possible; use a stable key containing font face identity, glyph ID, field type, range, and generation parameters.
+- Reuse fields across display sizes; never rebuild an atlas solely because the UI font size changed.
+- Cull runs and glyphs before rasterization/SDF generation using metrics and effective clip bounds.
+- Use a linear-time distance transform or outline-based generator, bounded cache, preallocated scratch memory, and dirty-region atlas uploads.
+- Batch glyphs by atlas and compatible shader state; preserve painter's order.
+- Select padding/range for the intended magnification interval and test at minimum, normal, and maximum sizes.
+- Track cache hits/misses, SDF generations, atlas evictions, bytes uploaded, batch flushes, and GPU time separately.
+
+**Switch to MSDF when** large magnification, sharp corners, or thin geometric details visibly degrade in single-channel SDF and the extra channels, atlas memory, shader work, and generator complexity are justified. **Switch to native/hinted raster text when** the workload is mostly small fixed-size text and crisp pixel alignment matters more than arbitrary scaling.
+
+### 4. Multi-channel signed distance field text (MSDF)
+
+**What it is:** Multiple distance channels encode edge information, commonly preserving sharp corners more faithfully than a conventional single-channel SDF at larger scales.
+
+**Use it when**
+- Text is enlarged substantially or used in zoomable diagrams.
+- Typeface corners, narrow counters, or angular shapes must remain crisp.
+- The target GPU and texture budget can support the additional channels.
+
+**Optimize it**
+- Use a reliable edge-coloring generator and validate difficult glyphs, not just rounded sans-serif samples.
+- Cache by face/glyph/generator parameters; keep atlas pages bounded.
+- Batch by MSDF atlas and shader; do not mix SDF and MSDF entries under an ambiguous cache key.
+- Use a median-of-channels reconstruction shader and tune screen-space range/derivatives for the target backend.
+- Measure texture bandwidth and shader cost against the visual benefit.
+
+**Switch back to SDF when** text is mostly moderate-size UI labels and the extra texture bandwidth/memory produces no visible benefit. Use raster text for small fixed-size labels if MSDF's shader and atlas costs dominate.
+
+### 5. Bitmap/raster rendering
+
+**What it is:** Content is stored or rendered as pixels at a chosen resolution. This includes raster images, pre-rendered UI layers, and fixed-size bitmap glyphs. A raster cache of vector content is also a bitmap mode, even when the source was originally vector.
+
+**Use it when**
+- Content is photographic, textured, or inherently pixel-based.
+- A complex static panel is expensive to redraw and changes infrequently.
+- Pixel-perfect output at a known resolution is more important than arbitrary scaling.
+- The target has efficient texture blitting but limited vector/path support.
+
+**Why it works:** Once pixels are available, drawing a cached image can be a simple textured quad or blit.
+
+**Limitations and symptoms**
+- Enlarging beyond source resolution exposes pixels or blur.
+- Multiple scale variants consume memory and cache bandwidth.
+- Cache invalidation is required when any baked property changes (theme, text, state, DPI, scale, or content).
+- Large transparent layers can increase memory bandwidth and overdraw.
+
+**Optimize it**
+- Cache only stable subtrees; keep rapidly changing controls and selection feedback live.
+- Use resolution-aware cache buckets and regenerate only when scale crosses a meaningful threshold.
+- Store tightly bounded surfaces, use appropriate pixel formats, and avoid unnecessary alpha where opaque content is possible.
+- Dirty-rectangle update when only a small region changes.
+- Avoid repeatedly uploading identical pixels; track dirty regions and bytes.
+- Profile memory bandwidth, texture upload, cache hit rate, and compositing cost.
+
+**Switch to vector when** zooming exposes blur, many scale variants consume excessive memory, or content changes too often to amortize rasterization. Switch to SDF/MSDF for scalable text rather than enlarging bitmap glyphs. Keep photos and detailed textures raster.
+
+### 6. Native platform rendering
+
+**What it is:** Use platform-native drawing or widgets (for example, Windows GDI/Direct2D, Android Canvas/View, or PSP GU/debug-screen facilities) for the parts best served by that platform. Native APIs are not interchangeable and may have different font metrics, clipping, and compositing behaviour.
+
+**Use it when**
+- Native accessibility, text input, IME, system menus, or platform conventions are required.
+- A platform provides a substantially better fixed-size text rasterizer or hardware primitive path.
+- Platform-specific integration matters more than identical pixels across devices.
+
+**Limitations and symptoms**
+- Visual differences in font metrics, line breaks, antialiasing, and input behaviour across platforms.
+- Mixing native and custom surfaces can require synchronization, coordinate conversion, and extra compositing.
+- Native widget trees can impose layout/overdraw costs or make cross-platform parity difficult.
+- A debug text API is useful for diagnostics but is not a production scalable-font pipeline.
+
+**Optimize it**
+- Keep native calls at platform boundaries and share layout/input semantics in the common layer.
+- Avoid recreating native objects every frame; reuse brushes, fonts, paths, and surfaces.
+- Batch or invalidate native drawing where the API supports it.
+- Measure UI-thread blocking, surface synchronization, and interop copies.
+- Use native text for fixed-size platform UI when it is measurably better, while keeping graph geometry and interaction overlays in the shared renderer.
+
+**Switch to the shared vector path when** cross-platform consistency, arbitrary zoom, shared clipping, or large custom diagrams become more important than native widget behaviour. Retain native controls for text entry, accessibility, and system integration where appropriate.
+
+### 7. Hybrid rendering: combine modes deliberately
+
+A hybrid renderer is usually the best choice for a complex simulator/editor. Use one shared coordinate, layout, hit-testing, and clipping model, then select the rendering representation per layer:
+
+| UI/content layer | Preferred mode | Reason |
+|---|---|---|
+| Node bodies, sockets, wires, grids, selection outlines | Vector geometry; batch dense compatible primitives | Sharp at zoom, resolution independent, interactive |
+| Scalable labels and annotations | SDF; MSDF for extreme zoom/corner fidelity | Reuse glyph fields while scaling |
+| Small fixed-size status text and native dialogs | Native/hinted raster text | Crisp at fixed DPI; accessibility/platform integration |
+| Photos, icons with complex texture, imported previews | Raster textures | Pixel content is naturally raster |
+| Static complex panels or diagrams | Raster cache of a vector subtree | Amortize repeated tessellation/draw work |
+| Cursor, drag preview, hover/selection halo, focus ring | Immediate vector overlay | Must respond in the current frame and remain crisp |
+| Debug bounds, clip regions, overdraw heat maps | Diagnostic vector overlay | Easy to toggle without baking into content |
+
+**How to mix safely**
+1. Keep layout, hit testing, semantic state, and scroll offsets independent of the drawing backend. Rendering mode must not change where a control can be clicked.
+2. Establish a single logical coordinate space and explicitly convert to device pixels at backend boundaries. Apply transforms exactly once.
+3. Share the same effective clip rectangle across modes. Use CPU culling for expensive content and GPU/native scissor for final pixel clipping.
+4. Define layer order explicitly: background/cache, vector scene, text, interaction overlay, then diagnostics. Do not reorder translucent layers merely to reduce state changes.
+5. Keep color space, alpha convention (straight vs premultiplied), and blend mode consistent at interop boundaries.
+6. Cache only stable content. Invalidate raster caches on content, theme, font, DPI, scale-bucket, or device-loss changes.
+7. Choose fallback paths deliberately: if MSDF is unavailable, use SDF; if SDF is unavailable, use a native/raster text path. Log the selected path and reason in diagnostic builds.
+8. Benchmark the whole hybrid frame. A fast vector pass can still lose overall if it forces expensive texture uploads or native-surface copies.
+
+**When to change or mix modes:** switch only after a measurable limitation appears (frame-time spikes, poor glyph quality, memory pressure, upload bandwidth, overdraw, platform inconsistency, or missing accessibility). Change the smallest affected layer first. For example, do not replace all vector rendering because labels are blurry at high zoom: change only the text layer from SDF to MSDF. Do not rasterize the entire graph because a static background is expensive: cache only the background. Conversely, do not vectorize photographs or highly detailed pixel art.
+
+### Decision workflow
+
+1. Identify the bottleneck: CPU layout/shaping, CPU tessellation, draw submission, GPU fill/overdraw, texture bandwidth, memory, or visual quality.
+2. Capture a representative trace and baseline frame-time percentiles on the actual target device.
+3. Change one layer or technique at a time.
+4. Re-run the same interaction, viewport, scale, and content workload.
+5. Keep the change only if the measured improvement or quality gain outweighs memory, complexity, and portability costs.
+6. Document device, build configuration, workload, frame-time percentiles, cache state, and visual trade-offs. Never describe an unbenchmarked mode as universally faster.
+
 ## Allocation and memory discipline
 
 - Reserve bounded command and glyph buffers during canvas creation.
@@ -101,7 +297,7 @@ At 60 FPS, the frame budget is 16.67 ms. Report dropped frames and percentile ti
 
 - Nested vector clips are maintained in a fixed-depth stack.
 - Text batching has bounded command, byte, and glyph capacities.
-- Per-glyph visibility is checked in the vector SDF callback before batching/backend submission.
+- Per-glyph visibility is checked before batching/backend submission; metrics-enabled faces can cull before glyph rasterization/SDF generation.
 - Direct SDF draws now respect the active clip.
 - Debug stats expose command and glyph visibility counts.
 - The font cache and shaping scratch allocation are not yet fully bounded/allocation-free.
