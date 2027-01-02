@@ -28,7 +28,7 @@ Use `cs_vector_push_clip` / `cs_vector_pop_clip` for nested containers. Each pus
 3. **Raster/SDF avoidance:** ideally perform the glyph visibility test using cached or outline-derived glyph metrics *before* rasterization/SDF generation. A post-raster glyph test still saves atlas lookups, vertex generation, and GPU work, but not glyph preparation.
 4. **GPU clipping:** retain partially intersecting glyphs and let the backend scissor clip the pixels. Never discard a glyph merely because part of its quad lies outside the clip.
 
-The current vector path performs **post-preparation glyph-level culling** in `text_sdf`, before glyph batching/backend submission. Direct SDF draws are also clip-tested. It preserves layout because the font system advances the pen independently of the draw callback. The font API currently prepares an uncached glyph before this callback, so this is not yet the full pre-SDF culling optimisation. A future metrics-only face callback should expose glyph ink bounds and advances without producing pixels, allowing command and glyph culling before rasterization.
+The vector path now supports **pre-SDF glyph culling** when a font face supplies the optional `CsFontFace.metrics` callback. `cs_font_draw_utf8_visible` tests metric-derived ink bounds before a cache miss can rasterize a glyph or generate its SDF. Faces without metrics retain the safe fallback: their glyphs are prepared and then checked in the vector SDF callback. The vector layer also performs conservative whole-run rejection when metrics are available, before drawing the run. Text advancement and shaping continue even when individual glyphs are skipped. Direct SDF draws are clip-tested. For the strongest benefit, font adapters should implement `metrics` from outline/font tables without rasterizing.
 
 ### Scrolling
 
@@ -106,7 +106,7 @@ At 60 FPS, the frame budget is 16.67 ms. Report dropped frames and percentile ti
 - Debug stats expose command and glyph visibility counts.
 - The font cache and shaping scratch allocation are not yet fully bounded/allocation-free.
 - Glyph visibility currently happens after the font system has obtained/generated the SDF. Pre-SDF metrics-based culling remains required for the strongest CPU saving.
-- The current font-face interface rasterizes glyphs at a fixed base pixel height; a vector-outline font source and a faster distance-transform generator are separate future work.
+- The current font-face rasterizer still supplies bitmap coverage at a fixed base pixel height; the metrics callback permits outline-derived bounds but does not itself provide vector outlines.\n- SDF generation now uses a two-pass squared Euclidean distance transform rather than a per-pixel neighbourhood search. This changes generation from radius-dependent neighbourhood work to linear work in glyph pixel count, at the cost of temporary buffers on cache misses.
 - The PSP atlas backend must be connected to the active vector text path before PSP UI text benefits from these optimizations.
 
 Update this document whenever an optimization is added, removed, or benchmarked. Distinguish measured results from estimates and architectural intentions.
