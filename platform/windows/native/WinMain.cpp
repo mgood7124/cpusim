@@ -25,6 +25,7 @@
 #include <shellapi.h>
 #include "sim.h"
 #include "cpusim_input.h"
+#include "cpusim_components.h"
 #include "ui_theme.h"
 #ifndef CPUSIM_BUILD_COMMIT
 #define CPUSIM_BUILD_COMMIT "unknown"
@@ -1255,16 +1256,17 @@ HMENU make_menu(){
     section(L"Simulation  >",simulation);
 
     HMENU components=CreatePopupMenu();
-    AppendMenuW(components,MF_STRING,ID_ADD_INPUT,L"Input");
-    AppendMenuW(components,MF_STRING,ID_ADD_OUTPUT,L"Output");
-    AppendMenuW(components,MF_SEPARATOR,0,nullptr);
-    AppendMenuW(components,MF_STRING,ID_ADD_AND,L"AND");
-    AppendMenuW(components,MF_STRING,ID_ADD_OR,L"OR");
-    AppendMenuW(components,MF_STRING,ID_ADD_XOR,L"XOR");
-    AppendMenuW(components,MF_STRING,ID_ADD_NOT,L"NOT");
-    AppendMenuW(components,MF_STRING,ID_ADD_NAND,L"NAND");
-    AppendMenuW(components,MF_STRING,ID_ADD_NOR,L"NOR");
-    AppendMenuW(components,MF_STRING,ID_ADD_CLOCK,L"Clock");
+    HMENU sources=CreatePopupMenu(),logic=CreatePopupMenu(),sinks=CreatePopupMenu();
+    for(int i=0;i<cs_components_count();i++){
+        const CsComponentDescriptor* descriptor=cs_components_get(i);if(!descriptor)continue;
+        std::wstring label(descriptor->name,descriptor->name+std::strlen(descriptor->name));
+        HMENU category=std::strcmp(descriptor->category,"Sources")==0?sources:
+                       std::strcmp(descriptor->category,"Sinks")==0?sinks:logic;
+        AppendMenuW(category,MF_STRING,ID_ADD_INPUT+(UINT)descriptor->gate_type,label.c_str());
+    }
+    AppendMenuW(components,MF_POPUP,(UINT_PTR)sources,L"Sources  >");
+    AppendMenuW(components,MF_POPUP,(UINT_PTR)logic,L"Logic  >");
+    AppendMenuW(components,MF_POPUP,(UINT_PTR)sinks,L"Sinks  >");
     AppendMenuW(components,MF_SEPARATOR,0,nullptr);
     AppendMenuW(components,MF_STRING,ID_CREATE_CHIP,L"Create custom chip from selection...");
     AppendMenuW(components,MF_STRING,ID_DUPLICATE_CHIP,L"Duplicate selected custom chip");
