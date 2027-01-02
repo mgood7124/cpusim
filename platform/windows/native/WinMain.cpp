@@ -418,7 +418,7 @@ int gate_input_count(const CsGate& g){
 }
 bool gate_has_output(const CsGate& g){return g.type!=CS_OUTPUT;}
 POINT gate_input_pin(const App* a,const CsGate& g,int input){
-    int x=canvas_x(a,g.x)-std::max(18,(int)std::lround(CS_UI_GATE_HALF_WIDTH*a->zoom));
+    int x=canvas_x(a,g.x)-(int)std::lround(CS_UI_GATE_HALF_WIDTH*a->zoom);
     int y=canvas_y(a,g.y);
     /* cs_wire_route offsets two-input destinations by 12 world units.
        World coordinates are rendered at 2x, so the visible socket is 24px
@@ -428,7 +428,7 @@ POINT gate_input_pin(const App* a,const CsGate& g,int input){
     return {x,y};
 }
 POINT gate_output_pin(const App* a,const CsGate& g){
-    return {canvas_x(a,g.x)+std::max(18,(int)std::lround(CS_UI_GATE_HALF_WIDTH*a->zoom)),canvas_y(a,g.y)};
+    return {canvas_x(a,g.x)+(int)std::lround(CS_UI_GATE_HALF_WIDTH*a->zoom),canvas_y(a,g.y)};
 }
 bool find_input_pin(App* a,const CsRenderSnapshot& snap,int x,int y,int& gate,int& input){
     const double hit_radius=std::clamp(18.0/a->zoom,8.0,22.0);
@@ -570,8 +570,8 @@ void render(HWND hwnd,HDC dc){
     }
     const COLORREF colors[]={rgb(40,115,190),rgb(45,155,105),rgb(120,85,180),rgb(195,115,35),rgb(170,145,45),rgb(180,75,75),rgb(85,100,180),rgb(35,135,130),rgb(65,125,145),rgb(90,100,110)};
     bool gate_visible[CS_MAX_GATES]{};
-    const int gate_half_w=std::max(18,(int)std::lround(CS_UI_GATE_HALF_WIDTH*app->zoom));
-    const int gate_half_h=std::max(12,(int)std::lround(CS_UI_GATE_HALF_HEIGHT*app->zoom));
+    const int gate_half_w=std::max(1,(int)std::lround(CS_UI_GATE_HALF_WIDTH*app->zoom));
+    const int gate_half_h=std::max(1,(int)std::lround(CS_UI_GATE_HALF_HEIGHT*app->zoom));
     for(int i=0;i<snap.gate_count;i++){
         RECT bounds{points[i].x-gate_half_w-12,points[i].y-gate_half_h-12,points[i].x+gate_half_w+13,points[i].y+gate_half_h+13};
         gate_visible[i]=rect_intersects(bounds,canvas);
