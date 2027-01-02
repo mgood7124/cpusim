@@ -19,6 +19,16 @@ int main(){
  CsInputState state={};assert(cs_input_state(in,&state));assert(state.pointer_down&&state.pointer_x==23&&state.pointer_y==42);
  e={};e.type=CS_INPUT_FOCUS;e.value=0;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!state.focused&&!state.pointer_down);
  e={};e.type=CS_INPUT_ROTATE;e.value=1;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state)&&state.orientation==1);
+ assert(cs_input_gamepad_button(in,CS_BUTTON_DPAD_LEFT,1,10));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_KEYBOARD&&(state.keys[CS_KEY_LEFT>>5]&(1u<<(CS_KEY_LEFT&31))));
+ assert(cs_input_gamepad_button(in,CS_BUTTON_DPAD_LEFT,0,11));assert(cs_input_state(in,&state));assert(!(state.keys[CS_KEY_LEFT>>5]&(1u<<(CS_KEY_LEFT&31))));
+ assert(cs_input_gamepad_button(in,CS_BUTTON_ACCEPT,1,12));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_FINGER&&(state.finger_buttons&(1u<<CS_BUTTON_PRIMARY)));
+ assert(cs_input_gamepad_button(in,CS_BUTTON_ACCEPT,0,13));assert(cs_input_gamepad_button(in,CS_BUTTON_BACK,1,14));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_FINGER&&(state.finger_buttons&(1u<<CS_BUTTON_BACK)));
+ assert(cs_input_gamepad_button(in,CS_BUTTON_BACK,0,15));
+ e={};e.type=CS_INPUT_POINTER_DOWN;e.device=CS_DEVICE_TOUCH;e.source=CS_SOURCE_FINGER;e.pointer_id=3;e.code=CS_BUTTON_PRIMARY;assert(cs_input_dispatch(in,&e));
+ e.pointer_id=4;e.x=40;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state)&&state.active_fingers==2);
+ assert(cs_input_finger_gesture(in,CS_GESTURE_TWO_FINGER_TAP,2,20,30,0,0,1.0f,0.0f,20));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_FINGER&&state.last_gesture==CS_GESTURE_TWO_FINGER_TAP&&state.last_contact_count==2);
+ assert(cs_input_finger_gesture(in,CS_GESTURE_PAN,2,25,35,5,5,1.0f,0.0f,21));assert(cs_input_state(in,&state)&&state.gesture_dx==5&&state.gesture_dy==5);
+ e={};e.type=CS_INPUT_POINTER_UP;e.device=CS_DEVICE_TOUCH;e.source=CS_SOURCE_FINGER;e.pointer_id=3;e.code=CS_BUTTON_PRIMARY;assert(cs_input_dispatch(in,&e));e.pointer_id=4;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state)&&state.active_fingers==0&&!state.pointer_down);
  cs_input_destroy(in);
  DrawCount count={};CsVectorBackend backend={};backend.user=&count;backend.line=line;backend.rect=rect_cb;backend.circle=circle_cb;backend.clip=clip_cb;backend.sdf=sdf_cb;
  CsVectorCanvas*v=cs_vector_create(&backend);assert(v);cs_vector_set_sdf_batch_backend(v,sdf_batch_cb);cs_vector_set_transform(v,2,3,10,20,0,0);
