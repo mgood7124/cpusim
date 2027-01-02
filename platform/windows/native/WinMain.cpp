@@ -481,7 +481,7 @@ POINT zoom_selection_anchor(HWND hwnd){
     /* With no active selector position, use the current selection as a
        useful fallback before falling back to the viewport centre. */
     CsRenderSnapshot snap{};{std::lock_guard<std::mutex> lock(app->sim_mutex);snap=app->snapshot;}
-    if(app->vector_canvas){app->vector_dc=dc;cs_vector_set_transform(app->vector_canvas,(float)(2*app->zoom),0,0,(float)(2*app->zoom),(float)(80-app->view_x),(float)(TOOLBAR_H+45-app->view_y));cs_vector_begin(app->vector_canvas);}
+
     double sx=0,sy=0;int count=0;
     for(int i=0;i<snap.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate){
         sx+=canvas_x(app,snap.gates[i].x);sy+=canvas_y(app,snap.gates[i].y);count++;
@@ -641,6 +641,7 @@ void render(HWND hwnd,HDC dc){
     SelectObject(dc,old);DeleteObject(grid);
 
     CsRenderSnapshot snap{};{std::lock_guard<std::mutex> lock(app->sim_mutex);snap=app->snapshot;}
+    if(app->vector_canvas){app->vector_dc=dc;cs_vector_set_transform(app->vector_canvas,(float)(2*app->zoom),0,0,(float)(2*app->zoom),(float)(80-app->view_x),(float)(TOOLBAR_H+45-app->view_y));cs_vector_begin(app->vector_canvas);}
     POINT points[CS_MAX_GATES]{};
     for(int i=0;i<snap.gate_count;i++)points[i]={canvas_x(app,snap.gates[i].x),canvas_y(app,snap.gates[i].y)};
     /* Commentary groups are visual annotations only: they never alter logic. */
