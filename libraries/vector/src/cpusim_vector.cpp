@@ -8,13 +8,14 @@
 #include <vector>
 struct DebugBox { char name[64]; CsRect bounds; };
 struct TextCommand { std::string text; float x,baseline,size; CsColor color; CsFontSystem* font; float m00,m01,m10,m11,tx,ty; };
-struct CsVectorCanvas { CsVectorBackend backend; float m00,m01,m10,m11,tx,ty; CsFontSystem* font; CsColor text_color; DebugBox boxes[CS_VECTOR_DEBUG_MAX_LAYOUT_BOXES]; CsRect draws[CS_VECTOR_DEBUG_MAX_DRAWS]; uint32_t box_count,draw_count; void (*sdf_batch)(void*,const CsVectorSdfGlyph*,uint32_t); int overlay,debug_drawing,text_batch,collecting_glyphs; std::vector<TextCommand> text_commands; std::vector<CsVectorSdfGlyph> batch_glyphs; };
+static const size_t MAX_TEXT_COMMANDS=128,MAX_TEXT_BYTES=16384,MAX_BATCH_GLYPHS=1024;
+struct CsVectorCanvas { CsVectorBackend backend; float m00,m01,m10,m11,tx,ty; CsFontSystem* font; CsColor text_color; DebugBox boxes[CS_VECTOR_DEBUG_MAX_LAYOUT_BOXES]; CsRect draws[CS_VECTOR_DEBUG_MAX_DRAWS]; uint32_t box_count,draw_count; void (*sdf_batch)(void*,const CsVectorSdfGlyph*,uint32_t); int overlay,debug_drawing,text_batch,collecting_glyphs; size_t text_bytes; std::vector<TextCommand> text_commands; std::vector<CsVectorSdfGlyph> batch_glyphs; };
 static CsVec2 point(const CsVectorCanvas*c,CsVec2 p){return {p.x*c->m00+p.y*c->m01+c->tx,p.x*c->m10+p.y*c->m11+c->ty};}
 static void record_draw(CsVectorCanvas*c,CsRect r){if(!c||c->debug_drawing||c->draw_count>=CS_VECTOR_DEBUG_MAX_DRAWS)return;c->draws[c->draw_count++]=r;}
 static CsRect overlap_rect(CsRect a,CsRect b){float l=std::max(a.x,b.x),t=std::max(a.y,b.y),r=std::min(a.x+a.width,b.x+b.width),d=std::min(a.y+a.height,b.y+b.height);return {l,t,std::max(0.0f,r-l),std::max(0.0f,d-t)};}\nstatic float overlap_area(CsRect a,CsRect b){CsRect r=overlap_rect(a,b);return r.width*r.height;}
 static float scale(const CsVectorCanvas*c){return std::sqrt((c->m00*c->m00+c->m01*c->m01+c->m10*c->m10+c->m11*c->m11)*.5f);}
 static CsRect rect(const CsVectorCanvas*c,CsRect r){CsVec2 a=point(c,{r.x,r.y}),b=point(c,{r.x+r.width,r.y}),d=point(c,{r.x,r.y+r.height}),e=point(c,{r.x+r.width,r.y+r.height});float l=std::min(std::min(a.x,b.x),std::min(d.x,e.x)),t=std::min(std::min(a.y,b.y),std::min(d.y,e.y)),rr=std::max(std::max(a.x,b.x),std::max(d.x,e.x)),bb=std::max(std::max(a.y,b.y),std::max(d.y,e.y));return {l,t,rr-l,bb-t};}
-extern "C" CsVectorCanvas* cs_vector_create(const CsVectorBackend*b){if(!b)return 0;CsVectorCanvas*c=new(std::nothrow) CsVectorCanvas();if(c){c->backend=*b;c->m00=c->m11=1;c->m01=c->m10=0;c->tx=c->ty=0;c->font=0;c->text_color={255,255,255,255};c->box_count=c->draw_count=0;c->overlay=0;c->debug_drawing=0;c->sdf_batch=0;}return c;}
+extern "C" CsVectorCanvas* cs_vector_create(const CsVectorBackend*b){if(!b)return 0;CsVectorCanvas*c=new(std::nothrow) CsVectorCanvas();if(c){c->backend=*b;c->m00=c->m11=1;c->m01=c->m10=0;c->tx=c->ty=0;c->font=0;c->text_color={255,255,255,255};c->box_count=c->draw_count=0;c->overlay=0;c->debug_drawing=0;c->sdf_batch=0;c->text_batch=0;c->collecting_glyphs=0;c->text_bytes=0;c->text_commands.reserve(32);c->batch_glyphs.reserve(256);}return c;}
 extern "C" void cs_vector_destroy(CsVectorCanvas*c){delete c;}
 extern "C" void cs_vector_set_transform(CsVectorCanvas*c,float m00,float m01,float m10,float m11,float tx,float ty){if(c){c->m00=m00;c->m01=m01;c->m10=m10;c->m11=m11;c->tx=tx;c->ty=ty;}}
 extern "C" void cs_vector_begin(CsVectorCanvas*c){if(c&&c->backend.begin)c->backend.begin(c->backend.user);}
@@ -29,18 +30,18 @@ extern "C" void cs_vector_sdf(CsVectorCanvas*c,const uint8_t*p,int w,int h,int s
 static void text_sdf(void*u,const uint8_t*p,int w,int h,int stride,float x,float y,float dw,float dh,float smoothing){
  CsVectorCanvas*c=(CsVectorCanvas*)u;if(!c||(!c->backend.sdf&&!c->sdf_batch))return;CsVec2 a=point(c,{x,y}),b=point(c,{x+dw,y+dh});record_draw(c,{std::min(a.x,b.x),std::min(a.y,b.y),std::fabs(b.x-a.x),std::fabs(b.y-a.y)});
  CsVectorSdfGlyph g={p,w,h,stride,a.x,a.y,b.x-a.x,b.y-a.y,smoothing/scale(c),c->text_color};
- if(c->collecting_glyphs){c->batch_glyphs.push_back(g);return;}
+ if(c->collecting_glyphs){if(c->batch_glyphs.size()>=MAX_BATCH_GLYPHS){if(c->sdf_batch)c->sdf_batch(c->backend.user,c->batch_glyphs.data(),(uint32_t)c->batch_glyphs.size());else if(c->backend.sdf)for(size_t i=0;i<c->batch_glyphs.size();++i){const CsVectorSdfGlyph&q=c->batch_glyphs[i];c->backend.sdf(c->backend.user,q.pixels,q.width,q.height,q.stride,q.x,q.y,q.width_px,q.height_px,q.smoothing,q.color);}c->batch_glyphs.clear();}c->batch_glyphs.push_back(g);return;}
  if(c->backend.sdf)c->backend.sdf(c->backend.user,p,w,h,stride,a.x,a.y,b.x-a.x,b.y-a.y,smoothing/scale(c),c->text_color);
 }
 extern "C" void cs_vector_set_font(CsVectorCanvas*c,CsFontSystem*f){if(c)c->font=f;}
 extern "C" int cs_vector_text(CsVectorCanvas*c,const char*t,int n,float x,float baseline,float size,CsColor color){
  if(!c||!c->font||(!c->backend.sdf&&!c->sdf_batch)||!t||n<0||size<=0)return 0;
- if(c->text_batch){TextCommand cmd;cmd.text.assign(t,(size_t)n);cmd.x=x;cmd.baseline=baseline;cmd.size=size;cmd.color=color;cmd.font=c->font;cmd.m00=c->m00;cmd.m01=c->m01;cmd.m10=c->m10;cmd.m11=c->m11;cmd.tx=c->tx;cmd.ty=c->ty;c->text_commands.push_back(cmd);return 1;}
+ if(c->text_batch){if(c->text_commands.size()>=MAX_TEXT_COMMANDS||(size_t)n>MAX_TEXT_BYTES-c->text_bytes)return 0;TextCommand cmd;cmd.text.assign(t,(size_t)n);c->text_bytes+=(size_t)n;cmd.x=x;cmd.baseline=baseline;cmd.size=size;cmd.color=color;cmd.font=c->font;cmd.m00=c->m00;cmd.m01=c->m01;cmd.m10=c->m10;cmd.m11=c->m11;cmd.tx=c->tx;cmd.ty=c->ty;c->text_commands.push_back(cmd);return 1;}
  c->text_color=color;
  return cs_font_draw_utf8(c->font,t,n,x,baseline,size*scale(c),text_sdf,c);
 }
 extern "C" void cs_vector_set_sdf_batch_backend(CsVectorCanvas*c,void(*fn)(void*,const CsVectorSdfGlyph*,uint32_t)){if(c)c->sdf_batch=fn;}
-extern "C" int cs_vector_begin_text_batch(CsVectorCanvas*c){if(!c||c->text_batch)return 0;c->text_commands.clear();c->batch_glyphs.clear();c->text_batch=1;return 1;}
+extern "C" int cs_vector_begin_text_batch(CsVectorCanvas*c){if(!c||c->text_batch)return 0;c->text_commands.clear();c->batch_glyphs.clear();c->text_bytes=0;c->text_batch=1;return 1;}
 extern "C" int cs_vector_end_text_batch(CsVectorCanvas*c){
  if(!c||!c->text_batch)return 0;
  const float m00=c->m00,m01=c->m01,m10=c->m10,m11=c->m11,tx=c->tx,ty=c->ty;CsFontSystem*font=c->font;CsColor color=c->text_color;
@@ -48,7 +49,7 @@ extern "C" int cs_vector_end_text_batch(CsVectorCanvas*c){
  for(size_t i=0;i<c->text_commands.size();++i){const TextCommand&cmd=c->text_commands[i];c->m00=cmd.m00;c->m01=cmd.m01;c->m10=cmd.m10;c->m11=cmd.m11;c->tx=cmd.tx;c->ty=cmd.ty;c->font=cmd.font;c->text_color=cmd.color;cs_font_draw_utf8(c->font,cmd.text.data(),(int)cmd.text.size(),cmd.x,cmd.baseline,cmd.size*scale(c),text_sdf,c);}
  c->collecting_glyphs=0;
  if(!c->batch_glyphs.empty()){if(c->backend.sdf_batch)c->backend.sdf_batch(c->backend.user,c->batch_glyphs.data(),(uint32_t)c->batch_glyphs.size());else if(c->backend.sdf)for(size_t i=0;i<c->batch_glyphs.size();++i){const CsVectorSdfGlyph&g=c->batch_glyphs[i];c->backend.sdf(c->backend.user,g.pixels,g.width,g.height,g.stride,g.x,g.y,g.width_px,g.height_px,g.smoothing,g.color);}}
- c->m00=m00;c->m01=m01;c->m10=m10;c->m11=m11;c->tx=tx;c->ty=ty;c->font=font;c->text_color=color;c->text_commands.clear();c->batch_glyphs.clear();return 1;
+ c->m00=m00;c->m01=m01;c->m10=m10;c->m11=m11;c->tx=tx;c->ty=ty;c->font=font;c->text_color=color;c->text_commands.clear();c->batch_glyphs.clear();c->text_bytes=0;return 1;
 }
 extern "C" int cs_vector_measure_text(CsVectorCanvas*c,const char*t,int n,float size,CsVectorTextMetrics*m){
  if(!c||!c->font||!t||n<0||size<=0||!m)return 0;
