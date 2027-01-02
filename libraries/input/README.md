@@ -47,3 +47,11 @@ The Triangle action is the shared long-press action:
 | Enter held for at least 500 ms | Finger long press / Triangle; Enter still provides primary activation |
  
 Two-finger tap is normalized to `CS_GESTURE_LONG_PRESS` while retaining its two-contact count. Slash emits the same long-press action and holds the Triangle action until key-up. Enter remains a primary click immediately; the platform event loop calls `cs_input_advance_time` with its monotonic timestamp so a hold of 500 ms or more additionally emits the long-press/Triangle action. A short Enter press remains an ordinary click.
+
+## Motion batching (Android-style)
+
+Platform adapters may submit a frame of motion samples with `cs_input_push_batch`. Adjacent `CS_INPUT_POINTER_MOVE` events for the same device and pointer ID are merged into one queued event. The event retains up to `CS_INPUT_MAX_HISTORY` timestamped historical coordinates, then the newest coordinate and timestamp; accumulated deltas are preserved. This lets drag/swipe processing inspect intermediate path points and calculate velocity without dispatching every raw move separately.
+
+Batching never crosses a pointer down, pointer up, pointer cancel, button transition, different pointer ID, or different device. Those events remain ordered queue boundaries, so taps and drag start/end semantics are not lost. When history exceeds the fixed bound, the oldest samples are discarded while the newest path remains available. The queue remains bounded and reports dropped events through `CsInputState.dropped_events`.
+
+Consumers that need smooth gesture tracking should process the historical samples in timestamp order before the event's final `x/y`. Shared pointer state is updated to the newest point when the batched event is dispatched.
