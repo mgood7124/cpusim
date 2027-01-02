@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     private boolean installPromptPending = false;
     private long lastFrame;
     private native static long nativeCreate();
+    private native static int[] nativeWireRoutes(long p);
     private native static void nativeDestroy(long p);
     private native static long nativeCoreMemoryBytes(long p);
     private native static long nativeCoreMemoryLimitBytes(long p);
@@ -598,15 +599,16 @@ public class MainActivity extends Activity {
             int gateCount=frameGates;
             if(selectedWire>=0&&(selectedWire>=frameWires||frame[7+gateCount*8+selectedWire*3]!=selectedWireFrom||frame[8+gateCount*8+selectedWire*3]!=selectedWireTo||frame[9+gateCount*8+selectedWire*3]!=selectedWirePin)){selectedWire=-1;selectedWireFrom=selectedWireTo=selectedWirePin=-1;}
             int traceBase=groupBase+frameGroups*31;
+            int[] routed=nativeWireRoutes(handle);int routeOffset=0;
             for(int w=0;w<frameWires;w++){
                 int wi=7+gateCount*8+w*3,a=frame[wi],b=frame[wi+1],f=frame[traceBase+gateCount+w];
                 if(a<0||a>=gateCount||b<0||b>=gateCount)continue;
                 int gateAOffset=7+a*8,gateBOffset=7+b*8;
                 int input=frame[wi+2],ay=frame[gateAOffset+1],by=frame[gateBOffset+1];
                 int targetY=by+((typeHasTwoInputs(frame[gateBOffset+2]))?(input==0?-12:12):0);
-                int startX=frame[gateAOffset]+GATE_HALF_W,endX=frame[gateBOffset]-GATE_HALF_W,midX=Math.round((frame[gateAOffset]+frame[gateBOffset])/24.0f)*12;
                 p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?UI_ORIGIN:((f&1)!=0?UI_UP:((f&2)!=0?UI_DOWN:(frame[gateAOffset+3]==1?UI_HIGH:UI_LOW))));
-                c.drawLine(startX,ay,midX,ay,p);c.drawLine(midX,ay,midX,targetY,p);c.drawLine(midX,targetY,endX,targetY,p);
+                int count=(routed!=null&&routeOffset<routed.length)?routed[routeOffset++]:0;
+                if(count>0&&routeOffset+count*2<=routed.length){int px=0,py=0;for(int ri=0;ri<count;ri++){int rx=routed[routeOffset++],ry=routed[routeOffset++];if(ri>0)c.drawLine(px,py,rx,ry,p);px=rx;py=ry;}}
             }
             // Gate and wire geometry comes from the same packed frame snapshot above.
             for(int i=0;i<gateCount;i++){
