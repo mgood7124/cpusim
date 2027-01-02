@@ -17,11 +17,18 @@ int main(){
  // Mixed-script smoke corpus adapted from the supplied multilingual sample.
  const char*sample="Anglo-Saxon العربية سنڌي Azərbaycan Български বাংলা Català Česky Deutsch Ελληνικά English Esperanto Español فارسی Suomi Français ગુજરાતી עברית हिन्दी Bahasa Indonesia मराठी Italiano 日本語 한국어 Latviešu Lietuvių Bahasa Melayu Македонски مازِرونی नेपाल भाषा ਪੰਜਾਬੀ Polski پښتو Português Română Русский Svenska தமிழ் ไทย Türkçe Українська Tiếng Việt Yorùbá 中文";
  int offset=0,count=0;while(cs_font_utf8_next(sample,(int)std::strlen(sample),&offset,&cp))count++;assert(count>100);
+ // Extended grapheme segmentation follows UAX #29: combining marks,
+ // emoji modifiers/ZWJ families, regional-indicator flags, keycaps and
+ // Hangul syllable sequences must remain indivisible.
+ const char*combining="e\\xcc\\x81x";o=0;assert(cs_font_grapheme_next(combining,4,&o)&&o==3);assert(cs_font_grapheme_next(combining,4,&o)&&o==4);
+ const char*family="\\xf0\\x9f\\x91\\xa8\\xe2\\x80\\x8d\\xf0\\x9f\\x91\\xa9\\xe2\\x80\\x8d\\xf0\\x9f\\x91\\xa7";o=0;assert(cs_font_grapheme_next(family,(int)std::strlen(family),&o)&&o==(int)std::strlen(family));
+ const char*flag="\\xf0\\x9f\\x87\\xba\\xf0\\x9f\\x87\\xb8";o=0;assert(cs_font_grapheme_next(flag,8,&o)&&o==8);
+ const char*keycap="1\\xef\\xb8\\x8f\\xe2\\x83\\xa3";o=0;assert(cs_font_grapheme_next(keycap,7,&o)&&o==7);
  CsFontFace face={};face.glyph_index=glyph;face.rasterize=raster;CsFontSystem*f=cs_font_create(&face,24,8);assert(f);
  assert(cs_font_draw_utf8(f,"A",1,0,24,1,draw,0)==1&&draws==1);
  float advance=0;assert(cs_font_measure_utf8(f,"A",1,&advance)&&advance==5.0f);
  draws=0;assert(cs_font_draw_utf8_ellipsis(f,"AAAA",4,0,24,1,11,nullptr,draw,nullptr)==4&&draws==4);
- assert(cs_font_draw_utf8_ellipsis(f,"A",1,0,24,1,20,nullptr,draw,nullptr)==1&&draws==5);
+ assert(cs_font_draw_utf8_ellipsis(f,"A",1,0,24,1,20,nullptr,draw,nullptr)==1&&draws==5);\n // A combining sequence cannot be cut between its base and accent.\n const char*accented="A\\xcc\\x81A";draws=0;assert(cs_font_draw_utf8_ellipsis(f,accented,4,0,24,1,18,nullptr,draw,nullptr)==3&&draws==3);
  cs_font_destroy(f);
  // Automatic per-codepoint fallback: Latin comes from the primary face,
  // while Hangul is resolved and rasterized from the Korean fallback face.
