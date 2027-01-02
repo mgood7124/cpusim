@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private native static void nativeDestroy(long p);
     private native static void nativeInputPointer(long p,int type,int pointer,int x,int y,long timestamp);
     private native static void nativeInputKey(long p,int type,int key,long timestamp);
+    private native static void nativeInputFocus(long p,int focused,long timestamp);
     private native static void nativeInputGesture(long p,int gesture,int contacts,int x,int y,int dx,int dy,float scale,float rotation,long timestamp);
     private native static long nativeCoreMemoryBytes(long p);
     private native static long nativeCoreMemoryLimitBytes(long p);
@@ -185,6 +186,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume(){
         super.onResume();
+        if(handle!=0)nativeInputFocus(handle,1,android.os.SystemClock.uptimeMillis());
         File pending=new File(getCacheDir(),"cpusim-update.apk");
         if(installPromptPending && pending.exists() && (Build.VERSION.SDK_INT<26 || getPackageManager().canRequestPackageInstalls())){
             installPromptPending=false;installApk(pending);
@@ -207,7 +209,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy(){ if(handle!=0)nativeDestroy(handle); handle=0; super.onDestroy(); }
-    @Override protected void onPause(){ running=false; super.onPause(); }
+    @Override protected void onPause(){ running=false;if(handle!=0)nativeInputFocus(handle,0,android.os.SystemClock.uptimeMillis());super.onPause(); }
     private final class SimView extends View {
         private final Paint p=new Paint(3);
         // Reused packed frame storage avoids allocating a Java array on every draw.
