@@ -604,7 +604,7 @@ public class MainActivity extends Activity {
                 int gateAOffset=7+a*8,gateBOffset=7+b*8;
                 int input=frame[wi+2],ay=frame[gateAOffset+1],by=frame[gateBOffset+1];
                 int targetY=by+((typeHasTwoInputs(frame[gateBOffset+2]))?(input==0?-12:12):0);
-                int startX=frame[gateAOffset]+GATE_HALF_W,endX=frame[gateBOffset]-GATE_HALF_W,midX=(startX+endX)/2;
+                int startX=frame[gateAOffset]+GATE_HALF_W,endX=frame[gateBOffset]-GATE_HALF_W,midX=Math.round((frame[gateAOffset]+frame[gateBOffset])/24.0f)*12;
                 p.setStrokeWidth(f!=0?5:2);p.setColor((f&4)!=0?UI_ORIGIN:((f&1)!=0?UI_UP:((f&2)!=0?UI_DOWN:(frame[gateAOffset+3]==1?UI_HIGH:UI_LOW))));
                 c.drawLine(startX,ay,midX,ay,p);c.drawLine(midX,ay,midX,targetY,p);c.drawLine(midX,targetY,endX,targetY,p);
             }
