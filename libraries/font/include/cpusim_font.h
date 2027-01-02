@@ -1,0 +1,28 @@
+#ifndef CPUSIM_FONT_H
+#define CPUSIM_FONT_H
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define CS_FONT_MAX_FALLBACKS 8
+typedef struct CsFontBitmap { const uint8_t* pixels; int width,height,stride; float advance,bearing_x,bearing_y; } CsFontBitmap;
+typedef struct CsFontFace {
+ void* user;
+ uint32_t (*glyph_index)(void*,uint32_t codepoint);
+ int (*rasterize)(void*,uint32_t glyph_id,int pixel_height,CsFontBitmap*);
+ void (*release_bitmap)(void*,CsFontBitmap*);
+} CsFontFace;
+typedef struct CsFontShapedGlyph { uint32_t glyph_id; uint8_t face_index; float advance_x,advance_y,offset_x,offset_y; } CsFontShapedGlyph;
+typedef int (*CsFontShapeFn)(void*,const char*utf8,int length,const CsFontFace*faces,uint32_t face_count,CsFontShapedGlyph*out,uint32_t capacity);
+typedef void (*CsFontDrawSdfFn)(void*,const uint8_t*sdf,int width,int height,int stride,float x,float y,float width_px,float height_px,float smoothing);
+typedef struct CsFontSystem CsFontSystem;
+CsFontSystem* cs_font_create(const CsFontFace*primary,int pixel_height,int sdf_padding);
+void cs_font_destroy(CsFontSystem*);
+int cs_font_add_fallback(CsFontSystem*,const CsFontFace*);
+void cs_font_set_shaper(CsFontSystem*,CsFontShapeFn,void*);
+int cs_font_draw_utf8(CsFontSystem*,const char*text,int length,float x,float baseline,float scale,CsFontDrawSdfFn,void*);
+int cs_font_utf8_next(const char*text,int length,int*offset,uint32_t*codepoint);
+#ifdef __cplusplus
+}
+#endif
+#endif
