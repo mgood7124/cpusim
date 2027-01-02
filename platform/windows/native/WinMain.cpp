@@ -413,12 +413,13 @@ double segment_distance_squared(double x,double y,double ax,double ay,double bx,
     return ex*ex+ey*ey;
 }
 double wire_distance_squared(const App* a,const CsRenderSnapshot& snap,const CsWire& w,int x,int y){
-    if(w.from<0||w.from>=snap.gate_count||w.to<0||w.to>=snap.gate_count)return 1e30;
-    POINT start=gate_output_pin(a,snap.gates[w.from]),end=gate_input_pin(a,snap.gates[w.to],w.input);
-    int middle=canvas_x(app,(int)std::lround((snap.gates[f].x+snap.gates[t].x)/24.0)*12);
-    return std::min({segment_distance_squared(x,y,start.x,start.y,middle,start.y),
-                     segment_distance_squared(x,y,middle,start.y,middle,end.y),
-                     segment_distance_squared(x,y,middle,end.y,end.x,end.y)});
+    int index=-1;for(int i=0;i<snap.wire_count;i++)if(&snap.wires[i]==&w){index=i;break;}
+    if(index<0)return 1e30;CsWireRoute route{};if(!cs_wire_route(&snap,index,&route)||route.count<2)return 1e30;
+    double best=1e30;for(int i=1;i<route.count;i++){
+        POINT p0{canvas_x(a,route.points[i-1].x),canvas_y(a,route.points[i-1].y)};
+        POINT p1{canvas_x(a,route.points[i].x),canvas_y(a,route.points[i].y)};
+        best=std::min(best,segment_distance_squared(x,y,p0.x,p0.y,p1.x,p1.y));
+    }return best;
 }
 
 void fit_view(HWND hwnd){CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}RECT r{};GetClientRect(hwnd,&r);if(snap.gate_count<=0){app->zoom=1.0;app->view_x=app->view_y=0;}else{int minx=32767,miny=32767,maxx=-32768,maxy=-32768;for(int i=0;i<snap.gate_count;i++){minx=std::min(minx,(int)snap.gates[i].x);miny=std::min(miny,(int)snap.gates[i].y);maxx=std::max(maxx,(int)snap.gates[i].x);maxy=std::max(maxy,(int)snap.gates[i].y);}double w=std::max(1,(maxx-minx)*2+80),h=std::max(1,(maxy-miny)*2+64);app->zoom=std::clamp(std::min((r.right-100)/w,(r.bottom-TOOLBAR_H-STATUS_H-90)/h),0.25,3.0);app->view_x=std::max(0,(int)std::lround(80+(minx+maxx)*app->zoom-r.right/2.0));app->view_y=std::max(0,(int)std::lround(TOOLBAR_H+45+(miny+maxy)*app->zoom-(TOOLBAR_H+(r.bottom-STATUS_H))/2.0));}InvalidateRect(hwnd,nullptr,FALSE);}
@@ -459,9 +460,10 @@ void render(HWND hwnd,HDC dc){
             COLORREF signal=(i==app->selected_wire)?rgb(255,245,125):input_highlight?rgb(CS_UI_TRACE_DOWN_R,CS_UI_TRACE_DOWN_G,CS_UI_TRACE_DOWN_B):(snap.gates[f].value?rgb(CS_UI_SIGNAL_HIGH_R,CS_UI_SIGNAL_HIGH_G,CS_UI_SIGNAL_HIGH_B):rgb(CS_UI_SIGNAL_LOW_R,CS_UI_SIGNAL_LOW_G,CS_UI_SIGNAL_LOW_B));
             HPEN wire=CreatePen(PS_SOLID,(i==app->selected_wire||input_highlight)?5:2,signal);
             old=SelectObject(dc,wire);
-            POINT start=gate_output_pin(app,snap.gates[f]),end=gate_input_pin(app,snap.gates[t],snap.wires[i].input);
-            int middle=(start.x+end.x)/2;
-            MoveToEx(dc,start.x,start.y,nullptr);LineTo(dc,middle,start.y);LineTo(dc,middle,end.y);LineTo(dc,end.x,end.y);
+            CsWireRoute route{};if(cs_wire_route(&snap,i,&route)&&route.count>=2){
+                POINT q{canvas_x(app,route.points[0].x),canvas_y(app,route.points[0].y)};MoveToEx(dc,q.x,q.y,nullptr);
+                for(int ri=1;ri<route.count;ri++){q={canvas_x(app,route.points[ri].x),canvas_y(app,route.points[ri].y)};LineTo(dc,q.x,q.y);}
+            }
             SelectObject(dc,old);DeleteObject(wire);
         }
     }
