@@ -27,6 +27,9 @@ extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeDestroy(JNI
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeInputPointer(JNIEnv*,jclass,jlong,jint type,jint pointer,jint x,jint y,jlong timestamp){
  CsInputEvent e={};e.type=(uint32_t)type;e.device=CS_DEVICE_TOUCH;e.source=CS_SOURCE_FINGER;e.pointer_id=(uint32_t)pointer;e.code=CS_BUTTON_PRIMARY;e.x=x;e.y=y;e.timestamp=(uint64_t)timestamp;android_input_submit(e);
 }
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeInputFocus(JNIEnv*,jclass,jlong,jint focused,jlong timestamp){
+ CsInputEvent e={};e.type=CS_INPUT_FOCUS;e.device=CS_DEVICE_SYSTEM;e.value=focused;e.timestamp=(uint64_t)timestamp;android_input_submit(e);
+}
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeInputKey(JNIEnv*,jclass,jlong,jint type,jint key,jlong timestamp){
  CsInputEvent e={};e.type=(uint32_t)type;e.device=CS_DEVICE_KEYBOARD;e.source=CS_SOURCE_KEYBOARD;e.code=(uint32_t)key;e.timestamp=(uint64_t)timestamp;android_input_submit(e);
 }
