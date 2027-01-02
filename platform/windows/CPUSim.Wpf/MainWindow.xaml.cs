@@ -41,6 +41,12 @@ public partial class MainWindow : Window
   worker.AddGate(component.Type,x,y,component.Name);StatusText.Text="Added "+component.Name+".";
  }
  private void OnSelectionChanged(int[] ids){SelectionText.Text=ids.Length==0?"No selection":ids.Length+" selected";StatusText.Text=ids.Length==0?"Ready": "Selected "+string.Join(", ",ids);}
+ private void ConnectSelection(int input){
+  int[] ids=Simulator.SelectedGates;if(worker==null||ids.Length!=2){StatusText.Text="Select exactly two gates: source first, destination second.";return;}
+  worker.Connect(ids[0],ids[1],input);StatusText.Text=$"Connecting gate {ids[0]} to input {(input==0?"A":"B")} of gate {ids[1]}.";
+ }
+ private void ConnectA_Click(object sender,RoutedEventArgs e)=>ConnectSelection(0);
+ private void ConnectB_Click(object sender,RoutedEventArgs e)=>ConnectSelection(1);
  private async void CreateChip_Click(object sender,RoutedEventArgs e){
   int[] ids=Simulator.SelectedGates;if(worker==null||ids.Length==0){StatusText.Text="Select connected components first.";return;}
   var p=Simulator.GatePositionAtViewportCenter;string name=string.IsNullOrWhiteSpace(ChipNameBox.Text)?"Custom chip":ChipNameBox.Text.Trim();
