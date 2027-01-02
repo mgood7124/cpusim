@@ -3,7 +3,9 @@ OBJS = main.o gu_text_atlas.o ../../core/sim.o ../../libraries/input/src/cpusim_
 INCDIR = ../../core ../../libraries/input/include ../../libraries/vector/include ../../libraries/font/include
 CFLAGS = -O2 -G0 -Wall
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
-LIBS = -lpspgu -lpspdebug -lpspdisplay -lpspctrl -lpspkernel
+# The shared vector and font libraries are C++ translation units. Keep the
+# C++ runtime after the objects so its allocation and STL symbols are resolved.
+LIBS = -lstdc++ -lpspgu -lpspdebug -lpspdisplay -lpspctrl -lpspkernel
 BUILD_PRX = 1
 EXTRA_TARGETS = EBOOT.PBP
 PSP_EBOOT_TITLE = CPUSim 2D
