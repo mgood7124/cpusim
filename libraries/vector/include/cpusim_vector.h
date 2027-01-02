@@ -29,6 +29,8 @@ int cs_vector_begin_text_batch(CsVectorCanvas*);
 int cs_vector_end_text_batch(CsVectorCanvas*);
 void cs_vector_set_sdf_batch_backend(CsVectorCanvas*,void (*)(void*,const CsVectorSdfGlyph*,uint32_t));
 int cs_vector_text(CsVectorCanvas*,const char*,int,float,float,float,CsColor);
+/* Width-constrained text; the font layer appends an ellipsis when truncation is required. max_width is in canvas-local units. */
+int cs_vector_text_ellipsis(CsVectorCanvas*,const char*,int,float,float,float,float,CsColor);
 int cs_vector_measure_text(CsVectorCanvas*,const char*,int,float,CsVectorTextMetrics*);
 /* Layout inspection: boxes are in canvas-local coordinates and may be nested. */
 void cs_vector_debug_reset(CsVectorCanvas*);
