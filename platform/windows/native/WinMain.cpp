@@ -24,6 +24,7 @@
 #include <bcrypt.h>
 #include <shellapi.h>
 #include "sim.h"
+#include "cpusim_input.h"
 #include "ui_theme.h"
 #ifndef CPUSIM_BUILD_COMMIT
 #define CPUSIM_BUILD_COMMIT "unknown"
@@ -46,6 +47,7 @@ struct GateView { int x,y,type,value; };
 struct WireView { int from,to,input; };
 struct App {
     CsSim sim{};
+    CsInputContext* input=nullptr;
     CsRenderSnapshot snapshot{};
     std::mutex sim_mutex;
     // UI input events are queued for the simulation thread. The window thread
@@ -99,6 +101,23 @@ struct App {
     bool suppress_touch_click=false;
 };
 App* app=nullptr;
+uint64_t input_timestamp(){
+    return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+void submit_native_input(App* a,const CsInputEvent& event){
+    if(!a||!a->input)return;
+    cs_input_push(a->input,&event);
+    CsInputEvent queued{};
+    while(cs_input_poll(a->input,&queued))cs_input_dispatch(a->input,&queued);
+    cs_input_advance_time(a->input,event.timestamp);
+}
+void native_pointer_event(App* a,uint32_t type,uint32_t device,uint32_t pointer,
+                          int x,int y,uint32_t button=0){
+    CsInputEvent event{};event.type=type;event.device=device;event.pointer_id=pointer;
+    event.code=button;event.x=x;event.y=y;event.timestamp=input_timestamp();
+    submit_native_input(a,event);
+}
 
 COLORREF rgb(int r,int g,int b){return RGB(r,g,b);}
 void fill(HDC dc,const RECT& r,COLORREF c){HBRUSH b=CreateSolidBrush(c);FillRect(dc,&r,b);DeleteObject(b);}
@@ -813,6 +832,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     case WM_APP+1:InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_APP+2:{std::unique_ptr<std::wstring> value((std::wstring*)lp);if(value)set_status(app,*value);return 0;}
     case WM_LBUTTONDOWN:{
+        native_pointer_event(app,CS_INPUT_POINTER_DOWN,CS_DEVICE_MOUSE,0,GET_X_LPARAM(lp),GET_Y_LPARAM(lp),CS_BUTTON_PRIMARY);
         if(app->suppress_touch_click){app->suppress_touch_click=false;return 0;}
         int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);app->mouse_down={x,y};app->mouse_pan_active=false;app->mouse_pan_moved=false;app->mouse_gate_drag_active=false;
         RECT client{};GetClientRect(hwnd,&client);
@@ -861,6 +881,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     }
     case WM_MOUSEMOVE:{
+        native_pointer_event(app,CS_INPUT_POINTER_MOVE,CS_DEVICE_MOUSE,0,GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
         app->last_canvas_pointer={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
         app->last_canvas_pointer_valid=true;
         if(app->input_rewire_active&&(wp&MK_LBUTTON)){
@@ -905,6 +926,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         break;
     }
     case WM_LBUTTONUP:{
+        native_pointer_event(app,CS_INPUT_POINTER_UP,CS_DEVICE_MOUSE,0,GET_X_LPARAM(lp),GET_Y_LPARAM(lp),CS_BUTTON_PRIMARY);
         if(app->input_rewire_active){
             CsWire original=app->input_rewire_original;int target=app->input_rewire_target,target_input=app->input_rewire_target_input;bool changed=false;
             {
@@ -943,7 +965,10 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         }
         InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_KEYDOWN:{bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(ctrl&&wp=='Z'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_UNDO,0),0);return 0;}if(ctrl&&wp=='Y'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_REDO,0),0);return 0;}if(ctrl&&wp=='O'){choose_file(hwnd,false);return 0;}if(ctrl&&wp=='S'){choose_file(hwnd,true);return 0;}if(ctrl&&wp=='N'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_NEW,0),0);return 0;}if(ctrl&&wp=='A'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_SELECT_ALL,0),0);return 0;}if(ctrl&&wp=='C'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_COPY,0),0);return 0;}if(ctrl&&wp=='X'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_CUT,0),0);return 0;}if(ctrl&&wp=='V'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_PASTE,0),0);return 0;}if(ctrl&&wp=='D'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DUPLICATE,0),0);return 0;}if(wp=='+'||wp==VK_ADD){zoom_to_selection_or_center(hwnd,1.2);return 0;}if(wp=='-'||wp==VK_SUBTRACT){zoom_to_selection_or_center(hwnd,1.0/1.2);return 0;}if(wp=='0'){fit_view(hwnd);return 0;}if(wp==VK_DELETE){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DELETE,0),0);return 0;}if(wp==VK_ESCAPE){app->selected_gate=-1;app->selected_wire=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,L"Selection cleared.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp==VK_SPACE&&!(lp&(1L<<30))){app->running=!app->running;set_status(app,app->running?L"Running (Space pauses).":L"Paused (Space runs).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}break;}
+    case WM_KEYDOWN:{CsInputEvent input_event{};input_event.type=CS_INPUT_KEY_DOWN;input_event.device=CS_DEVICE_KEYBOARD;input_event.code=(uint32_t)wp;input_event.timestamp=input_timestamp();submit_native_input(app,input_event);bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(ctrl&&wp=='Z'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_UNDO,0),0);return 0;}if(ctrl&&wp=='Y'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_REDO,0),0);return 0;}if(ctrl&&wp=='O'){choose_file(hwnd,false);return 0;}if(ctrl&&wp=='S'){choose_file(hwnd,true);return 0;}if(ctrl&&wp=='N'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_NEW,0),0);return 0;}if(ctrl&&wp=='A'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_SELECT_ALL,0),0);return 0;}if(ctrl&&wp=='C'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_COPY,0),0);return 0;}if(ctrl&&wp=='X'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_CUT,0),0);return 0;}if(ctrl&&wp=='V'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_PASTE,0),0);return 0;}if(ctrl&&wp=='D'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DUPLICATE,0),0);return 0;}if(wp=='+'||wp==VK_ADD){zoom_to_selection_or_center(hwnd,1.2);return 0;}if(wp=='-'||wp==VK_SUBTRACT){zoom_to_selection_or_center(hwnd,1.0/1.2);return 0;}if(wp=='0'){fit_view(hwnd);return 0;}if(wp==VK_DELETE){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DELETE,0),0);return 0;}if(wp==VK_ESCAPE){app->selected_gate=-1;app->selected_wire=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,L"Selection cleared.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp==VK_SPACE&&!(lp&(1L<<30))){app->running=!app->running;set_status(app,app->running?L"Running (Space pauses).":L"Paused (Space runs).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}break;}
+    case WM_KEYUP:{CsInputEvent e{};e.type=CS_INPUT_KEY_UP;e.device=CS_DEVICE_KEYBOARD;e.code=(uint32_t)wp;e.timestamp=input_timestamp();submit_native_input(app,e);return 0;}
+    case WM_SETFOCUS:{CsInputEvent e{};e.type=CS_INPUT_FOCUS;e.device=CS_DEVICE_SYSTEM;e.value=1;e.timestamp=input_timestamp();submit_native_input(app,e);return 0;}
+    case WM_KILLFOCUS:{CsInputEvent e{};e.type=CS_INPUT_FOCUS;e.device=CS_DEVICE_SYSTEM;e.value=0;e.timestamp=input_timestamp();submit_native_input(app,e);return 0;}
     case WM_COMMAND:switch(LOWORD(wp)){
       case ID_ANDROID_ROTATE:if(app->preset==2||app->preset==3||app->preset==4||app->preset==5){app->android_rotated=!app->android_rotated;preset(hwnd,app->preset);}return 0;
       case ID_ANDROID_FOLD:if(app->preset==5){app->android_unfolded=!app->android_unfolded;SetWindowTextW(app->android_fold_button,app->android_unfolded?L"Fold":L"Unfold");preset(hwnd,5);}return 0;
@@ -1050,19 +1075,19 @@ case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
         POINTER_INFO info{};
         if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){
             int slot=-1;for(int i=0;i<2;i++)if(!app->touch[i].active){slot=i;break;}
-            if(slot>=0){auto& t=app->touch[slot];t.id=info.pointerId;t.start=info.ptPixelLocation;t.started=GetTickCount();t.active=true;t.moved=false;if(slot==0){app->long_press_fired=false;app->suppress_touch_click=false;SetTimer(hwnd,TIMER_LONG_PRESS,600,nullptr);}else KillTimer(hwnd,TIMER_LONG_PRESS);}
+            if(slot>=0){native_pointer_event(app,CS_INPUT_POINTER_DOWN,CS_DEVICE_TOUCH,info.pointerId,info.ptPixelLocation.x,info.ptPixelLocation.y,CS_BUTTON_PRIMARY);auto& t=app->touch[slot];t.id=info.pointerId;t.start=info.ptPixelLocation;t.started=GetTickCount();t.active=true;t.moved=false;if(slot==0){app->long_press_fired=false;app->suppress_touch_click=false;SetTimer(hwnd,TIMER_LONG_PRESS,600,nullptr);}else KillTimer(hwnd,TIMER_LONG_PRESS);}
             return 0;
         }
         break;
     }
     case WM_POINTERUPDATE:{
         POINTER_INFO info{};
-        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){int slot=touch_slot(info.pointerId);if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>144){app->touch[slot].moved=true;if(slot==0)KillTimer(hwnd,TIMER_LONG_PRESS);}}return 0;}
+        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){native_pointer_event(app,CS_INPUT_POINTER_MOVE,CS_DEVICE_TOUCH,info.pointerId,info.ptPixelLocation.x,info.ptPixelLocation.y);int slot=touch_slot(info.pointerId);if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>144){app->touch[slot].moved=true;if(slot==0)KillTimer(hwnd,TIMER_LONG_PRESS);}}return 0;}
         break;
     }
     case WM_POINTERUP:{
         POINTER_INFO info{};
-        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){int slot=touch_slot(info.pointerId);if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>144)app->touch[slot].moved=true;app->touch[slot].active=false;if(slot==0)KillTimer(hwnd,TIMER_LONG_PRESS);}return 0;}
+        if(GetPointerInfo(GET_POINTERID_WPARAM(wp),&info)&&info.pointerType==PT_TOUCH){native_pointer_event(app,CS_INPUT_POINTER_UP,CS_DEVICE_TOUCH,info.pointerId,info.ptPixelLocation.x,info.ptPixelLocation.y,CS_BUTTON_PRIMARY);int slot=touch_slot(info.pointerId);if(slot>=0){LONG dx=info.ptPixelLocation.x-app->touch[slot].start.x,dy=info.ptPixelLocation.y-app->touch[slot].start.y;if(dx*dx+dy*dy>144)app->touch[slot].moved=true;app->touch[slot].active=false;if(slot==0)KillTimer(hwnd,TIMER_LONG_PRESS);}return 0;}
         break;
     }
     case WM_HSCROLL:case WM_VSCROLL:{
@@ -1070,7 +1095,7 @@ case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
         switch(LOWORD(wp)){case SB_LINELEFT:pos=std::max(0,pos-32);break;case SB_LINERIGHT:pos+=32;break;case SB_PAGELEFT:pos=std::max(0,pos-(int)si.nPage);break;case SB_PAGERIGHT:pos+=(int)si.nPage;break;case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=si.nTrackPos;break;case SB_TOP:pos=0;break;case SB_BOTTOM:pos=si.nMax;break;}
         pos=std::clamp(pos,-4096,8192);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
-    case WM_DESTROY:KillTimer(hwnd,TIMER_FRAME);KillTimer(hwnd,TIMER_LONG_PRESS);KillTimer(hwnd,TIMER_METRICS);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
+    case WM_DESTROY:if(app->input){cs_input_destroy(app->input);app->input=nullptr;}KillTimer(hwnd,TIMER_FRAME);KillTimer(hwnd,TIMER_LONG_PRESS);KillTimer(hwnd,TIMER_METRICS);app->stopping=true;app->running=false;PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(hwnd,msg,wp,lp);
 }
@@ -1156,7 +1181,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR command,int){
     int argc=0;LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);
     if(argv&&argc>=5&&wcscmp(argv[1],L"--apply-update")==0){DWORD pid=(DWORD)wcstoul(argv[4],nullptr,10);apply_update_mode(argv[2],argv[3],pid);LocalFree(argv);return 0;}
     if(argv)LocalFree(argv);
-    App state;app=&state;state.smoke=command&&wcsstr(command,L"--smoke-test");state.smoke_demo=command&&wcsstr(command,L"--smoke-test-demo");
+    App state;app=&state;state.input=cs_input_create();if(!state.input)return 6;state.smoke=command&&wcsstr(command,L"--smoke-test");state.smoke_demo=command&&wcsstr(command,L"--smoke-test-demo");
     timeBeginPeriod(1);
     SetProcessDPIAware();
     if(!cs_load_builtin_demo(&state.sim))return 5;cs_render_snapshot_capture(&state.sim,&state.snapshot);
