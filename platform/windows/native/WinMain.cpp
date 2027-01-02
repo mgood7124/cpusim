@@ -355,8 +355,8 @@ void preset(HWND hwnd,int p){
     /* These are presentation profiles, not emulators. The simulator,
        event loop and rendering backend remain native Windows. Only the target
        platform's drawable viewport dimensions change here. */
-    int android_base_w=app->android_tablet?800:320;
-    int android_base_h=app->android_tablet?1280:640;
+    int android_base_w=app->android_tablet?480:320;
+    int android_base_h=app->android_tablet?768:640;
     int client_w=p==1?480:(p==2||p==3)?(app->android_rotated?android_base_h:android_base_w):800;
     int client_h=p==1?272:(p==2||p==3)?(app->android_rotated?android_base_w:android_base_h):560;
     RECT outer{0,0,client_w,client_h};
@@ -391,7 +391,7 @@ void preset(HWND hwnd,int p){
     SetWindowPos(hwnd,nullptr,work.left+20,work.top+20,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
     set_status(app,p==1?L"PSP preview: 480 x 272 client display":
                    (p==2||p==3)?(app->android_tablet?
-                       (app->android_rotated?L"Android tablet preview: 1280 x 800 landscape (aspect-ratio resize)":L"Android tablet preview: 800 x 1280 portrait (aspect-ratio resize)"):
+                       (app->android_rotated?L"Android tablet preview: 768 x 480 landscape (aspect-ratio resize)":L"Android tablet preview: 480 x 768 portrait (aspect-ratio resize)"):
                        (app->android_rotated?L"Android phone preview: 640 x 320 landscape (aspect-ratio resize)":L"Android phone preview: 320 x 640 portrait (aspect-ratio resize)")):
                         L"Desktop preview: resizable");
 }
