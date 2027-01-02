@@ -12,8 +12,8 @@ static int cs_snap_node_coordinate(int value){int snapped=(int)lround((double)va
 /* Shared layout geometry is expressed in world units. The Windows renderer's
    60x32 screen-unit gate body maps to 30x16 world units. Centres stay on the
    12-unit grid, so adjacent occupied cells cannot overlap on any frontend. */
-#define CS_LAYOUT_HALF_WIDTH 15
-#define CS_LAYOUT_HALF_HEIGHT 8
+#define CS_LAYOUT_HALF_WIDTH 18
+#define CS_LAYOUT_HALF_HEIGHT 6
 static int cs_layout_overlap(int ax,int ay,int bx,int by){
  return abs(ax-bx)<CS_LAYOUT_HALF_WIDTH*2 && abs(ay-by)<CS_LAYOUT_HALF_HEIGHT*2;
 }
