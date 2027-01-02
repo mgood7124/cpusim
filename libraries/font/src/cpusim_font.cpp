@@ -63,6 +63,15 @@ extern "C" int cs_font_draw_utf8_visible(CsFontSystem*s,const char*t,int n,float
 }
 extern "C" int cs_font_draw_utf8(CsFontSystem*s,const char*t,int n,float x,float baseline,float scale,CsFontDrawSdfFn draw,void*u){return cs_font_draw_utf8_visible(s,t,n,x,baseline,scale,0,draw,u);}
 
+extern "C" int cs_font_measure_utf8_metrics(CsFontSystem*s,const char*t,int n,float*out,float*ascent,float*descent){
+ if(!s||!t||n<0||!out||!ascent||!descent)return 0;float width=0,up=0,down=0;
+ if(s->shaper){int total=s->shaper(s->shape_user,t,n,s->faces,s->count,s->shaped.data(),(uint32_t)s->shaped.capacity());if(total<0||total>(int)s->shaped.capacity())return 0;
+  for(int i=0;i<total;i++){const CsFontShapedGlyph&g=s->shaped[(size_t)i];if(g.face_index>=s->count||!s->faces[g.face_index].metrics)return 0;CsFontGlyphMetrics m={};if(!s->faces[g.face_index].metrics(s->faces[g.face_index].user,g.glyph_id,s->height,&m))return 0;width+=g.advance_x;up=std::max(up,m.bearing_y+(float)s->padding+std::fabs(g.offset_y));down=std::max(down,(float)m.height-m.bearing_y+(float)s->padding+std::fabs(g.offset_y));}
+ }else{
+  int offset=0;uint32_t cp;while(cs_font_utf8_next(t,n,&offset,&cp)){uint32_t id=0;uint8_t face=0;if(!cs_font_resolve_glyph(s,cp,&id,&face)&&cp!=0xfffdu)cs_font_resolve_glyph(s,0xfffdu,&id,&face);if(!id){width+=(float)s->height*.5f;continue;}if(!s->faces[face].metrics)return 0;CsFontGlyphMetrics m={};if(!s->faces[face].metrics(s->faces[face].user,id,s->height,&m))return 0;width+=m.advance;up=std::max(up,m.bearing_y+(float)s->padding);down=std::max(down,(float)m.height-m.bearing_y+(float)s->padding);}
+ }
+ *out=width;*ascent=up;*descent=down;return 1;
+}
 extern "C" int cs_font_measure_utf8(CsFontSystem*s,const char*t,int n,float*out){
  if(!s||!t||n<0||!out)return 0;float width=0;
  if(s->shaper){int total=s->shaper(s->shape_user,t,n,s->faces,s->count,s->shaped.data(),(uint32_t)s->shaped.capacity());if(total<0||total>(int)s->shaped.capacity())return 0;for(int i=0;i<total;i++)width+=s->shaped[(size_t)i].advance_x;*out=width;return 1;}
