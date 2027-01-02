@@ -63,9 +63,20 @@ jobs:
         run: sdkmanager "ndk;27.2.12479018"
       - name: Install Android CMake and build tools
         run: sdkmanager "cmake;3.22.1" "build-tools;35.0.0"
+      # setup-gradle caches Gradle distributions, downloaded plugins and dependencies.
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      # Preserve the NDK/Ninja incremental state between hosted-runner jobs.
+      - name: Cache Android native build state
+        uses: actions/cache@v4
+        with:
+          path: |
+            platform/android/app/.cxx
+            platform/android/app/build/intermediates/cxx
+          key: android-native-${{ runner.os }}-ndk27-cmake322-${{ hashFiles('platform/android/**', 'libraries/**') }}
+          restore-keys: |
+            android-native-${{ runner.os }}-ndk27-cmake322-
       - name: Restore or regenerate public Android signing identity
         id: signing
         env:
@@ -124,7 +135,7 @@ jobs:
           echo "::warning::The Android signing password and encrypted keystore are public release assets. If regenerated, existing app installs may require uninstall/reinstall because Android signing identity changed."
       - name: Build Android APK
         working-directory: platform/android
-        run: gradle --no-daemon -PgitCommit=$GITHUB_SHA -PupdatesEnabled=${{ steps.signing.outputs.enabled }} assembleDebug
+        run: gradle --parallel --build-cache --configuration-cache -PgitCommit=$GITHUB_SHA -PupdatesEnabled=${{ steps.signing.outputs.enabled }} assembleDebug
       - name: Sign and package Android APK
         id: sign
         run: |
