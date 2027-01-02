@@ -3,6 +3,11 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <math.h>
+
+/* Gate centres sit on intersections of the shared 24-unit screen grid.
+   The renderer maps one logical world unit to two screen units. */
+static int cs_snap_node_coordinate(int value){return (int)lround((double)value/12.0)*12;}
 
 /* Account for large temporary simulator workspaces. This reports only
    allocations routed through this core allocator, not total process memory.
@@ -565,7 +570,7 @@ int cs_optimizer_report(CsSim*s,char*out,int capacity){
  return used;
 }
 int cs_run_ticks(CsSim*s,unsigned int count){if(!s)return 0;for(unsigned int i=0;i<count;i++)if(!cs_step(s))return 0;return 1;}
-int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;s->fusion_dirty=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
+int cs_add_gate(CsSim*s,CsGateType t,int x,int y,const char*n){if(!s||s->gate_count>=CS_MAX_GATES||t<CS_INPUT||t>CS_CUSTOM||x<-32768||x>32767||y<-32768||y>32767)return -1;x=cs_snap_node_coordinate(x);y=cs_snap_node_coordinate(y);int id=s->gate_count++;CsGate*g=&s->gates[id];memset(g,0,sizeof(*g));g->type=t;g->x=x;g->y=y;g->in_a=g->in_b=-1;g->group=-1;g->instance=-1;g->pin=-1;g->enabled=1;s->fusion_dirty=1;if(n){strncpy(g->name,n,CS_NAME-1);g->name[CS_NAME-1]=0;}return id;}
 int cs_connect(CsSim*s,int f,int t,int p){
  if(!s||f<0||t<0||f>=s->gate_count||t>=s->gate_count||f==t||(p!=0&&p!=1))return 0;
  /* A destination pin has exactly one live link. Reconnecting it replaces the
@@ -601,7 +606,7 @@ int cs_set_input(CsSim*s,int g,int v){if(!s||g<0||g>=s->gate_count||s->gates[g].
 int cs_set_input_mode(CsSim*s,int g,int mode){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT||(mode!=CS_INPUT_TOGGLE&&mode!=CS_INPUT_PULSE))return 0;s->gates[g].input_mode=(uint8_t)mode;if(mode==CS_INPUT_TOGGLE)s->gates[g].value=0;return 1;}
 int cs_input_mode(const CsSim*s,int g){return s&&g>=0&&g<s->gate_count&&s->gates[g].type==CS_INPUT?s->gates[g].input_mode:-1;}
 int cs_activate_input(CsSim*s,int g){if(!s||g<0||g>=s->gate_count||s->gates[g].type!=CS_INPUT)return 0;CsGate*input=&s->gates[g];if(input->input_mode==CS_INPUT_PULSE)input->value=1;else input->value=(uint8_t)!input->value;return 1;}
-int cs_move_gate(CsSim*s,int g,int x,int y){if(!s||g<0||g>=s->gate_count||x<-32768||x>32767||y<-32768||y>32767)return 0;s->gates[g].x=x;s->gates[g].y=y;return 1;}
+int cs_move_gate(CsSim*s,int g,int x,int y){if(!s||g<0||g>=s->gate_count||x<-32768||x>32767||y<-32768||y>32767)return 0;x=cs_snap_node_coordinate(x);y=cs_snap_node_coordinate(y);s->gates[g].x=x;s->gates[g].y=y;return 1;}
 static int remove_gate_raw(CsSim*s,int id){
  if(!s||id<0||id>=s->gate_count)return 0;
  for(int i=0;i<s->wire_count;){
