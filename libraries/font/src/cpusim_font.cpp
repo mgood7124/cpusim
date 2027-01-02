@@ -15,16 +15,26 @@ extern "C" int cs_font_utf8_next(const char*s,int n,int*o,uint32_t*out){
  if(i+need>n){*o=i;*out=0xfffd;return 1;}for(int k=0;k<need;k++){unsigned char b=p[i++];if((b&0xc0)!=0x80){*o=i;*out=0xfffd;return 1;}c=(c<<6)|(b&0x3f);}
  if(c<min||c>0x10ffff||(c>=0xd800&&c<=0xdfff))c=0xfffd;*o=i;*out=c;return 1;
 }
-static void make_sdf(Glyph&g,const CsFontBitmap&b,int pad){
- g.w=b.width+pad*2;g.h=b.height+pad*2;g.sdf.resize((size_t)g.w*g.h);
- const float radius=(float)std::max(4,pad*2);for(int y=0;y<g.h;y++)for(int x=0;x<g.w;x++){
-  int sx=x-pad,sy=y-pad;bool inside=sx>=0&&sy>=0&&sx<b.width&&sy<b.height&&b.pixels[sy*b.stride+sx]>=128;
-  float best=radius;int reach=(int)radius;
-  for(int yy=std::max(0,sy-reach);yy<std::min(b.height,sy+reach+1);yy++)for(int xx=std::max(0,sx-reach);xx<std::min(b.width,sx+reach+1);xx++){
-   bool other=b.pixels[yy*b.stride+xx]>=128;if(other==inside)continue;float dx=(float)(xx-sx),dy=(float)(yy-sy),d=std::sqrt(dx*dx+dy*dy);if(d<best)best=d;
-  }
-  float signed_d=inside?best:-best;int value=(int)(128.0f+signed_d*(127.0f/radius));g.sdf[(size_t)y*g.w+x]=(uint8_t)std::max(0,std::min(255,value));
+static void edt_1d(const float*src,float*dst,int n,int*sites,float*cuts){
+ const float inf=1.0e20f;int k=-1;
+ for(int q=0;q<n;q++){if(src[q]>=inf*.5f)continue;float cut=-inf;
+  while(k>=0){int p=sites[k];cut=((src[q]+(float)q*q)-(src[p]+(float)p*p))/(2.0f*(q-p));if(cut>cuts[k])break;k--;}
+  ++k;sites[k]=q;cuts[k]=k==0?-inf:cut;cuts[k+1]=inf;
  }
+ if(k<0){for(int q=0;q<n;q++)dst[q]=inf;return;}
+ int site=0;for(int q=0;q<n;q++){while(site<k&&cuts[site+1]<(float)q)site++;float delta=(float)(q-sites[site]);dst[q]=delta*delta+src[sites[site]];}
+}
+static void distance_transform(const std::vector<uint8_t>&mask,int w,int h,bool feature_inside,std::vector<float>&out){
+ const float inf=1.0e20f;size_t count=(size_t)w*h;std::vector<float>tmp(count,inf),src((size_t)std::max(w,h)),dst(src.size()),cuts(src.size()+1);std::vector<int>sites(src.size());
+ for(int y=0;y<h;y++){for(int x=0;x<w;x++){bool inside=mask[(size_t)y*w+x]!=0;src[(size_t)x]=(inside==feature_inside)?0.0f:inf;}edt_1d(src.data(),dst.data(),w,sites.data(),cuts.data());for(int x=0;x<w;x++)tmp[(size_t)y*w+x]=dst[(size_t)x];}
+ out.resize(count);for(int x=0;x<w;x++){for(int y=0;y<h;y++)src[(size_t)y]=tmp[(size_t)y*w+x];edt_1d(src.data(),dst.data(),h,sites.data(),cuts.data());for(int y=0;y<h;y++)out[(size_t)y*w+x]=dst[(size_t)y];}
+}
+static void make_sdf(Glyph&g,const CsFontBitmap&b,int pad){
+ g.w=b.width+pad*2;g.h=b.height+pad*2;const size_t count=(size_t)g.w*g.h;std::vector<uint8_t>mask(count,0);
+ for(int y=0;y<b.height;y++)for(int x=0;x<b.width;x++)if(b.pixels[(size_t)y*b.stride+x]>=128)mask[(size_t)(y+pad)*g.w+x+pad]=1;
+ std::vector<float>to_inside,to_outside;distance_transform(mask,g.w,g.h,true,to_inside);distance_transform(mask,g.w,g.h,false,to_outside);
+ g.sdf.resize(count);const float radius=(float)std::max(4,pad*2),limit=radius*radius;
+ for(size_t i=0;i<count;i++){bool inside=mask[i]!=0;float d2=inside?to_outside[i]:to_inside[i];float d=std::sqrt(std::min(limit,d2));float signed_d=inside?d:-d;int value=(int)(128.0f+signed_d*(127.0f/radius));g.sdf[i]=(uint8_t)std::max(0,std::min(255,value));}
  g.advance=b.advance;g.bx=b.bearing_x-(float)pad;g.by=b.bearing_y+(float)pad;
 }
 extern "C" CsFontSystem*cs_font_create(const CsFontFace*f,int h,int p){if(!f||!f->glyph_index||!f->rasterize||h<=0)return 0;CsFontSystem*s=new(std::nothrow)CsFontSystem();if(!s)return 0;s->faces[0]=*f;s->count=1;s->height=h;s->padding=std::max(2,p);s->shaper=0;s->shape_user=0;s->cache.reserve(MAX_CACHED_GLYPHS);s->shaped.resize(MAX_SHAPED_GLYPHS);return s;}
