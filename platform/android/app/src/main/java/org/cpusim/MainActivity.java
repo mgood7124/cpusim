@@ -649,6 +649,11 @@ public class MainActivity extends Activity {
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             float x=e.getX()*480f/getWidth(),y=e.getY()*272f/getHeight();
+            int action=e.getActionMasked(),actionIndex=e.getActionIndex();
+            if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){int i=actionIndex;nativeInputPointer(handle,2,e.getPointerId(i),Math.round(e.getX(i)*480f/getWidth()),Math.round(e.getY(i)*272f/getHeight()),e.getEventTime());}
+            else if(action==MotionEvent.ACTION_MOVE){for(int i=0;i<e.getPointerCount();i++)nativeInputPointer(handle,1,e.getPointerId(i),Math.round(e.getX(i)*480f/getWidth()),Math.round(e.getY(i)*272f/getHeight()),e.getEventTime());}
+            else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){int i=actionIndex;nativeInputPointer(handle,3,e.getPointerId(i),Math.round(e.getX(i)*480f/getWidth()),Math.round(e.getY(i)*272f/getHeight()),e.getEventTime());}
+            else if(action==MotionEvent.ACTION_CANCEL){for(int i=0;i<e.getPointerCount();i++)nativeInputPointer(handle,4,e.getPointerId(i),Math.round(e.getX(i)*480f/getWidth()),Math.round(e.getY(i)*272f/getHeight()),e.getEventTime());}
             if(e.getAction()==MotionEvent.ACTION_DOWN){
                 dragGate=-1;dragMoved=false;panning=false;downX=x;downY=y;lastTouchX=x;lastTouchY=y;
                 float wx=(x-panX)/zoom,wy=(y-panY)/zoom;
