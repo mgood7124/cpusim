@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "../../core/sim.h"
+#include "../../libraries/input/include/cpusim_input.h"
 #include "../../core/ui_theme.h"
 #include "../../core/help.h"
 PSP_MODULE_INFO("CPUSim",0,1,0);
@@ -102,6 +103,18 @@ static int vx(int x){return (int)(x*view_zoom+view_x);}
 static int vy(int y){return (int)(y*view_zoom+view_y);}
 static int snap20(int v){return v>=0?((v+10)/20)*20:-(((-v+10)/20)*20);}
 static unsigned int previous_buttons=0;
+static CsInputContext *psp_input=0;
+static unsigned long long psp_input_timestamp(void){return (unsigned long long)sceKernelGetSystemTimeWide()/1000ull;}
+static void psp_input_button(unsigned int buttons,unsigned int mask,unsigned int logical){
+ if(!psp_input||!((buttons^previous_buttons)&mask))return;
+ cs_input_gamepad_button(psp_input,logical,(buttons&mask)!=0,psp_input_timestamp());
+}
+static void psp_input_pointer(void){
+ if(!psp_input)return;
+ CsInputEvent e={};e.type=CS_INPUT_POINTER_MOVE;e.device=CS_DEVICE_GAMEPAD;
+ e.source=CS_SOURCE_KEYBOARD;e.x=cursor_x;e.y=cursor_y;e.timestamp=psp_input_timestamp();
+ cs_input_dispatch(psp_input,&e);
+}
 static int menu=0, menu_page=0, menu_cursor=0, help_detail=-1, help_scroll_line=0, help_filter=-1, help_search_keyboard=0;
 static char help_query[CS_NAME];
 static int help_topic_at_visible(int ordinal);
@@ -485,6 +498,8 @@ int main(void){
  psp_boot_stage("EDRAM framebuffer and display initialized");
  cs_init(&sim);
  psp_boot_stage("simulation core initialized");
+ psp_input=cs_input_create();
+ if(!psp_input)psp_boot_failure("The shared input context could not be initialized.");
  cs_memory_account_static(sizeof(sim));
  /* Keep tracked core allocations below 20 MiB, reserving 4 MiB of the
     PSP-1000 working-memory budget for untracked platform/runtime use. */
@@ -494,6 +509,16 @@ int main(void){
  psp_boot_stage("demo circuit created; interactive loop entered");
  while(1){
   SceCtrlData p;sceCtrlReadBufferPositive(&p,1);unsigned int bts=p.Buttons;
+  psp_input_button(bts,PSP_CTRL_UP,CS_BUTTON_DPAD_UP);
+  psp_input_button(bts,PSP_CTRL_DOWN,CS_BUTTON_DPAD_DOWN);
+  psp_input_button(bts,PSP_CTRL_LEFT,CS_BUTTON_DPAD_LEFT);
+  psp_input_button(bts,PSP_CTRL_RIGHT,CS_BUTTON_DPAD_RIGHT);
+  psp_input_button(bts,PSP_CTRL_CROSS,CS_BUTTON_ACCEPT);
+  psp_input_button(bts,PSP_CTRL_CIRCLE,CS_BUTTON_BACK);
+  psp_input_button(bts,PSP_CTRL_TRIANGLE,CS_BUTTON_TRIANGLE);
+  psp_input_button(bts,PSP_CTRL_LTRIGGER,CS_BUTTON_SHOULDER_L);
+  psp_input_button(bts,PSP_CTRL_RTRIGGER,CS_BUTTON_SHOULDER_R);
+  psp_input_pointer();
   if(keyboard){
    if(pressed(bts,PSP_CTRL_LEFT)&&key_selected%10>0)key_selected--;
    if(pressed(bts,PSP_CTRL_RIGHT)&&key_selected%10<9)key_selected++;
