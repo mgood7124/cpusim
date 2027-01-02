@@ -1,7 +1,6 @@
 #include "cpusim_font.h"
 #include <cassert>
 #include <cstring>
-#include <cstdio>
 static const uint8_t bitmap[]={0,0,0,0,255,255,0,0,0,0,0,0,255,255,0,0};
 static uint32_t glyph(void*,uint32_t cp){return cp<128?cp:0;}
 static int raster(void*,uint32_t id,int,CsFontBitmap*b){if(id=='A'){b->pixels=bitmap;b->width=4;b->height=4;b->stride=4;b->advance=5;b->bearing_x=0;b->bearing_y=4;return 1;}return 0;}
@@ -21,7 +20,7 @@ int main(){
  CsFontFace face={};face.glyph_index=glyph;face.rasterize=raster;CsFontSystem*f=cs_font_create(&face,24,8);assert(f);
  assert(cs_font_draw_utf8(f,"A",1,0,24,1,draw,0)==1&&draws==1);
  float advance=0;assert(cs_font_measure_utf8(f,"A",1,&advance)&&advance==5.0f);
- cs_font_destroy(f);std::fprintf(stderr,"font-stage-1\\n");
+ cs_font_destroy(f);
  // Automatic per-codepoint fallback: Latin comes from the primary face,
  // while Hangul is resolved and rasterized from the Korean fallback face.
  FaceData latin={0,5.0f,0},korean={0,12.0f,0};CsFontFace primary={};primary.user=&latin;primary.glyph_index=ascii_only;primary.rasterize=raster_face;
@@ -36,7 +35,7 @@ int main(){
  // Unsupported script uses the configured replacement glyph rather than
  // silently emitting no draw call when no face covers the requested codepoint.
  const char*unsupported="\xd8\xa7";assert(cs_font_draw_utf8(f,unsupported,2,0,24,1,draw,0)==1);
- assert(cs_font_measure_utf8(f,unsupported,2,&advance)&&advance==12.0f);
+ assert(cs_font_measure_utf8(f,unsupported,2,&advance)&&advance==12.0f);cs_font_destroy(f);
  // Metrics-driven visibility must reject an uncached glyph before rasterization,
  // then reuse the cached SDF when it becomes visible and cull it again on scroll.
  FaceData measured={0,5.0f,0};CsFontFace measured_face={};measured_face.user=&measured;measured_face.glyph_index=ascii_only;measured_face.rasterize=raster_face;measured_face.metrics=face_metrics;
@@ -49,6 +48,5 @@ int main(){
  visibility.visible=0;
  assert(cs_font_draw_utf8_visible(f,"A",1,100,24,1,glyph_visible,draw,&visibility)==0);
  assert(measured.rasterized==1&&draws==before_draws+1&&visibility.calls==3);
- cs_font_destroy(f);
- cs_font_destroy(f);std::fprintf(stderr,"font-stage-final\\n");return 0;
+ cs_font_destroy(f);return 0;
 }
