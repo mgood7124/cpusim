@@ -1,0 +1,44 @@
+#include "cpusim_font.h"
+#include <vector>
+#include <cmath>
+#include <cstring>
+#include <new>
+#include <algorithm>
+#include <limits>
+struct Glyph {uint32_t id,cp;uint8_t face;int w,h;float advance,bx,by;std::vector<uint8_t>sdf;};
+struct CsFontSystem {CsFontFace faces[CS_FONT_MAX_FALLBACKS+1];uint32_t count;int height,padding;std::vector<Glyph>cache;CsFontShapeFn shaper;void*shape_user;};
+extern "C" int cs_font_utf8_next(const char*s,int n,int*o,uint32_t*out){
+ if(!s||!o||!out||*o<0||*o>=n)return 0;const unsigned char*p=(const unsigned char*)s;int i=*o;uint32_t c=p[i++];int need=0;uint32_t min=0;
+ if(c<0x80){}else if((c&0xe0)==0xc0){c&=0x1f;need=1;min=0x80;}else if((c&0xf0)==0xe0){c&=0x0f;need=2;min=0x800;}else if((c&0xf8)==0xf0){c&=7;need=3;min=0x10000;}else{*o=i;*out=0xfffd;return 1;}
+ if(i+need>n){*o=i;*out=0xfffd;return 1;}for(int k=0;k<need;k++){unsigned char b=p[i++];if((b&0xc0)!=0x80){*o=i;*out=0xfffd;return 1;}c=(c<<6)|(b&0x3f);}
+ if(c<min||c>0x10ffff||(c>=0xd800&&c<=0xdfff))c=0xfffd;*o=i;*out=c;return 1;
+}
+static void make_sdf(Glyph&g,const CsFontBitmap&b,int pad){
+ g.w=b.width+pad*2;g.h=b.height+pad*2;g.sdf.resize((size_t)g.w*g.h);
+ const float radius=(float)std::max(4,pad*2);for(int y=0;y<g.h;y++)for(int x=0;x<g.w;x++){
+  int sx=x-pad,sy=y-pad;bool inside=sx>=0&&sy>=0&&sx<b.width&&sy<b.height&&b.pixels[sy*b.stride+sx]>=128;
+  float best=radius;int reach=(int)radius;
+  for(int yy=std::max(0,sy-reach);yy<std::min(b.height,sy+reach+1);yy++)for(int xx=std::max(0,sx-reach);xx<std::min(b.width,sx+reach+1);xx++){
+   bool other=b.pixels[yy*b.stride+xx]>=128;if(other==inside)continue;float dx=(float)(xx-sx),dy=(float)(yy-sy),d=std::sqrt(dx*dx+dy*dy);if(d<best)best=d;
+  }
+  float signed_d=inside?best:-best;int value=(int)(128.0f+signed_d*(127.0f/radius));g.sdf[(size_t)y*g.w+x]=(uint8_t)std::max(0,std::min(255,value));
+ }
+ g.advance=b.advance;g.bx=b.bearing_x-(float)pad;g.by=b.bearing_y+(float)pad;
+}
+extern "C" CsFontSystem*cs_font_create(const CsFontFace*f,int h,int p){if(!f||!f->glyph_index||!f->rasterize||h<=0)return 0;CsFontSystem*s=new(std::nothrow)CsFontSystem();if(!s)return 0;s->faces[0]=*f;s->count=1;s->height=h;s->padding=std::max(2,p);s->shaper=0;s->shape_user=0;return s;}
+extern "C" void cs_font_destroy(CsFontSystem*s){delete s;}
+extern "C" int cs_font_add_fallback(CsFontSystem*s,const CsFontFace*f){if(!s||!f||!f->glyph_index||!f->rasterize||s->count>=CS_FONT_MAX_FALLBACKS+1)return 0;s->faces[s->count++]=*f;return 1;}
+extern "C" void cs_font_set_shaper(CsFontSystem*s,CsFontShapeFn fn,void*u){if(s){s->shaper=fn;s->shape_user=u;}}
+static Glyph*get_glyph(CsFontSystem*s,uint32_t cp,uint8_t*face_out){
+ for(uint8_t fi=0;fi<s->count;fi++){uint32_t id=s->faces[fi].glyph_index(s->faces[fi].user,cp);if(!id)continue;
+  for(size_t k=0;k<s->cache.size();k++)if(s->cache[k].cp==cp&&s->cache[k].face==fi){*face_out=fi;return &s->cache[k];}
+  CsFontBitmap b={};if(!s->faces[fi].rasterize(s->faces[fi].user,id,s->height,&b)||!b.pixels||b.width<=0||b.height<=0){if(s->faces[fi].release_bitmap)s->faces[fi].release_bitmap(s->faces[fi].user,&b);continue;}
+  Glyph g={};g.id=id;g.cp=cp;g.face=fi;make_sdf(g,b,s->padding);if(s->faces[fi].release_bitmap)s->faces[fi].release_bitmap(s->faces[fi].user,&b);s->cache.push_back(g);*face_out=fi;return &s->cache.back();
+ }return 0;
+}
+extern "C" int cs_font_draw_utf8(CsFontSystem*s,const char*t,int n,float x,float baseline,float scale,CsFontDrawSdfFn draw,void*u){
+ if(!s||!t||n<0||!draw||scale<=0)return 0;int offset=0,count=0;uint32_t cp;
+ while(cs_font_utf8_next(t,n,&offset,&cp)){uint8_t face=0;Glyph*g=get_glyph(s,cp,&face);if(!g){x+=s->height*.5f*scale;continue;}
+  float w=g->w*scale,h=g->h*scale;draw(u,g->sdf.data(),g->w,g->h,g->w,x+g->bx*scale,baseline-g->by*scale,w,h,0.08f*scale);x+=g->advance*scale;count++;
+ }return count;
+}
