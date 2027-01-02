@@ -345,11 +345,30 @@ void choose_file(HWND hwnd,bool save){
     if(ok&&!save){app->selected_gate=-1;std::fill(app->selected_gates,app->selected_gates+CS_MAX_GATES,false);app->connection_source=-1;}set_status(app,ok?(save?L"Project saved.":L"Project loaded."):L"Project operation failed.");InvalidateRect(hwnd,nullptr,FALSE);
 }
 void preset(HWND hwnd,int p){
-    app->preset=p;RECT r{};SystemParametersInfoW(SPI_GETWORKAREA,0,&r,0);
-    int w=p==1?480:p==2?412:800,h=p==1?272:p==2?915:560;
-    if(p!=0){double scale=std::min({1.0,(double)(r.right-r.left-40)/w,(double)(r.bottom-r.top-80)/h});w=(int)(w*scale);h=(int)(h*scale);}
-    SetWindowPos(hwnd,nullptr,r.left+20,r.top+20,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
-    set_status(app,p==1?L"PSP viewport preset":p==2?L"Android viewport preset (screen-fitted)":L"Resizable desktop viewport");
+    app->preset=p;
+    RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
+
+    /* Presets describe the platform's drawable client area, not the outer
+       Win32 window (whose non-client borders otherwise distort the preview).
+       Android's current View uses a 480x272 logical canvas stretched to the
+       device's portrait View bounds; PSP renders directly at 480x272. */
+    int client_w=p==1?480:p==2?412:800;
+    int client_h=p==1?272:p==2?915:560;
+    RECT outer{0,0,client_w,client_h};
+    DWORD style=(DWORD)GetWindowLongPtrW(hwnd,GWL_STYLE);
+    DWORD ex_style=(DWORD)GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
+    AdjustWindowRectEx(&outer,style,GetMenu(hwnd)!=nullptr,ex_style);
+    int w=outer.right-outer.left,h=outer.bottom-outer.top;
+
+    /* Fit only when the real device-sized preview cannot fit on this desktop.
+       Keep the platform aspect ratio exact when reducing it. */
+    double scale=std::min({1.0,(double)(work.right-work.left-40)/w,
+                            (double)(work.bottom-work.top-80)/h});
+    if(scale<1.0){w=(int)std::lround(w*scale);h=(int)std::lround(h*scale);}
+    SetWindowPos(hwnd,nullptr,work.left+20,work.top+20,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
+    set_status(app,p==1?L"PSP preview: 480 x 272 client display":
+                   p==2?L"Android preview: 412 x 915 portrait display":
+                        L"Desktop preview: resizable");
 }
 int canvas_x(const App* a,int world){return 80+(int)std::lround(world*2.0*a->zoom)-a->view_x;}
 int canvas_y(const App* a,int world){return TOOLBAR_H+45+(int)std::lround(world*2.0*a->zoom)-a->view_y;}
