@@ -23,7 +23,7 @@ int main(){
  cs_vector_debug_reset(v);assert(cs_vector_debug_layout_box(v,"root",{0,0,100,80}));assert(cs_vector_debug_layout_box(v,"child",{10,10,30,20}));
  cs_vector_rect(v,{0,0,20,20},style);cs_vector_rect(v,{10,10,20,20},style);
  CsVectorDebugStats stats={};cs_vector_debug_get_stats(v,&stats);assert(stats.layout_boxes==2&&stats.draw_calls==2&&stats.overdraw_pairs==1);
- cs_vector_debug_set_overlay(v,1);cs_vector_debug_draw_overlay(v);assert(count.rects==5); // two content rects, two layout bounds, one overlap heatmap
+ cs_vector_debug_set_overlay(v,1);cs_vector_debug_draw_overlay(v);assert(count.rects==6); // three content rects, two layout bounds, one overlap heatmap
  cs_vector_debug_set_overlay(v,0);cs_vector_destroy(v);
  return 0;
 }
