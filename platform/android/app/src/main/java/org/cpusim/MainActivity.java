@@ -47,6 +47,9 @@ public class MainActivity extends Activity {
     private native static long nativeCreate();
     private native static int[] nativeWireRoutes(long p);
     private native static void nativeDestroy(long p);
+    private native static void nativeInputPointer(long p,int type,int pointer,int x,int y,long timestamp);
+    private native static void nativeInputKey(long p,int type,int key,long timestamp);
+    private native static void nativeInputGesture(long p,int gesture,int contacts,int x,int y,int dx,int dy,float scale,float rotation,long timestamp);
     private native static long nativeCoreMemoryBytes(long p);
     private native static long nativeCoreMemoryLimitBytes(long p);
     private native static long nativeCoreMemoryLimitRejections(long p);
