@@ -27,7 +27,7 @@ API int cpusim_gate(void*p,int i,int* x,int*y,int*type,int*value){if(!p)return 0
 API int cpusim_wire(void*p,int i,int*from,int*to,int*input){if(!p)return 0;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);auto&s=n->snapshot;if(i<0||i>=s.wire_count)return 0;const CsWire&v=s.wires[i];if(from)*from=v.from;if(to)*to=v.to;if(input)*input=v.input;return 1;}
 API int cpusim_memory(void*p,unsigned int*current,unsigned int*peak,unsigned int*limit){if(!p)return 0;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);CsMemoryStats s;cs_memory_stats_get(&s);if(current)*current=s.current_bytes;if(peak)*peak=s.peak_bytes;if(limit)*limit=s.limit_bytes;return 1;}
 API int cpusim_add_gate(void*p,int type,int x,int y,const char*name){
- if(!p||type<CS_INPUT||type>CS_NOR)return -1;NativeSim*n=static_cast<NativeSim*>(p);
+ if(!p||type<CS_INPUT||type>CS_CLOCK)return -1;NativeSim*n=static_cast<NativeSim*>(p);
  std::lock_guard<std::mutex>g(n->mutex);int id=cs_add_gate(&n->sim,(CsGateType)type,x,y,name?name:"");
  if(id>=0)cs_render_snapshot_capture(&n->sim,&n->snapshot);return id;
 }
@@ -36,6 +36,10 @@ API int cpusim_create_chip(void*p,const int*ids,int count,int x,int y,const char
  std::lock_guard<std::mutex>g(n->mutex);int outputs[CS_MAX_GATES];
  int made=cs_create_custom_chip_from_selection(&n->sim,ids,count,x,y,name?name:"CHIP",outputs,CS_MAX_GATES);
  if(made>0)cs_render_snapshot_capture(&n->sim,&n->snapshot);return made;
+}
+API int cpusim_connect(void*p,int from,int to,int input){
+ if(!p)return 0;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);
+ int ok=cs_connect(&n->sim,from,to,input);if(ok)cs_render_snapshot_capture(&n->sim,&n->snapshot);return ok;
 }
 API int cpusim_gate_instance(void*p,int gate){
  if(!p)return -1;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);
