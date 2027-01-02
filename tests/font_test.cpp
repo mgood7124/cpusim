@@ -3,7 +3,7 @@
 #include <cstring>
 static const uint8_t bitmap[]={0,0,0,0,255,255,0,0,0,0,0,0,255,255,0,0};
 static uint32_t glyph(void*,uint32_t cp){return cp<128?cp:0;}
-static int raster(void*,uint32_t id,int,CsFontBitmap*b){if(id=='A'){b->pixels=bitmap;b->width=4;b->height=4;b->stride=4;b->advance=5;b->bearing_x=0;b->bearing_y=4;return 1;}return 0;}
+static int raster(void*,uint32_t id,int,CsFontBitmap*b){if(id=='A'||id=='.'){b->pixels=bitmap;b->width=id=='.'?2:4;b->height=4;b->stride=4;b->advance=id=='.'?2.0f:5.0f;b->bearing_x=0;b->bearing_y=4;return 1;}return 0;}
 static int draws=0;static void draw(void*,const uint8_t*p,int w,int h,int stride,float,float,float,float,float){assert(p&&w>0&&h>0&&stride==w);draws++;}
 struct FaceData { int rasterized; float advance; int metric_queries; };
 static int face_metrics(void*user,uint32_t id,int,CsFontGlyphMetrics*m){FaceData*d=(FaceData*)user;d->metric_queries++;if(!id)return 0;m->width=4;m->height=4;m->advance=d->advance;m->bearing_x=0;m->bearing_y=4;return 1;}
@@ -20,6 +20,8 @@ int main(){
  CsFontFace face={};face.glyph_index=glyph;face.rasterize=raster;CsFontSystem*f=cs_font_create(&face,24,8);assert(f);
  assert(cs_font_draw_utf8(f,"A",1,0,24,1,draw,0)==1&&draws==1);
  float advance=0;assert(cs_font_measure_utf8(f,"A",1,&advance)&&advance==5.0f);
+ draws=0;assert(cs_font_draw_utf8_ellipsis(f,"AAAA",4,0,24,1,11,nullptr,draw,nullptr)==4&&draws==4);
+ assert(cs_font_draw_utf8_ellipsis(f,"A",1,0,24,1,20,nullptr,draw,nullptr)==1&&draws==5);
  cs_font_destroy(f);
  // Automatic per-codepoint fallback: Latin comes from the primary face,
  // while Hangul is resolved and rasterized from the Korean fallback face.
