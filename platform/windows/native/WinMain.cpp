@@ -409,6 +409,7 @@ void preset(HWND hwnd,int p){
 }
 int canvas_x(const App* a,int world){return 80+(int)std::lround(world*2.0*a->zoom)-a->view_x;}
 int canvas_y(const App* a,int world){return TOOLBAR_H+45+(int)std::lround(world*2.0*a->zoom)-a->view_y;}
+bool rect_intersects(const RECT& a,const RECT& b){return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;}
 int gate_hit_radius_x(const App* a){return std::max(18,(int)std::lround(34*a->zoom));}
 int gate_hit_radius_y(const App* a){return std::max(14,(int)std::lround(22*a->zoom));}
 int gate_input_count(const CsGate& g){
@@ -478,6 +479,7 @@ void render(HWND hwnd,HDC dc){
     for(int gi=0;gi<snap.group_count;gi++)if(snap.groups[gi].active&&snap.group_bounds_valid[gi]){
         int l=canvas_x(app,snap.group_bounds[gi][0])-12, t=canvas_y(app,snap.group_bounds[gi][1])-12;
         int r=canvas_x(app,snap.group_bounds[gi][2])+12, b=canvas_y(app,snap.group_bounds[gi][3])+12;
+        if(!rect_intersects(RECT{l,t,r,b},canvas))continue;
         HPEN pen=CreatePen(PS_SOLID,std::max(1,(int)std::lround(2*app->zoom)),rgb(105,145,180));
         HGDIOBJ oldPen=SelectObject(dc,pen);HGDIOBJ oldBrush=SelectObject(dc,GetStockObject(HOLLOW_BRUSH));
         RoundRect(dc,l,t,r,b,12,12);
@@ -488,25 +490,31 @@ void render(HWND hwnd,HDC dc){
     for(int i=0;i<snap.wire_count;i++){
         const CsWire& w=snap.wires[i];int f=w.from,t=w.to;
         if(f>=0&&f<snap.gate_count&&t>=0&&t<snap.gate_count){
-            /* Show live signal flow without animation: HIGH is green, LOW is muted grey.
-               The color comes from the source gate's current latched logic value. */
             bool input_highlight=(w.to==app->highlighted_input_gate&&w.input==app->highlighted_input_index);
             bool being_rewired=app->input_rewire_active&&w.from==app->input_rewire_original.from&&w.to==app->input_rewire_original.to&&w.input==app->input_rewire_original.input;
             if(being_rewired)continue;
+            CsWireRoute route{};if(!cs_wire_route(&snap,i,&route)||route.count<2)continue;
+            int min_x=INT_MAX,min_y=INT_MAX,max_x=INT_MIN,max_y=INT_MIN;
+            for(int ri=0;ri<route.count;ri++){int x=canvas_x(app,route.points[ri].x),y=canvas_y(app,route.points[ri].y);min_x=std::min(min_x,x);min_y=std::min(min_y,y);max_x=std::max(max_x,x);max_y=std::max(max_y,y);}
+            const int margin=(i==app->selected_wire||input_highlight)?5:2;
+            if(!rect_intersects(RECT{min_x-margin,min_y-margin,max_x+margin+1,max_y+margin+1},canvas))continue;
             COLORREF signal=(i==app->selected_wire)?rgb(255,245,125):input_highlight?rgb(CS_UI_TRACE_DOWN_R,CS_UI_TRACE_DOWN_G,CS_UI_TRACE_DOWN_B):(snap.gates[f].value?rgb(CS_UI_SIGNAL_HIGH_R,CS_UI_SIGNAL_HIGH_G,CS_UI_SIGNAL_HIGH_B):rgb(CS_UI_SIGNAL_LOW_R,CS_UI_SIGNAL_LOW_G,CS_UI_SIGNAL_LOW_B));
-            HPEN wire=CreatePen(PS_SOLID,(i==app->selected_wire||input_highlight)?5:2,signal);
-            old=SelectObject(dc,wire);
-            CsWireRoute route{};if(cs_wire_route(&snap,i,&route)&&route.count>=2){
-                POINT q{canvas_x(app,route.points[0].x),canvas_y(app,route.points[0].y)};MoveToEx(dc,q.x,q.y,nullptr);
-                for(int ri=1;ri<route.count;ri++){q={canvas_x(app,route.points[ri].x),canvas_y(app,route.points[ri].y)};LineTo(dc,q.x,q.y);}
-            }
+            HPEN wire=CreatePen(PS_SOLID,margin,signal);old=SelectObject(dc,wire);
+            POINT q{canvas_x(app,route.points[0].x),canvas_y(app,route.points[0].y)};MoveToEx(dc,q.x,q.y,nullptr);
+            for(int ri=1;ri<route.count;ri++){q={canvas_x(app,route.points[ri].x),canvas_y(app,route.points[ri].y)};LineTo(dc,q.x,q.y);}
             SelectObject(dc,old);DeleteObject(wire);
         }
     }
     const COLORREF colors[]={rgb(40,115,190),rgb(45,155,105),rgb(120,85,180),rgb(195,115,35),rgb(170,145,45),rgb(180,75,75),rgb(85,100,180),rgb(35,135,130),rgb(65,125,145),rgb(90,100,110)};
+    bool gate_visible[CS_MAX_GATES]{};
+    const int gate_half_w=std::max(18,(int)std::lround(CS_UI_GATE_HALF_WIDTH*app->zoom));
+    const int gate_half_h=std::max(12,(int)std::lround(CS_UI_GATE_HALF_HEIGHT*app->zoom));
     for(int i=0;i<snap.gate_count;i++){
+        RECT bounds{points[i].x-gate_half_w-12,points[i].y-gate_half_h-12,points[i].x+gate_half_w+13,points[i].y+gate_half_h+13};
+        gate_visible[i]=rect_intersects(bounds,canvas);
+        if(!gate_visible[i])continue;
         const CsGate& g=snap.gates[i];int type=std::clamp((int)g.type,0,9);
-        int halfw=std::max(18,(int)std::lround(CS_UI_GATE_HALF_WIDTH*app->zoom)),halfh=std::max(12,(int)std::lround(CS_UI_GATE_HALF_HEIGHT*app->zoom));RECT box{points[i].x-halfw,points[i].y-halfh,points[i].x+halfw,points[i].y+halfh};
+        int halfw=gate_half_w,halfh=gate_half_h;RECT box{points[i].x-halfw,points[i].y-halfh,points[i].x+halfw,points[i].y+halfh};
         COLORREF face=g.value?rgb(34,145,91):colors[type];
         HBRUSH b=CreateSolidBrush(face);HPEN p=CreatePen(PS_SOLID,(app->selected_gates[i]||i==app->selected_gate)?3:(g.value?2:1),(app->selected_gates[i]||i==app->selected_gate)?rgb(255,215,75):(g.value?rgb(155,255,205):rgb(125,145,165)));
         old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,9,9);
@@ -530,7 +538,7 @@ void render(HWND hwnd,HDC dc){
         Ellipse(dc,q.x-radius+2,q.y-radius+2,q.x+radius-2,q.y+radius-2);
         SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(inner);DeleteObject(edge);
     };
-    for(int i=0;i<snap.gate_count;i++){
+    for(int i=0;i<snap.gate_count;i++)if(gate_visible[i]){
         const CsGate& g=snap.gates[i];
         for(int pin=0;pin<gate_input_count(g);pin++)draw_node_pin(gate_input_pin(app,g,pin),rgb(CS_UI_INPUT_PIN_R,CS_UI_INPUT_PIN_G,CS_UI_INPUT_PIN_B),app->highlighted_input_gate==i&&app->highlighted_input_index==pin);
         if(gate_has_output(g))draw_node_pin(gate_output_pin(app,g),rgb(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B),false);
