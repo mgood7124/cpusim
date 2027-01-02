@@ -1077,7 +1077,21 @@ static void test_shared_grid_layout_and_collision_rules(){
  ga=cs_gate(&s,a);gb=cs_gate(&s,b);assert(ga->x==48&&gb->x==0);
 }
 
+static void test_obstacle_aware_wire_routing(){
+ CsSim sim;cs_init(&sim);
+ int src=cs_add_gate(&sim,CS_INPUT,0,0,"SRC");
+ int obstacle=cs_add_gate(&sim,CS_AND,48,0,"BLOCK");
+ int dst=cs_add_gate(&sim,CS_OUTPUT,96,0,"DST");
+ assert(src>=0&&obstacle>=0&&dst>=0);assert(cs_connect(&sim,src,dst,0));
+ CsRenderSnapshot snap{};assert(cs_render_snapshot_capture(&sim,&snap));
+ CsWireRoute route{};assert(cs_wire_route(&snap,0,&route));assert(route.count>=4);
+ bool detour=false;for(int i=1;i<route.count;i++){CsRoutePoint a=route.points[i-1],b=route.points[i];assert(a.x==b.x||a.y==b.y);
+  if(a.x==b.x){int lo=std::min(a.y,b.y),hi=std::max(a.y,b.y);if(a.x>=18&&a.x<=78&&hi>=-18&&lo<=18)detour=true;}
+  else {int lo=std::min(a.x,b.x),hi=std::max(a.x,b.x);if(lo<=78&&hi>=18&&a.y>=-18&&a.y<=18)detour=true;}
+ }assert(!detour);
+}
 int main() {
+    test_obstacle_aware_wire_routing();
     test_shared_grid_layout_and_collision_rules();
     test_compiled_in_basic_logic_demo();
     test_toggle_input_stays_latched_across_steps();
