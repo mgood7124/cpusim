@@ -6,6 +6,7 @@ extern "C" {
 #endif
 #define CS_INPUT_QUEUE_CAPACITY 128
 #define CS_INPUT_MAX_FINGERS 10
+#define CS_INPUT_MAX_HISTORY 8
 
 typedef enum CsInputType {
  CS_INPUT_POINTER_MOVE=1,CS_INPUT_POINTER_DOWN,CS_INPUT_POINTER_UP,CS_INPUT_POINTER_CANCEL,
@@ -28,6 +29,7 @@ typedef enum CsInputGesture {
  CS_GESTURE_NONE=0,CS_GESTURE_TAP,CS_GESTURE_TWO_FINGER_TAP,CS_GESTURE_LONG_PRESS,
  CS_GESTURE_PAN,CS_GESTURE_PINCH,CS_GESTURE_ROTATE,CS_GESTURE_SWIPE
 } CsInputGesture;
+typedef struct CsInputSample { int32_t x,y; uint64_t timestamp; } CsInputSample;
 typedef struct CsInputEvent {
  uint32_t type,device,code,modifiers;
  int32_t x,y,dx,dy,value;
@@ -36,6 +38,8 @@ typedef struct CsInputEvent {
  char text[8];
  uint32_t source,gesture,contact_count;
  float scale,rotation;
+ uint32_t history_count;
+ CsInputSample history[CS_INPUT_MAX_HISTORY];
 } CsInputEvent;
 typedef struct CsInputState {
  int32_t pointer_x,pointer_y,wheel_x,wheel_y;
@@ -54,6 +58,7 @@ CsInputContext* cs_input_create(void);
 void cs_input_destroy(CsInputContext*);
 void cs_input_reset(CsInputContext*);
 int cs_input_push(CsInputContext*,const CsInputEvent*);
+int cs_input_push_batch(CsInputContext*,const CsInputEvent*,uint32_t count);
 int cs_input_poll(CsInputContext*,CsInputEvent*);
 int cs_input_dispatch(CsInputContext*,const CsInputEvent*);
 int cs_input_state(const CsInputContext*,CsInputState*);
