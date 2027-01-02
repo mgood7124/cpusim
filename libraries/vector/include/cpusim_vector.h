@@ -10,7 +10,7 @@ typedef struct CsRect { float x,y,width,height; } CsRect;
 typedef struct CsColor { uint8_t r,g,b,a; } CsColor;
 typedef struct CsVectorStyle { CsColor stroke,fill; float stroke_width; uint8_t filled; } CsVectorStyle;
 typedef struct CsVectorSdfGlyph { const uint8_t* pixels; int width,height,stride; float x,y,width_px,height_px,smoothing; CsColor color; } CsVectorSdfGlyph;
-typedef struct CsVectorBackend { void* user; void (*begin)(void*); void (*end)(void*); void (*line)(void*,CsVec2,CsVec2,CsColor,float); void (*rect)(void*,CsRect,CsVectorStyle); void (*circle)(void*,CsVec2,float,CsVectorStyle); void (*polyline)(void*,const CsVec2*,uint32_t,CsColor,float); void (*clip)(void*,CsRect,int); void (*sdf)(void*,const uint8_t*,int,int,int,float,float,float,float,float,CsColor); void (*sdf_batch)(void*,const CsVectorSdfGlyph*,uint32_t); } CsVectorBackend;
+typedef struct CsVectorBackend { void* user; void (*begin)(void*); void (*end)(void*); void (*line)(void*,CsVec2,CsVec2,CsColor,float); void (*rect)(void*,CsRect,CsVectorStyle); void (*circle)(void*,CsVec2,float,CsVectorStyle); void (*polyline)(void*,const CsVec2*,uint32_t,CsColor,float); void (*clip)(void*,CsRect,int); void (*sdf)(void*,const uint8_t*,int,int,int,float,float,float,float,float,CsColor);  } CsVectorBackend;
 typedef struct CsVectorCanvas CsVectorCanvas;
 typedef struct CsVectorTextMetrics { float width,ascent,descent; } CsVectorTextMetrics;
 #define CS_VECTOR_DEBUG_MAX_LAYOUT_BOXES 256
@@ -25,6 +25,7 @@ void cs_vector_clip(CsVectorCanvas*,CsRect,int); void cs_vector_sdf(CsVectorCanv
 void cs_vector_set_font(CsVectorCanvas*,CsFontSystem*);
 int cs_vector_begin_text_batch(CsVectorCanvas*);
 int cs_vector_end_text_batch(CsVectorCanvas*);
+void cs_vector_set_sdf_batch_backend(CsVectorCanvas*,void (*)(void*,const CsVectorSdfGlyph*,uint32_t));
 int cs_vector_text(CsVectorCanvas*,const char*,int,float,float,float,CsColor);
 int cs_vector_measure_text(CsVectorCanvas*,const char*,int,float,CsVectorTextMetrics*);
 /* Layout inspection: boxes are in canvas-local coordinates and may be nested. */
