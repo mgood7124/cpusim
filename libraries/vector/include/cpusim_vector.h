@@ -1,0 +1,22 @@
+#ifndef CPUSIM_VECTOR_H
+#define CPUSIM_VECTOR_H
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct CsVec2 { float x,y; } CsVec2;
+typedef struct CsRect { float x,y,width,height; } CsRect;
+typedef struct CsColor { uint8_t r,g,b,a; } CsColor;
+typedef struct CsVectorStyle { CsColor stroke,fill; float stroke_width; uint8_t filled; } CsVectorStyle;
+typedef struct CsVectorBackend { void* user; void (*begin)(void*); void (*end)(void*); void (*line)(void*,CsVec2,CsVec2,CsColor,float); void (*rect)(void*,CsRect,CsVectorStyle); void (*circle)(void*,CsVec2,float,CsVectorStyle); void (*polyline)(void*,const CsVec2*,uint32_t,CsColor,float); void (*clip)(void*,CsRect,int); } CsVectorBackend;
+typedef struct CsVectorCanvas CsVectorCanvas;
+CsVectorCanvas* cs_vector_create(const CsVectorBackend*); void cs_vector_destroy(CsVectorCanvas*);
+void cs_vector_set_transform(CsVectorCanvas*,float,float,float,float,float,float);
+void cs_vector_begin(CsVectorCanvas*); void cs_vector_end(CsVectorCanvas*);
+void cs_vector_line(CsVectorCanvas*,CsVec2,CsVec2,CsColor,float); void cs_vector_rect(CsVectorCanvas*,CsRect,CsVectorStyle);
+void cs_vector_circle(CsVectorCanvas*,CsVec2,float,CsVectorStyle); void cs_vector_polyline(CsVectorCanvas*,const CsVec2*,uint32_t,CsColor,float);
+void cs_vector_clip(CsVectorCanvas*,CsRect,int);
+#ifdef __cplusplus
+}
+#endif
+#endif
