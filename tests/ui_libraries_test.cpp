@@ -2,6 +2,10 @@
 #include "cpusim_vector.h"
 #include <cassert>
 struct DrawCount { int lines,rects,circles,clips,sdfs,batches,glyphs; CsVec2 last; };
+static const uint8_t test_glyph_pixels[16]={0,0,0,0,255,255,0,0,0,0,0,0,255,255,0,0};
+static uint32_t test_glyph_index(void*,uint32_t cp){return cp=='A'?'A':0;}
+static int test_glyph_raster(void*,uint32_t id,int,CsFontBitmap*b){if(id!='A')return 0;b->pixels=test_glyph_pixels;b->width=4;b->height=4;b->stride=4;b->advance=5;b->bearing_x=0;b->bearing_y=4;return 1;}
+static int test_glyph_metrics(void*,uint32_t id,int,CsFontGlyphMetrics*m){if(id!='A')return 0;m->width=4;m->height=4;m->advance=5;m->bearing_x=0;m->bearing_y=4;return 1;}
 static void line(void*u,CsVec2 a,CsVec2,CsColor,float){DrawCount*d=(DrawCount*)u;d->lines++;d->last=a;}
 static void rect_cb(void*u,CsRect,CsVectorStyle){((DrawCount*)u)->rects++;}
 static void circle_cb(void*u,CsVec2,float,CsVectorStyle){((DrawCount*)u)->circles++;}
@@ -25,6 +29,6 @@ int main(){
  cs_vector_rect(v,{0,0,20,20},style);cs_vector_rect(v,{10,10,20,20},style);
  CsVectorDebugStats stats={};cs_vector_debug_get_stats(v,&stats);assert(stats.layout_boxes==2&&stats.draw_calls==2&&stats.overdraw_pairs==1);
  cs_vector_debug_set_overlay(v,1);cs_vector_debug_draw_overlay(v);assert(count.rects==6); // three content rects, two layout bounds, one overlap heatmap
- cs_vector_debug_set_overlay(v,0);assert(cs_vector_begin_text_batch(v));assert(!cs_vector_begin_text_batch(v));assert(cs_vector_end_text_batch(v));assert(!cs_vector_end_text_batch(v));cs_vector_destroy(v);
+ cs_vector_debug_set_overlay(v,0);CsFontFace face={};face.glyph_index=test_glyph_index;face.rasterize=test_glyph_raster;face.metrics=test_glyph_metrics;CsFontSystem*font=cs_font_create(&face,16,4);assert(font);cs_vector_set_font(v,font);cs_vector_debug_reset(v);assert(cs_vector_text(v,"A",1,100,100,1,color)==0);CsVectorDebugStats text_stats={};cs_vector_debug_get_stats(v,&text_stats);assert(text_stats.text_commands==1&&text_stats.text_commands_culled==1&&text_stats.glyphs_submitted==0&&count.sdfs==0);cs_font_destroy(font);assert(cs_vector_begin_text_batch(v));assert(!cs_vector_begin_text_batch(v));assert(cs_vector_end_text_batch(v));assert(!cs_vector_end_text_batch(v));cs_vector_destroy(v);
  return 0;
 }
