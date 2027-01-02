@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Collections.Generic;
 
 namespace CPUSim;
 
@@ -13,8 +14,11 @@ public sealed class SimulatorView : FrameworkElement
     private readonly Point[] points = new Point[256];
     private readonly FormattedText?[] labels = new FormattedText?[10];
     private double zoom = 1.0, panX, panY;
-    private bool dragging;
-    private Point lastPointer;
+    private bool dragging, pendingSelection, selecting;
+    private Point lastPointer, selectionStart, selectionCurrent;
+    private readonly HashSet<int> selected = new();
+    public event Action<int[]>? SelectionChanged;
+    public int[] SelectedGates => selected.OrderBy(i => i).ToArray();
 
     private static readonly Brush BackgroundBrush = Freeze(new SolidColorBrush(Color.FromRgb(17, 24, 32)));
     private static readonly Brush GridBrush = Freeze(new SolidColorBrush(Color.FromRgb(31, 43, 55)));
@@ -60,11 +64,13 @@ public sealed class SimulatorView : FrameworkElement
         for (int i = 0; i < gateCount; i++)
         {
             int brushIndex = Math.Clamp(gates[i].Type, 0, GateBrushes.Length - 1);
-            dc.DrawRoundedRectangle(GateBrushes[brushIndex], gates[i].Value != 0 ? ActiveGatePen : InactiveGatePen, new Rect(points[i].X - 20, points[i].Y - 13, 40, 26), 6, 6);
+            Pen gatePen = selected.Contains(i) ? MakePen(Brushes.Gold, 3) : (gates[i].Value != 0 ? ActiveGatePen : InactiveGatePen);
+            dc.DrawRoundedRectangle(GateBrushes[brushIndex], gatePen, new Rect(points[i].X - 20, points[i].Y - 13, 40, 26), 6, 6);
             FormattedText label = labels[brushIndex] ??= new FormattedText(brushIndex.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, Brushes.White, pixelsPerDip);
             dc.DrawText(label, new Point(points[i].X - label.Width / 2, points[i].Y - label.Height / 2));
         }
         dc.Pop();
+        if (selecting) { var box = new Rect(selectionStart, selectionCurrent); dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(35,80,160,255)), MakePen(Brushes.DodgerBlue,1), box); }
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
@@ -81,49 +87,45 @@ public sealed class SimulatorView : FrameworkElement
 
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Left || e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Right)
-        {
-            dragging = true;
-            lastPointer = e.GetPosition(this);
-            Mouse.Capture(this);
-            Cursor = Cursors.ScrollAll;
-            e.Handled = true;
-            return;
-        }
+        Focus(); lastPointer=e.GetPosition(this);
+        if(e.ChangedButton==MouseButton.Left){pendingSelection=true;selecting=false;selectionStart=selectionCurrent=lastPointer;Mouse.Capture(this);e.Handled=true;return;}
+        if(e.ChangedButton==MouseButton.Middle||e.ChangedButton==MouseButton.Right){dragging=true;Mouse.Capture(this);Cursor=Cursors.ScrollAll;e.Handled=true;return;}
         base.OnMouseDown(e);
     }
-
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (dragging)
-        {
-            Point current = e.GetPosition(this);
-            panX += current.X - lastPointer.X;
-            panY += current.Y - lastPointer.Y;
-            lastPointer = current;
-            InvalidateVisual();
-            e.Handled = true;
-            return;
-        }
+        Point current=e.GetPosition(this);
+        if(pendingSelection){selectionCurrent=current;if(!selecting&&(current-selectionStart).Length>5)selecting=true;InvalidateVisual();e.Handled=true;return;}
+        if(dragging){panX+=current.X-lastPointer.X;panY+=current.Y-lastPointer.Y;lastPointer=current;InvalidateVisual();e.Handled=true;return;}
         base.OnMouseMove(e);
     }
-
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
-        if (dragging && (e.ChangedButton == MouseButton.Left || e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Right))
-        {
-            dragging = false;
-            Mouse.Capture(null);
-            Cursor = Cursors.Arrow;
-            e.Handled = true;
-            return;
+        if(pendingSelection&&e.ChangedButton==MouseButton.Left){
+            Point end=e.GetPosition(this);
+            if(Native.cpusim_snapshot_copy(Handle,gates,gates.Length,wires,wires.Length,out int gateCount,out _,out _)!=0){
+                for(int i=0;i<gateCount;i++)points[i]=new Point(80+gates[i].X*2,70+gates[i].Y*2);
+                if(selecting){
+                    Point a=new((Math.Min(selectionStart.X,end.X)-panX)/zoom,(Math.Min(selectionStart.Y,end.Y)-panY)/zoom);
+                    Point b=new((Math.Max(selectionStart.X,end.X)-panX)/zoom,(Math.Max(selectionStart.Y,end.Y)-panY)/zoom);
+                    if((Keyboard.Modifiers&ModifierKeys.Control)==0)selected.Clear();
+                    for(int i=0;i<gateCount;i++)if(points[i].X>=a.X&&points[i].X<=b.X&&points[i].Y>=a.Y&&points[i].Y<=b.Y)selected.Add(i);
+                }else{
+                    Point world=new((end.X-panX)/zoom,(end.Y-panY)/zoom);int nearest=-1;double distance=30;
+                    for(int i=0;i<gateCount;i++){double d=(points[i]-world).Length;if(d<distance){distance=d;nearest=i;}}
+                    if((Keyboard.Modifiers&ModifierKeys.Control)==0)selected.Clear();
+                    if(nearest>=0){if((Keyboard.Modifiers&ModifierKeys.Control)!=0&&selected.Contains(nearest))selected.Remove(nearest);else selected.Add(nearest);}
+                }
+            }
+            pendingSelection=false;selecting=false;Mouse.Capture(null);InvalidateVisual();SelectionChanged?.Invoke(SelectedGates);e.Handled=true;return;
         }
+        if(dragging&&(e.ChangedButton==MouseButton.Middle||e.ChangedButton==MouseButton.Right)){dragging=false;Mouse.Capture(null);Cursor=Cursors.Arrow;e.Handled=true;return;}
         base.OnMouseUp(e);
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
-        dragging = false;
+        dragging = false; pendingSelection = false; selecting = false;
         Cursor = Cursors.Arrow;
         base.OnLostMouseCapture(e);
     }
