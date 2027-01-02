@@ -13,8 +13,8 @@ extern "C" void cs_vector_begin(CsVectorCanvas*c){if(c&&c->backend.begin)c->back
 extern "C" void cs_vector_end(CsVectorCanvas*c){if(c&&c->backend.end)c->backend.end(c->backend.user);}
 extern "C" void cs_vector_line(CsVectorCanvas*c,CsVec2 a,CsVec2 b,CsColor color,float w){if(c&&c->backend.line)c->backend.line(c->backend.user,point(c,a),point(c,b),color,w*scale(c));}
 extern "C" void cs_vector_rect(CsVectorCanvas*c,CsRect r,CsVectorStyle s){if(c&&c->backend.rect){r=rect(c,r);s.stroke_width*=scale(c);c->backend.rect(c->backend.user,r,s);}}
-extern "C" void cs_vector_circle(CsVectorCanvas*c,CsVec2 p,float radius,CsVectorStyle s){if(c&&c->backend.circle){p=point(c,p);s.stroke_width*=((c->sx+c->sy)*.5f);c->backend.circle(c->backend.user,p,radius*scale(c),s);}}
-extern "C" void cs_vector_polyline(CsVectorCanvas*c,const CsVec2*p,uint32_t n,CsColor color,float w){if(!c||!p||!n||!c->backend.polyline)return;CsVec2*tmp=new(std::nothrow) CsVec2[n];if(!tmp)return;for(uint32_t i=0;i<n;i++)tmp[i]=point(c,p[i]);c->backend.polyline(c->backend.user,tmp,n,color,w*((c->sx+c->sy)*.5f));delete[]tmp;}
+extern "C" void cs_vector_circle(CsVectorCanvas*c,CsVec2 p,float radius,CsVectorStyle s){if(c&&c->backend.circle){p=point(c,p);s.stroke_width*=scale(c);c->backend.circle(c->backend.user,p,radius*scale(c),s);}}
+extern "C" void cs_vector_polyline(CsVectorCanvas*c,const CsVec2*p,uint32_t n,CsColor color,float w){if(!c||!p||!n||!c->backend.polyline)return;CsVec2*tmp=new(std::nothrow) CsVec2[n];if(!tmp)return;for(uint32_t i=0;i<n;i++)tmp[i]=point(c,p[i]);c->backend.polyline(c->backend.user,tmp,n,color,w*scale(c));delete[]tmp;}
 extern "C" void cs_vector_clip(CsVectorCanvas*c,CsRect r,int enabled){if(c&&c->backend.clip)c->backend.clip(c->backend.user,rect(c,r),enabled);}
 
 extern "C" void cs_vector_sdf(CsVectorCanvas*c,const uint8_t*p,int w,int h,int stride,float x,float y,float dw,float dh,float smoothing){if(!c||!p||!c->backend.sdf)return;CsVec2 a=point(c,{x,y}),b=point(c,{x+dw,y+dh});c->backend.sdf(c->backend.user,p,w,h,stride,a.x,a.y,b.x-a.x,b.y-a.y,smoothing/scale(c));}
