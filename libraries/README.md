@@ -3,6 +3,10 @@
 ## Input
 The input library defines a platform-neutral event vocabulary and deterministic bounded event queue/state reducer. Frontends translate native mouse, touch, keyboard, controller, focus and orientation events into CsInputEvent. The same event stream can be replayed in automated tests. It has no windowing, Android, PSP, or simulator dependencies.
 
+## Components
+
+The component catalog in `components/` is the shared source of truth for the editor palette. It describes source, logic, and sink components without depending on simulator internals; each descriptor carries the numeric gate type expected by the simulator boundary. The same catalog provides responsive palette layout and vector-canvas drawing, so the existing native editor and the portable vector UI do not need separate component definitions. Custom-chip creation, reusable instances, copy-on-edit definitions, and nested instances are provided by the simulator core; the Windows editor exposes those operations through its component library and chip-definition editor.
+
 ## Vector
 The vector library defines a renderer-independent 2D drawing API. Projects provide a CsVectorBackend implementation for their target (GDI, Android Canvas/JNI, PSP GU, software rasterizer, or another renderer). Geometry, styles, clipping and transforms are independent of CPUSim. It has no simulator types or platform headers.
 
