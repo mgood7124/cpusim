@@ -5,6 +5,7 @@
 #include <pspgu.h>
 #include <pspctrl.h>
 #include <pspdebug.h>
+#include "psp_text_atlas.h"
 #include <pspiofilemgr.h>
 #include <string.h>
 #include <stdlib.h>
