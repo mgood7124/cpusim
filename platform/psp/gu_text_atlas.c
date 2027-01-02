@@ -11,7 +11,7 @@
 #define MAX_GLYPH 62
 
 typedef struct AtlasEntry { uint32_t hash; uint16_t x,y,w,h; uint32_t age; } AtlasEntry;
-typedef struct AtlasVertex { unsigned int color; short u,v; short x,y,z; } AtlasVertex;
+typedef struct AtlasVertex { short u,v; unsigned int color; short x,y,z; } AtlasVertex;
 static unsigned char __attribute__((aligned(64))) atlas[ATLAS_W*ATLAS_H];
 static unsigned int __attribute__((aligned(64))) clut[256];
 static AtlasEntry entries[CACHE_COUNT];
