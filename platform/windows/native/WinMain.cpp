@@ -481,6 +481,7 @@ POINT zoom_selection_anchor(HWND hwnd){
     /* With no active selector position, use the current selection as a
        useful fallback before falling back to the viewport centre. */
     CsRenderSnapshot snap{};{std::lock_guard<std::mutex> lock(app->sim_mutex);snap=app->snapshot;}
+    if(app->vector_canvas){app->vector_dc=dc;cs_vector_set_transform(app->vector_canvas,(float)(2*app->zoom),0,0,(float)(2*app->zoom),(float)(80-app->view_x),(float)(TOOLBAR_H+45-app->view_y));cs_vector_begin(app->vector_canvas);}
     double sx=0,sy=0;int count=0;
     for(int i=0;i<snap.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate){
         sx+=canvas_x(app,snap.gates[i].x);sy+=canvas_y(app,snap.gates[i].y);count++;
@@ -666,10 +667,15 @@ void render(HWND hwnd,HDC dc){
             const int margin=(i==app->selected_wire||input_highlight)?5:2;
             if(!rect_intersects(RECT{min_x-margin,min_y-margin,max_x+margin+1,max_y+margin+1},canvas))continue;
             COLORREF signal=(i==app->selected_wire)?rgb(255,245,125):input_highlight?rgb(CS_UI_TRACE_DOWN_R,CS_UI_TRACE_DOWN_G,CS_UI_TRACE_DOWN_B):(snap.gates[f].value?rgb(CS_UI_SIGNAL_HIGH_R,CS_UI_SIGNAL_HIGH_G,CS_UI_SIGNAL_HIGH_B):rgb(CS_UI_SIGNAL_LOW_R,CS_UI_SIGNAL_LOW_G,CS_UI_SIGNAL_LOW_B));
-            HPEN wire=CreatePen(PS_SOLID,margin,signal);old=SelectObject(dc,wire);
-            POINT q{canvas_x(app,route.points[0].x),canvas_y(app,route.points[0].y)};MoveToEx(dc,q.x,q.y,nullptr);
-            for(int ri=1;ri<route.count;ri++){q={canvas_x(app,route.points[ri].x),canvas_y(app,route.points[ri].y)};LineTo(dc,q.x,q.y);}
-            SelectObject(dc,old);DeleteObject(wire);
+            if(app->vector_canvas){
+                CsVec2 path[CS_MAX_WIRE_ROUTE_POINTS];for(int ri=0;ri<route.count;ri++)path[ri]={(float)route.points[ri].x,(float)route.points[ri].y};
+                cs_vector_polyline(app->vector_canvas,path,(uint32_t)route.count,vector_color(signal),(float)margin/(2.0f*(float)app->zoom));
+            }else{
+                HPEN wire=CreatePen(PS_SOLID,margin,signal);old=SelectObject(dc,wire);
+                POINT q{canvas_x(app,route.points[0].x),canvas_y(app,route.points[0].y)};MoveToEx(dc,q.x,q.y,nullptr);
+                for(int ri=1;ri<route.count;ri++){q={canvas_x(app,route.points[ri].x),canvas_y(app,route.points[ri].y)};LineTo(dc,q.x,q.y);}
+                SelectObject(dc,old);DeleteObject(wire);
+            }
         }
     }
     const COLORREF colors[]={rgb(40,115,190),rgb(45,155,105),rgb(120,85,180),rgb(195,115,35),rgb(170,145,45),rgb(180,75,75),rgb(85,100,180),rgb(35,135,130),rgb(65,125,145),rgb(90,100,110)};
@@ -683,9 +689,15 @@ void render(HWND hwnd,HDC dc){
         const CsGate& g=snap.gates[i];int type=std::clamp((int)g.type,0,9);
         int halfw=gate_half_w,halfh=gate_half_h;RECT box{points[i].x-halfw,points[i].y-halfh,points[i].x+halfw,points[i].y+halfh};
         COLORREF face=g.value?rgb(34,145,91):colors[type];
-        HBRUSH b=CreateSolidBrush(face);HPEN p=CreatePen(PS_SOLID,(app->selected_gates[i]||i==app->selected_gate)?3:(g.value?2:1),(app->selected_gates[i]||i==app->selected_gate)?rgb(255,215,75):(g.value?rgb(155,255,205):rgb(125,145,165)));
-        old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,9,9);
-        SelectObject(dc,old);SelectObject(dc,ob);DeleteObject(p);DeleteObject(b);
+        COLORREF outline=(app->selected_gates[i]||i==app->selected_gate)?rgb(255,215,75):(g.value?rgb(155,255,205):rgb(125,145,165));
+        if(app->vector_canvas){
+            CsVectorStyle style{vector_color(outline),vector_color(face),(float)((app->selected_gates[i]||i==app->selected_gate)?3:(g.value?2:1))/(2.0f*(float)app->zoom),1};
+            cs_vector_rect(app->vector_canvas,{(float)g.x-18.0f,(float)g.y-6.0f,36.0f,12.0f},style);
+        }else{
+            HBRUSH b=CreateSolidBrush(face);HPEN p=CreatePen(PS_SOLID,(app->selected_gates[i]||i==app->selected_gate)?3:(g.value?2:1),outline);
+            old=SelectObject(dc,p);HGDIOBJ ob=SelectObject(dc,b);RoundRect(dc,box.left,box.top,box.right,box.bottom,9,9);
+            SelectObject(dc,old);SelectObject(dc,ob);DeleteObject(p);DeleteObject(b);
+        }
         wchar_t label[CS_NAME+12]{};for(int q=0;q<CS_NAME&&g.name[q];q++)label[q]=(unsigned char)g.name[q];
         if(g.type==CS_INPUT){size_t n=std::wcslen(label);std::swprintf(label+n,sizeof(label)/sizeof(label[0])-n,L" [%ls]",g.input_mode==CS_INPUT_PULSE?L"P":L"T");}if(!label[0])std::swprintf(label,sizeof(label)/sizeof(label[0]),L"%d",type);
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));DrawTextW(dc,label,-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
@@ -696,14 +708,22 @@ void render(HWND hwnd,HDC dc){
         /* Do not draw the offset yellow halo around highlighted inputs. The
            selected wire itself carries the highlight, and the extra ellipse
            can appear misaligned with the pin at non-integer zoom levels. */
-        HBRUSH outer=CreateSolidBrush(rgb(12,18,26));HPEN outline=CreatePen(PS_SOLID,2,rgb(235,242,250));
-        HGDIOBJ ob=SelectObject(dc,outer),op=SelectObject(dc,outline);
-        Ellipse(dc,q.x-radius-1,q.y-radius-1,q.x+radius+1,q.y+radius+1);
-        SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(outer);DeleteObject(outline);
-        HBRUSH inner=CreateSolidBrush(color);HPEN edge=CreatePen(PS_SOLID,1,rgb(18,25,34));
-        ob=SelectObject(dc,inner);op=SelectObject(dc,edge);
-        Ellipse(dc,q.x-radius+2,q.y-radius+2,q.x+radius-2,q.y+radius-2);
-        SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(inner);DeleteObject(edge);
+        if(app->vector_canvas){
+            CsVectorStyle outer{vector_color(rgb(235,242,250)),vector_color(rgb(12,18,26)),1.0f/(float)app->zoom,1};
+            CsVectorStyle inner{vector_color(rgb(18,25,34)),vector_color(color),0.5f/(float)app->zoom,1};
+            CsVec2 center{(float)((q.x-(80-app->view_x))/(2.0*app->zoom)),(float)((q.y-(TOOLBAR_H+45-app->view_y))/(2.0*app->zoom))};
+            cs_vector_circle(app->vector_canvas,center,(float)(radius+1)/(2.0f*(float)app->zoom),outer);
+            cs_vector_circle(app->vector_canvas,center,(float)std::max(1,radius-2)/(2.0f*(float)app->zoom),inner);
+        }else{
+            HBRUSH outer=CreateSolidBrush(rgb(12,18,26));HPEN outline=CreatePen(PS_SOLID,2,rgb(235,242,250));
+            HGDIOBJ ob=SelectObject(dc,outer),op=SelectObject(dc,outline);
+            Ellipse(dc,q.x-radius-1,q.y-radius-1,q.x+radius+1,q.y+radius+1);
+            SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(outer);DeleteObject(outline);
+            HBRUSH inner=CreateSolidBrush(color);HPEN edge=CreatePen(PS_SOLID,1,rgb(18,25,34));
+            ob=SelectObject(dc,inner);op=SelectObject(dc,edge);
+            Ellipse(dc,q.x-radius+2,q.y-radius+2,q.x+radius-2,q.y+radius-2);
+            SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(inner);DeleteObject(edge);
+        }
     };
     for(int i=0;i<snap.gate_count;i++)if(gate_visible[i]){
         const CsGate& g=snap.gates[i];
@@ -737,6 +757,7 @@ void render(HWND hwnd,HDC dc){
                           rgb(245,190,90),2,PS_DOT);
         if(app->connection_drag_target>=0){POINT q=gate_input_pin(app,snap.gates[app->connection_drag_target],app->connection_drag_input);int r=std::max(5,(int)std::lround(7*app->zoom));HBRUSH h=CreateSolidBrush(rgb(90,220,160));HGDIOBJ ob=SelectObject(dc,h);Ellipse(dc,q.x-r,q.y-r,q.x+r,q.y+r);SelectObject(dc,ob);DeleteObject(h);}
     }
+    if(app->vector_canvas)cs_vector_end(app->vector_canvas);
     RestoreDC(dc,canvas_dc_state);
     RECT status{0,client.bottom-STATUS_H,client.right,client.bottom};fill(dc,status,rgb(CS_UI_PANEL_R,CS_UI_PANEL_G,CS_UI_PANEL_B));
     CsMemoryStats mem{};cs_memory_stats_get(&mem);
