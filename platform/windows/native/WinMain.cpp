@@ -481,8 +481,9 @@ void render(HWND hwnd,HDC dc){
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));DrawTextW(dc,label,-1,&box,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
     }
     /* Draw sockets after every component so neighbouring chips cannot cover them. */
-    auto draw_node_pin=[&](POINT q,COLORREF color){
+    auto draw_node_pin=[&](POINT q,COLORREF color,bool highlighted){
         int radius=std::max(5,(int)std::lround(CS_UI_PIN_RADIUS*app->zoom));
+        if(highlighted){int halo_radius=radius+std::max(4,(int)std::lround(5*app->zoom));HPEN halo=CreatePen(PS_SOLID,std::max(2,(int)std::lround(2*app->zoom)),rgb(255,235,105));HGDIOBJ old_halo=SelectObject(dc,halo);HGDIOBJ old_brush=SelectObject(dc,GetStockObject(HOLLOW_BRUSH));Ellipse(dc,q.x-halo_radius,q.y-halo_radius,q.x+halo_radius,q.y+halo_radius);SelectObject(dc,old_brush);SelectObject(dc,old_halo);DeleteObject(halo);}
         HBRUSH outer=CreateSolidBrush(rgb(12,18,26));HPEN outline=CreatePen(PS_SOLID,2,rgb(235,242,250));
         HGDIOBJ ob=SelectObject(dc,outer),op=SelectObject(dc,outline);
         Ellipse(dc,q.x-radius-1,q.y-radius-1,q.x+radius+1,q.y+radius+1);
@@ -494,8 +495,8 @@ void render(HWND hwnd,HDC dc){
     };
     for(int i=0;i<snap.gate_count;i++){
         const CsGate& g=snap.gates[i];
-        for(int pin=0;pin<gate_input_count(g);pin++)draw_node_pin(gate_input_pin(app,g,pin),rgb(CS_UI_INPUT_PIN_R,CS_UI_INPUT_PIN_G,CS_UI_INPUT_PIN_B));
-        if(gate_has_output(g))draw_node_pin(gate_output_pin(app,g),rgb(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B));
+        for(int pin=0;pin<gate_input_count(g);pin++)draw_node_pin(gate_input_pin(app,g,pin),rgb(CS_UI_INPUT_PIN_R,CS_UI_INPUT_PIN_G,CS_UI_INPUT_PIN_B),app->highlighted_input_gate==i&&app->highlighted_input_index==pin);
+        if(gate_has_output(g))draw_node_pin(gate_output_pin(app,g),rgb(CS_UI_OUTPUT_PIN_R,CS_UI_OUTPUT_PIN_G,CS_UI_OUTPUT_PIN_B),false);
     }
     if(app->input_rewire_active&&app->input_rewire_original.from>=0&&app->input_rewire_original.from<snap.gate_count){
         /* Dragging a connected blue input is the inverse gesture of dragging its
@@ -648,6 +649,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
             int input_gate=-1,input_index=-1;
             if(find_input_pin(app,snap,x,y,input_gate,input_index)){
+                app->highlighted_input_gate=input_gate;app->highlighted_input_index=input_index;
                 int connected=-1,connection_count=0;
                 for(int wi=0;wi<snap.wire_count;wi++)if(snap.wires[wi].to==input_gate&&snap.wires[wi].input==input_index){connected=wi;connection_count++;}
                 if(connection_count>1){
@@ -657,7 +659,6 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
                     InvalidateRect(hwnd,nullptr,FALSE);return 0;
                 }
                 if(connection_count==1){
-                    app->highlighted_input_gate=-1;app->highlighted_input_index=-1;
                     history_record(app);app->input_rewire_active=true;app->input_rewire_original=snap.wires[connected];app->input_rewire_target=-1;app->input_rewire_target_input=-1;app->input_rewire_cursor={x,y};
                     SetCapture(hwnd);set_status(app,L"Drag the blue input pin to another blue input pin to move the wire destination. Release elsewhere to remove it.");InvalidateRect(hwnd,nullptr,FALSE);return 0;
                 }
