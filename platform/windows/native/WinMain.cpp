@@ -71,7 +71,7 @@ struct App {
     int highlighted_input_gate=-1,highlighted_input_index=-1;
     bool wire_drag_active=false;int wire_drag_endpoint=-1,wire_drag_target=-1;CsWire wire_drag_original{};
     bool connection_drag_active=false;int connection_drag_source=-1,connection_drag_target=-1,connection_drag_input=-1;POINT connection_drag_cursor{};
-    bool input_rewire_active=false;int input_rewire_target=-1;CsWire input_rewire_original{};POINT input_rewire_cursor{};
+    bool input_rewire_active=false;int input_rewire_target=-1,input_rewire_target_input=-1;CsWire input_rewire_original{};POINT input_rewire_cursor{};
     POINT mouse_down{},gate_drag_anchor{};
     int gate_drag_start_x[CS_MAX_GATES]{},gate_drag_start_y[CS_MAX_GATES]{};
     bool mouse_pan_active=false,mouse_pan_moved=false,mouse_gate_drag_active=false;
@@ -488,7 +488,7 @@ void render(HWND hwnd,HDC dc){
         Ellipse(dc,start.x-source_radius,start.y-source_radius,start.x+source_radius,start.y+source_radius);
         SelectObject(dc,op);SelectObject(dc,ob);DeleteObject(halo);
         if(app->input_rewire_target>=0&&app->input_rewire_target<snap.gate_count){
-            POINT target=gate_output_pin(app,snap.gates[app->input_rewire_target]);int r=std::max(8,(int)std::lround(9*app->zoom));
+            POINT target=gate_input_pin(app,snap.gates[app->input_rewire_target],app->input_rewire_target_input);int r=std::max(8,(int)std::lround(9*app->zoom));
             HBRUSH h=CreateSolidBrush(rgb(90,220,160));HPEN edge=CreatePen(PS_SOLID,2,rgb(235,255,245));
             ob=SelectObject(dc,h);op=SelectObject(dc,edge);Ellipse(dc,target.x-r,target.y-r,target.x+r,target.y+r);
             SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(h);DeleteObject(edge);
@@ -634,8 +634,8 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
                 }
                 if(connection_count==1){
                     app->highlighted_input_gate=-1;app->highlighted_input_index=-1;
-                    history_record(app);app->input_rewire_active=true;app->input_rewire_original=snap.wires[connected];app->input_rewire_target=-1;app->input_rewire_cursor={x,y};
-                    SetCapture(hwnd);set_status(app,L"Drag the blue input pin to move its connected orange output wire. Release elsewhere to remove it.");InvalidateRect(hwnd,nullptr,FALSE);return 0;
+                    history_record(app);app->input_rewire_active=true;app->input_rewire_original=snap.wires[connected];app->input_rewire_target=-1;app->input_rewire_target_input=-1;app->input_rewire_cursor={x,y};
+                    SetCapture(hwnd);set_status(app,L"Drag the blue input pin to another blue input pin to move the wire destination. Release elsewhere to remove it.");InvalidateRect(hwnd,nullptr,FALSE);return 0;
                 }
             }
             int output_source=-1;
@@ -655,7 +655,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         if(app->input_rewire_active&&(wp&MK_LBUTTON)){
             int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);app->input_rewire_cursor={x,y};
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
-            int source=-1;app->input_rewire_target=find_output_pin(app,snap,x,y,source)?source:-1;
+            int target=-1,input=-1;if(find_input_pin(app,snap,x,y,target,input)&&!(target==app->input_rewire_original.to&&input==app->input_rewire_original.input)){app->input_rewire_target=target;app->input_rewire_target_input=input;}else{app->input_rewire_target=-1;app->input_rewire_target_input=-1;}
             InvalidateRect(hwnd,nullptr,FALSE);return 0;
         }
         if(app->connection_drag_active&&(wp&MK_LBUTTON)){
@@ -689,20 +689,20 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     }
     case WM_LBUTTONUP:{
         if(app->input_rewire_active){
-            CsWire original=app->input_rewire_original;int source=app->input_rewire_target;bool changed=false;
+            CsWire original=app->input_rewire_original;int target=app->input_rewire_target,target_input=app->input_rewire_target_input;bool changed=false;
             {
                 std::lock_guard<std::mutex> l(app->sim_mutex);
-                if(source<0)changed=cs_disconnect(&app->sim,original.to,original.input)!=0;
-                else if(source!=original.from){
+                if(target<0)changed=cs_disconnect(&app->sim,original.to,original.input)!=0;
+                else if(target!=original.to||target_input!=original.input){
                     if(cs_disconnect(&app->sim,original.to,original.input)){
-                        changed=cs_connect(&app->sim,source,original.to,original.input)!=0;
+                        changed=cs_connect(&app->sim,original.from,target,target_input)!=0;
                         if(!changed)cs_connect(&app->sim,original.from,original.to,original.input);
                     }
                 }
                 cs_render_snapshot_capture(&app->sim,&app->snapshot);
             }
-            app->input_rewire_active=false;app->input_rewire_target=-1;ReleaseCapture();publish(app);
-            set_status(app,changed?(source<0?L"Wire removed.":L"Input reconnected."):L"Input connection unchanged.");
+            app->input_rewire_active=false;app->input_rewire_target=-1;app->input_rewire_target_input=-1;ReleaseCapture();publish(app);
+            set_status(app,changed?(target<0?L"Wire removed.":L"Wire destination moved to another input."):L"Wire destination unchanged.");
             InvalidateRect(hwnd,nullptr,FALSE);return 0;
         }
         if(app->connection_drag_active){
