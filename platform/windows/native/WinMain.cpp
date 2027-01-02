@@ -40,7 +40,7 @@ constexpr UINT TIMER_METRICS=3;
 constexpr UINT ID_PRESET_DESKTOP=1010, ID_PRESET_PSP=1011, ID_PRESET_ANDROID=1012, ID_REFRESH=1013, ID_SELECT_ALL=1014, ID_CHECK_UPDATES=1020;
 constexpr UINT TIMER_FRAME=1, TIMER_LONG_PRESS=2;
 constexpr int TOOLBAR_H=0, STATUS_H=28;
-constexpr UINT ID_ANDROID_ROTATE=1054;
+constexpr UINT ID_ANDROID_ROTATE=1054, ID_PRESET_ANDROID_TABLET=1055;
 struct GateView { int x,y,type,value; };
 struct WireView { int from,to,input; };
 struct App {
@@ -59,6 +59,7 @@ struct App {
     HWND android_rotate_button=nullptr;
     int preset=0;
     bool android_rotated=false;
+    bool android_tablet=false;
     int view_x=0,view_y=0;
     double zoom=1.0;
     std::atomic<unsigned long long> ticks{0};
@@ -354,8 +355,10 @@ void preset(HWND hwnd,int p){
     /* These are presentation profiles, not emulators. The simulator,
        event loop and rendering backend remain native Windows. Only the target
        platform's drawable viewport dimensions change here. */
-    int client_w=p==1?480:p==2?(app->android_rotated?640:320):800;
-    int client_h=p==1?272:p==2?(app->android_rotated?320:640):560;
+    int android_base_w=app->android_tablet?800:320;
+    int android_base_h=app->android_tablet?1280:640;
+    int client_w=p==1?480:(p==2||p==3)?(app->android_rotated?android_base_h:android_base_w):800;
+    int client_h=p==1?272:(p==2||p==3)?(app->android_rotated?android_base_w:android_base_h):560;
     RECT outer{0,0,client_w,client_h};
     DWORD style=(DWORD)GetWindowLongPtrW(hwnd,GWL_STYLE);
     DWORD ex_style=(DWORD)GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
@@ -365,6 +368,11 @@ void preset(HWND hwnd,int p){
        excessively tall window. Desktop mode restores normal resizing. */
     if(p==0) {
         style|=WS_THICKFRAME|WS_MAXIMIZEBOX;
+    } else if(p==2||p==3) {
+        /* Android previews are freely resizable, but WM_SIZING constrains
+           the drawable area to the selected device aspect ratio. */
+        style|=WS_THICKFRAME;
+        style&=~WS_MAXIMIZEBOX;
     } else {
         style&=~(WS_THICKFRAME|WS_MAXIMIZEBOX);
     }
@@ -382,7 +390,9 @@ void preset(HWND hwnd,int p){
     if(scale<1.0){w=(int)std::lround(w*scale);h=(int)std::lround(h*scale);}
     SetWindowPos(hwnd,nullptr,work.left+20,work.top+20,w,h,SWP_NOZORDER|SWP_NOACTIVATE);
     set_status(app,p==1?L"PSP preview: 480 x 272 client display":
-                   p==2?(app->android_rotated?L"Android presentation preview: 640 x 320 landscape":L"Android presentation preview: 320 x 640 portrait"):
+                   (p==2||p==3)?(app->android_tablet?
+                       (app->android_rotated?L"Android tablet preview: 1280 x 800 landscape (aspect-ratio resize)":L"Android tablet preview: 800 x 1280 portrait (aspect-ratio resize)"):
+                       (app->android_rotated?L"Android phone preview: 640 x 320 landscape (aspect-ratio resize)":L"Android phone preview: 320 x 640 portrait (aspect-ratio resize)")):
                         L"Desktop preview: resizable");
 }
 int canvas_x(const App* a,int world){return 80+(int)std::lround(world*2.0*a->zoom)-a->view_x;}
@@ -778,7 +788,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     }
     case WM_KEYDOWN:{bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;if(ctrl&&wp=='Z'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_UNDO,0),0);return 0;}if(ctrl&&wp=='Y'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_REDO,0),0);return 0;}if(ctrl&&wp=='O'){choose_file(hwnd,false);return 0;}if(ctrl&&wp=='S'){choose_file(hwnd,true);return 0;}if(ctrl&&wp=='N'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_NEW,0),0);return 0;}if(ctrl&&wp=='A'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_SELECT_ALL,0),0);return 0;}if(ctrl&&wp=='C'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_COPY,0),0);return 0;}if(ctrl&&wp=='X'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_CUT,0),0);return 0;}if(ctrl&&wp=='V'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_PASTE,0),0);return 0;}if(ctrl&&wp=='D'){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DUPLICATE,0),0);return 0;}if(wp=='+'||wp==VK_ADD){app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp=='-'||wp==VK_SUBTRACT){app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp=='0'){fit_view(hwnd);return 0;}if(wp==VK_DELETE){SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(ID_DELETE,0),0);return 0;}if(wp==VK_ESCAPE){app->selected_gate=-1;app->selected_wire=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,L"Selection cleared.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}if(wp==VK_SPACE&&!(lp&(1L<<30))){app->running=!app->running;set_status(app,app->running?L"Running (Space pauses).":L"Paused (Space runs).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}break;}
     case WM_COMMAND:switch(LOWORD(wp)){
-      case ID_ANDROID_ROTATE:if(app->preset==2){app->android_rotated=!app->android_rotated;preset(hwnd,2);}return 0;
+      case ID_ANDROID_ROTATE:if(app->preset==2||app->preset==3){app->android_rotated=!app->android_rotated;preset(hwnd,app->preset);}return 0;
       case ID_GROUP:{int ids[CS_MAX_GATES],count=0;for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate)ids[count++]=i;if(!count){set_status(app,L"Select one or more components before grouping.");return 0;}history_record(app);bool ok=false;{std::lock_guard<std::mutex> lock(app->sim_mutex);ok=cs_create_group(&app->sim,ids,count,"Commentary")>=0;if(ok)cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Commentary box created. Grouped components move together; logic is unchanged.":L"Could not create group. Select components from the same existing group.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_UNGROUP:{int gate=app->selected_gate;if(gate<0){set_status(app,L"Select a grouped component first.");return 0;}history_record(app);bool ok=false;{std::lock_guard<std::mutex> lock(app->sim_mutex);int group=cs_gate_group(&app->sim,gate);ok=cs_ungroup(&app->sim,group)!=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Commentary box removed.":L"Selected component is not grouped.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_FEATURE_GALLERY:show_feature_gallery(hwnd);return 0;case ID_COPY:{bool ok=clipboard_copy(app,false);set_status(app,ok?L"Components copied.":L"Select components before copying.");return 0;}case ID_CUT:{bool ok=clipboard_copy(app,true);set_status(app,ok?L"Components cut.":L"Select components before cutting.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_PASTE:clipboard_paste(app,false);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_DUPLICATE:if(clipboard_copy(app,false))clipboard_paste(app,true);else set_status(app,L"Select components before duplicating.");InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_UNDO:case ID_REDO:{bool undo=LOWORD(wp)==ID_UNDO;bool ok=history_restore(app,undo);publish(app);set_status(app,ok?(undo?L"Undo applied.":L"Redo applied."):(undo?L"Nothing to undo.":L"Nothing to redo."));InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_SELECT_ALL:{CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}std::fill(app->selected_gates,app->selected_gates+CS_MAX_GATES,false);for(int i=0;i<snap.gate_count;i++)app->selected_gates[i]=true;app->selected_gate=snap.gate_count?0:-1;set_status(app,L"All components selected.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_NEW:app->running=false;history_record(app);{std::lock_guard<std::mutex> l(app->sim_mutex);cs_init(&app->sim);cs_render_snapshot_capture(&app->sim,&app->snapshot);}app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;app->view_x=app->view_y=0;set_status(app,L"New blank project created.");InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_DELETE:{int removed=0;history_record(app);{std::lock_guard<std::mutex> l(app->sim_mutex);if(app->selected_wire>=0&&app->selected_wire<app->sim.wire_count){CsWire wire=app->sim.wires[app->selected_wire];removed=cs_disconnect(&app->sim,wire.to,wire.input);}else for(int i=app->snapshot.gate_count-1;i>=0;i--)if(app->selected_gates[i]||i==app->selected_gate)removed+=cs_remove_gate(&app->sim,i)!=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}app->selected_wire=-1;app->selected_gate=-1;std::fill(std::begin(app->selected_gates),std::end(app->selected_gates),false);app->connection_source=-1;set_status(app,removed?L"Deleted/disconnected "+std::to_wstring(removed)+L" selected item(s).":L"No components or wires selected.");InvalidateRect(hwnd,nullptr,FALSE);return 0;}case ID_REVERSE:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);bool ok=cs_reverse(&app->sim)!=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);set_status(app,ok?L"Reversed one simulation step.":L"No earlier simulation state is available.");}InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_DEMO:load_demo(hwnd);return 0;case ID_OPEN:choose_file(hwnd,false);return 0;case ID_SAVE:choose_file(hwnd,true);return 0;
       case ID_STEP:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_step(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
       case ID_RUN:app->running=!app->running;InvalidateRect(hwnd,nullptr,FALSE);return 0;
@@ -790,10 +800,37 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
       case ID_PROFILING:{std::lock_guard<std::mutex> l(app->sim_mutex);int enabled=!app->sim.profile_enabled;cs_set_profiling(&app->sim,enabled);set_status(app,enabled?L"Profiling enabled.":L"Profiling disabled.");return 0;}case ID_PROFILE_RESET:{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_reset(&app->sim);set_status(app,L"Profiling counters reset.");return 0;}case ID_PROFILE_REPORT:{CsProfile p{};char report[2048]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_profile_get(&app->sim,&p);}std::snprintf(report,sizeof(report),"Simulation profiling\nTicks: %llu\nGates evaluated: %llu\nLogic operations: %llu\nInstance executions: %llu\nFused operations: %llu\nPlan rebuilds: %llu\nOptimized nodes: %llu\nConstant folds: %llu\nCoalesced nodes: %llu\nDeduplicated links: %llu",(unsigned long long)p.ticks,(unsigned long long)p.gates_evaluated,(unsigned long long)p.logic_operations,(unsigned long long)p.instance_executions,(unsigned long long)p.fused_operations,(unsigned long long)p.plan_rebuilds,(unsigned long long)p.optimized_nodes,(unsigned long long)p.constant_folds,(unsigned long long)p.coalesced_nodes,(unsigned long long)p.links_deduplicated);std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Profiling",MB_OK|MB_ICONINFORMATION);return 0;}case ID_OPT_REPORT:{char report[8192]{};{std::lock_guard<std::mutex> l(app->sim_mutex);cs_optimizer_report(&app->sim,report,sizeof(report));}std::wstring msg(report,report+std::strlen(report));MessageBoxW(hwnd,msg.c_str(),L"CPUSim Optimization Report",MB_OK|MB_ICONINFORMATION);return 0;}
       case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{history_record(app);CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);RECT client{};GetClientRect(hwnd,&client);int px=app->placement_x,py=app->placement_y;if(!app->placement_from_context){px=(int)std::lround((client.right/2-80+app->view_x)/(2.0*app->zoom));py=(int)std::lround(((client.bottom-STATUS_H+TOOLBAR_H)/2-TOOLBAR_H-45+app->view_y)/(2.0*app->zoom));}bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],px,py,name)>=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
-case ID_ZOOM_OUT:app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_ZOOM_IN:app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_FIT_VIEW:fit_view(hwnd);return 0;case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:preset(hwnd,2);return 0;case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
+case ID_ZOOM_OUT:app->zoom=std::max(0.25,app->zoom/1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_ZOOM_IN:app->zoom=std::min(3.0,app->zoom*1.2);InvalidateRect(hwnd,nullptr,FALSE);return 0;case ID_FIT_VIEW:fit_view(hwnd);return 0;case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:app->android_tablet=false;app->android_rotated=false;preset(hwnd,2);return 0;case ID_PRESET_ANDROID_TABLET:app->android_tablet=true;app->android_rotated=false;preset(hwnd,3);return 0;case ID_CHECK_UPDATES:check_updates(hwnd);return 0;}
       break;
+    case WM_SIZING:{
+        if(app->preset==2||app->preset==3){
+            RECT* r=(RECT*)lp;
+            RECT client{0,0,0,0};
+            DWORD style=(DWORD)GetWindowLongPtrW(hwnd,GWL_STYLE);
+            DWORD ex=(DWORD)GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
+            AdjustWindowRectEx(&client,style,GetMenu(hwnd)!=nullptr,ex);
+            int frame_w=client.right-client.left;
+            int frame_h=client.bottom-client.top;
+            int base_w=app->android_tablet?800:320;
+            int base_h=app->android_tablet?1280:640;
+            double ratio=(app->android_rotated?(double)base_h/base_w:(double)base_w/base_h);
+            int cw=std::max(1,(int)(r->right-r->left)-frame_w);
+            int ch=std::max(1,(int)(r->bottom-r->top)-frame_h);
+            if(wp==WMSZ_LEFT||wp==WMSZ_RIGHT){
+                ch=(int)std::lround(cw/ratio);
+                if(wp==WMSZ_LEFT)r->top=r->bottom-(ch+frame_h);
+                else r->bottom=r->top+ch+frame_h;
+            }else{
+                cw=(int)std::lround(ch*ratio);
+                if(wp==WMSZ_TOP||wp==WMSZ_TOPLEFT||wp==WMSZ_BOTTOMLEFT)r->left=r->right-(cw+frame_w);
+                else r->right=r->left+cw+frame_w;
+            }
+            return TRUE;
+        }
+        break;
+    }
     case WM_SIZE:{
-        update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);if(app->android_rotate_button){if(app->preset==2){MoveWindow(app->android_rotate_button,std::max(8,(int)r.right-124),8,116,28,TRUE);ShowWindow(app->android_rotate_button,SW_SHOW);}else ShowWindow(app->android_rotate_button,SW_HIDE);}SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max<LONG>(1L,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max<LONG>(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
+        update_window_title(hwnd);RECT r{};GetClientRect(hwnd,&r);if(app->android_rotate_button){if(app->preset==2||app->preset==3){MoveWindow(app->android_rotate_button,std::max(8,(int)r.right-124),8,116,28,TRUE);ShowWindow(app->android_rotate_button,SW_SHOW);}else ShowWindow(app->android_rotate_button,SW_HIDE);}SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_RANGE|SIF_PAGE|SIF_POS;si.nMin=0;si.nMax=4096;si.nPage=(UINT)std::max<LONG>(1L,r.right);si.nPos=app->view_x;SetScrollInfo(hwnd,SB_HORZ,&si,TRUE);si.nPage=(UINT)std::max<LONG>(1,r.bottom-TOOLBAR_H-STATUS_H);si.nPos=app->view_y;SetScrollInfo(hwnd,SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;
     }
     case WM_MOUSEWHEEL:case WM_MOUSEHWHEEL:{int delta=GET_WHEEL_DELTA_WPARAM(wp);if(msg==WM_MOUSEWHEEL&&(GetKeyState(VK_CONTROL)&0x8000)){app->zoom=std::clamp(app->zoom*(delta>0?1.15:1.0/1.15),0.25,3.0);InvalidateRect(hwnd,nullptr,FALSE);return 0;}bool horizontal=msg==WM_MOUSEHWHEEL;double& remainder=horizontal?app->wheel_remainder_x:app->wheel_remainder_y;double amount=delta*1.0+remainder;int movement=(int)amount;remainder=amount-movement;int& pos=horizontal?app->view_x:app->view_y;pos=std::clamp(pos-movement,0,4096);SCROLLINFO si{};si.cbSize=sizeof(si);si.fMask=SIF_POS;si.nPos=pos;SetScrollInfo(hwnd,horizontal?SB_HORZ:SB_VERT,&si,TRUE);InvalidateRect(hwnd,nullptr,FALSE);return 0;}
     case WM_RBUTTONUP:{
@@ -909,7 +946,8 @@ HMENU make_menu(){
     HMENU view=CreatePopupMenu();
     AppendMenuW(view,MF_STRING,ID_PRESET_DESKTOP,L"Desktop / Resizable");
     AppendMenuW(view,MF_STRING,ID_PRESET_PSP,L"PSP (480 x 272)");
-    AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"Android (320 x 640)");
+    AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID,L"Android phone (320 x 640)");
+    AppendMenuW(view,MF_STRING,ID_PRESET_ANDROID_TABLET,L"Android tablet (800 x 1280)");
     AppendMenuW(view,MF_SEPARATOR,0,nullptr);
     AppendMenuW(view,MF_STRING,ID_ZOOM_OUT,L"Zoom out");
     AppendMenuW(view,MF_STRING,ID_ZOOM_IN,L"Zoom in");
