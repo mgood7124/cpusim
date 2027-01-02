@@ -633,8 +633,8 @@ extern "C" int cs_wire_route(const CsRenderSnapshot*snap,int wire_index,CsWireRo
  int cells=width*height,states=cells*4,inf=std::numeric_limits<int>::max()/4;
  std::vector<int>cost(states,inf),parent(states,-1);std::vector<uint8_t>closed(states,0),blocked(cells,0);
  for(int i=0;i<snap->gate_count;i++){if(i==w.from||i==w.to)continue;const CsGate&g=snap->gates[i];
-  int l=(int)floor((g.x-30)/12.0)-gx0,r=(int)ceil((g.x+30)/12.0)-gx0;
-  int top=(int)floor((g.y-18)/12.0)-gy0,bottom=(int)ceil((g.y+18)/12.0)-gy0;
+  int l=(int)floor((g.x-18)/12.0)+1-gx0,r=(int)ceil((g.x+18)/12.0)-1-gx0;
+  int top=(int)floor((g.y-6)/12.0)+1-gy0,bottom=(int)ceil((g.y+6)/12.0)-1-gy0;
   for(int y=std::max(0,top);y<=std::min(height-1,bottom);y++)for(int x=std::max(0,l);x<=std::min(width-1,r);x++)blocked[y*width+x]=1;
  }
  int start=starty*width+startx,goal=goaly*width+goalx;blocked[start]=blocked[goal]=0;
