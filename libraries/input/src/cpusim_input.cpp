@@ -17,9 +17,11 @@ extern "C" int cs_input_push(CsInputContext*c,const CsInputEvent*e){
   uint32_t last=(c->tail+CS_INPUT_QUEUE_CAPACITY-1)%CS_INPUT_QUEUE_CAPACITY;
   CsInputEvent*p=&c->queue[last];
   if(p->type==CS_INPUT_POINTER_MOVE&&p->device==e->device&&p->pointer_id==e->pointer_id){
+   if(p->history_count>CS_INPUT_MAX_HISTORY)p->history_count=CS_INPUT_MAX_HISTORY;
    if(p->history_count<CS_INPUT_MAX_HISTORY)p->history[p->history_count++]={p->x,p->y,p->timestamp};
    else{for(uint32_t i=1;i<CS_INPUT_MAX_HISTORY;i++)p->history[i-1]=p->history[i];p->history[CS_INPUT_MAX_HISTORY-1]={p->x,p->y,p->timestamp};}
-   for(uint32_t i=0;i<e->history_count;i++){
+   uint32_t incoming_history=e->history_count<CS_INPUT_MAX_HISTORY?e->history_count:CS_INPUT_MAX_HISTORY;
+   for(uint32_t i=0;i<incoming_history;i++){
     if(p->history_count<CS_INPUT_MAX_HISTORY)p->history[p->history_count++]=e->history[i];
     else{for(uint32_t j=1;j<CS_INPUT_MAX_HISTORY;j++)p->history[j-1]=p->history[j];p->history[CS_INPUT_MAX_HISTORY-1]=e->history[i];}
    }
