@@ -7,7 +7,7 @@ static int raster(void*,uint32_t id,int,CsFontBitmap*b){if(id=='A'){b->pixels=bi
 static int draws=0;static void draw(void*,const uint8_t*p,int w,int h,int stride,float,float,float,float,float){assert(p&&w>0&&h>0&&stride==w);draws++;}
 struct FaceData { int rasterized; float advance; };
 static uint32_t ascii_only(void*,uint32_t cp){return cp<128?cp:0;}
-static uint32_t korean_only(void*,uint32_t cp){return cp>=0xac00&&cp<=0xd7a3?1:0;}
+static uint32_t korean_only(void*,uint32_t cp){return cp>=0xac00&&cp<=0xd7a3?1:(cp==0xfffd?2:0);}
 static int raster_face(void*user,uint32_t id,int,CsFontBitmap*b){FaceData*d=(FaceData*)user;d->rasterized++;if(!id)return 0;b->pixels=bitmap;b->width=4;b->height=4;b->stride=4;b->advance=d->advance;b->bearing_x=0;b->bearing_y=4;return 1;}
 int main(){
  int o=0;uint32_t cp=0;const char*u8="A\xe2\x82\xac";assert(cs_font_utf8_next(u8,4,&o,&cp)&&cp=='A');assert(cs_font_utf8_next(u8,4,&o,&cp)&&cp==0x20ac);
@@ -29,5 +29,9 @@ int main(){
  const char*mixed="A한";assert(cs_font_draw_utf8(f,mixed,4,0,24,1,draw,0)==2);
  assert(latin.rasterized==1&&korean.rasterized==1);
  assert(cs_font_measure_utf8(f,mixed,4,&advance)&&advance==17.0f);
+ // Unsupported script uses the configured replacement glyph rather than
+ // silently emitting no draw call when no face covers the requested codepoint.
+ const char*unsupported="\xd8\xa7";assert(cs_font_draw_utf8(f,unsupported,2,0,24,1,draw,0)==1);
+ assert(cs_font_measure_utf8(f,unsupported,2,&advance)&&advance==12.0f);
  cs_font_destroy(f);return 0;
 }
