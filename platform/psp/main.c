@@ -649,10 +649,25 @@ int main(void){
    if(p.Lx>144)view_x-=((p.Lx-144)/16.0f);
    if(p.Ly<112)view_y+=((112-p.Ly)/16.0f);
    if(p.Ly>144)view_y-=((p.Ly-144)/16.0f);
-   if(bts&PSP_CTRL_LTRIGGER)view_zoom-=0.015f;
-   if(bts&PSP_CTRL_RTRIGGER)view_zoom+=0.015f;
-   if(view_zoom<0.4f)view_zoom=0.4f;
-   if(view_zoom>2.5f)view_zoom=2.5f;
+   /* Keep the PSP navigation selector fixed on screen while zooming.
+      cursor_x/cursor_y are world coordinates; vx/vy give its current screen
+      position. Recompute the view translation after changing the scale so
+      the point under the selector remains stationary. */
+   {
+    float old_zoom=view_zoom;
+    float zoom_delta=((bts&PSP_CTRL_RTRIGGER)?0.015f:0.0f)-
+                     ((bts&PSP_CTRL_LTRIGGER)?0.015f:0.0f);
+    float new_zoom=old_zoom+zoom_delta;
+    if(new_zoom<0.4f)new_zoom=0.4f;
+    if(new_zoom>2.5f)new_zoom=2.5f;
+    if(new_zoom!=old_zoom){
+     float selector_screen_x=cursor_x*old_zoom+view_x;
+     float selector_screen_y=cursor_y*old_zoom+view_y;
+     view_zoom=new_zoom;
+     view_x=selector_screen_x-cursor_x*new_zoom;
+     view_y=selector_screen_y-cursor_y*new_zoom;
+    }
+   }
 
    if(selected>=0&&selected<sim.gate_count){
     if(!selected_set[selected])selected_set[selected]=1;
