@@ -21,6 +21,7 @@ void cs_font_destroy(CsFontSystem*);
 int cs_font_add_fallback(CsFontSystem*,const CsFontFace*);
 void cs_font_set_shaper(CsFontSystem*,CsFontShapeFn,void*);
 int cs_font_draw_utf8(CsFontSystem*,const char*text,int length,float x,float baseline,float scale,CsFontDrawSdfFn,void*);
+int cs_font_measure_utf8(CsFontSystem*,const char*text,int length,float*advance);
 int cs_font_utf8_next(const char*text,int length,int*offset,uint32_t*codepoint);
 #ifdef __cplusplus
 }
