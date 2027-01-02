@@ -28,10 +28,14 @@ int main(){
  e.type=CS_INPUT_KEY_UP;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!(state.finger_buttons&(1u<<CS_BUTTON_PRIMARY))&&!(state.buttons&(1u<<CS_BUTTON_PRIMARY)));
  e={};e.type=CS_INPUT_KEY_DOWN;e.device=CS_DEVICE_KEYBOARD;e.code=CS_KEY_BACKSPACE;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert((state.finger_buttons&(1u<<CS_BUTTON_BACK))&&(state.buttons&(1u<<CS_BUTTON_BACK)));
  e.type=CS_INPUT_KEY_UP;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!(state.finger_buttons&(1u<<CS_BUTTON_BACK))&&!(state.buttons&(1u<<CS_BUTTON_BACK)));
+ e={};e.type=CS_INPUT_KEY_DOWN;e.device=CS_DEVICE_KEYBOARD;e.code=CS_KEY_SLASH;e.timestamp=30;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(state.last_gesture==CS_GESTURE_LONG_PRESS&&(state.finger_buttons&(1u<<CS_BUTTON_TRIANGLE)));
+ e.type=CS_INPUT_KEY_UP;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!(state.finger_buttons&(1u<<CS_BUTTON_TRIANGLE)));
+ e={};e.type=CS_INPUT_KEY_DOWN;e.device=CS_DEVICE_KEYBOARD;e.code=CS_KEY_ENTER;e.timestamp=100;assert(cs_input_dispatch(in,&e));assert(cs_input_advance_time(in,599));assert(cs_input_state(in,&state));assert(state.last_gesture!=CS_GESTURE_LONG_PRESS);assert(cs_input_advance_time(in,600));assert(cs_input_state(in,&state));assert(state.last_gesture==CS_GESTURE_LONG_PRESS&&state.enter_long_press_fired&&(state.finger_buttons&(1u<<CS_BUTTON_TRIANGLE)));
+ e.type=CS_INPUT_KEY_UP;e.timestamp=610;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state));assert(!(state.finger_buttons&(1u<<CS_BUTTON_PRIMARY))&&!(state.finger_buttons&(1u<<CS_BUTTON_TRIANGLE)));
 
  e={};e.type=CS_INPUT_POINTER_DOWN;e.device=CS_DEVICE_TOUCH;e.source=CS_SOURCE_FINGER;e.pointer_id=3;e.code=CS_BUTTON_PRIMARY;assert(cs_input_dispatch(in,&e));
  e.pointer_id=4;e.x=40;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state)&&state.active_fingers==2);
- assert(cs_input_finger_gesture(in,CS_GESTURE_TWO_FINGER_TAP,2,20,30,0,0,1.0f,0.0f,20));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_FINGER&&state.last_gesture==CS_GESTURE_TWO_FINGER_TAP&&state.last_contact_count==2);
+ assert(cs_input_finger_gesture(in,CS_GESTURE_TWO_FINGER_TAP,2,20,30,0,0,1.0f,0.0f,20));assert(cs_input_state(in,&state));assert(state.last_source==CS_SOURCE_FINGER&&state.last_gesture==CS_GESTURE_LONG_PRESS&&state.last_contact_count==2&&(state.finger_buttons&(1u<<CS_BUTTON_TRIANGLE)));
  assert(cs_input_finger_gesture(in,CS_GESTURE_PAN,2,25,35,5,5,1.0f,0.0f,21));assert(cs_input_state(in,&state)&&state.gesture_dx==5&&state.gesture_dy==5);
  e={};e.type=CS_INPUT_POINTER_UP;e.device=CS_DEVICE_TOUCH;e.source=CS_SOURCE_FINGER;e.pointer_id=3;e.code=CS_BUTTON_PRIMARY;assert(cs_input_dispatch(in,&e));e.pointer_id=4;assert(cs_input_dispatch(in,&e));assert(cs_input_state(in,&state)&&state.active_fingers==0&&!state.pointer_down);
  cs_input_destroy(in);
