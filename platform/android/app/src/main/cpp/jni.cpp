@@ -2,6 +2,7 @@
 #include "sim.h"
 #include "../../../../../../core/help.h"
 #include <new>
+#include <vector>
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
@@ -14,6 +15,12 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNI
     return reinterpret_cast<jlong>(s);
 }
 extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong p){if(p){CsSim*s=sim(p);s->~CsSim();cs_memory_free(s,sizeof(CsSim));}}
+extern "C" JNIEXPORT jintArray JNICALL Java_org_cpusim_MainActivity_nativeWireRoutes(JNIEnv*e,jclass,jlong p){
+ if(!p)return 0;CsRenderSnapshot snap{};if(!cs_render_snapshot_capture(sim(p),&snap))return 0;
+ std::vector<jint> values;values.reserve(snap.wire_count*9);
+ for(int i=0;i<snap.wire_count;i++){CsWireRoute route{};if(!cs_wire_route(&snap,i,&route))route.count=0;values.push_back(route.count);for(int k=0;k<route.count;k++){values.push_back(route.points[k].x);values.push_back(route.points[k].y);}}
+ jintArray out=e->NewIntArray((jsize)values.size());if(out&&!values.empty())e->SetIntArrayRegion(out,0,(jsize)values.size(),values.data());return out;
+}
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCoreMemoryBytes(JNIEnv*,jclass,jlong){CsMemoryStats stats;cs_memory_stats_get(&stats);return (jlong)stats.current_bytes;}
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCoreMemoryLimitBytes(JNIEnv*,jclass,jlong){CsMemoryStats stats;cs_memory_stats_get(&stats);return (jlong)stats.limit_bytes;}
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCoreMemoryLimitRejections(JNIEnv*,jclass,jlong){CsMemoryStats stats;cs_memory_stats_get(&stats);return (jlong)stats.limit_rejections;}
