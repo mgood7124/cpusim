@@ -82,7 +82,8 @@ struct App {
     bool wire_drag_active=false;int wire_drag_endpoint=-1,wire_drag_target=-1;CsWire wire_drag_original{};
     bool connection_drag_active=false;int connection_drag_source=-1,connection_drag_target=-1,connection_drag_input=-1;POINT connection_drag_cursor{};
     bool input_rewire_active=false;int input_rewire_target=-1,input_rewire_target_input=-1;CsWire input_rewire_original{};POINT input_rewire_cursor{};
-    POINT mouse_down{},gate_drag_anchor{};
+    POINT mouse_down{},gate_drag_anchor{},last_canvas_pointer{};
+    bool last_canvas_pointer_valid=false;
     int gate_drag_start_x[CS_MAX_GATES]{},gate_drag_start_y[CS_MAX_GATES]{};
     bool mouse_pan_active=false,mouse_pan_moved=false,mouse_gate_drag_active=false;
     double wheel_remainder_x=0.0,wheel_remainder_y=0.0;
@@ -424,6 +425,7 @@ POINT zoom_selection_anchor(HWND hwnd){
             return {canvas_x(app,route.points[mid].x),canvas_y(app,route.points[mid].y)};
         }
     }
+    if(app->last_canvas_pointer_valid&&app->last_canvas_pointer.x>=0&&app->last_canvas_pointer.x<client.right&&app->last_canvas_pointer.y>=TOOLBAR_H&&app->last_canvas_pointer.y<client.bottom-STATUS_H)return app->last_canvas_pointer;
     return {client.right/2,(TOOLBAR_H+client.bottom-STATUS_H)/2};
 }
 void zoom_at(HWND hwnd,double factor,POINT anchor){
@@ -849,6 +851,8 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     }
     case WM_MOUSEMOVE:{
+        app->last_canvas_pointer={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+        app->last_canvas_pointer_valid=true;
         if(app->input_rewire_active&&(wp&MK_LBUTTON)){
             int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);app->input_rewire_cursor={x,y};
             CsRenderSnapshot snap{};{std::lock_guard<std::mutex> l(app->sim_mutex);snap=app->snapshot;}
