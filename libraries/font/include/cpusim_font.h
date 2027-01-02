@@ -20,6 +20,8 @@ CsFontSystem* cs_font_create(const CsFontFace*primary,int pixel_height,int sdf_p
 void cs_font_destroy(CsFontSystem*);
 int cs_font_add_fallback(CsFontSystem*,const CsFontFace*);
 void cs_font_set_shaper(CsFontSystem*,CsFontShapeFn,void*);
+/* Resolve a Unicode codepoint to the first configured face containing it. */
+int cs_font_resolve_glyph(CsFontSystem*,uint32_t codepoint,uint32_t*glyph_id,uint8_t*face_index);
 int cs_font_draw_utf8(CsFontSystem*,const char*text,int length,float x,float baseline,float scale,CsFontDrawSdfFn,void*);
 int cs_font_measure_utf8(CsFontSystem*,const char*text,int length,float*advance);
 int cs_font_utf8_next(const char*text,int length,int*offset,uint32_t*codepoint);
