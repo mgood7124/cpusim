@@ -7,7 +7,7 @@
 
 /* Gate centres sit on intersections of the shared 24-unit screen grid.
    The renderer maps one logical world unit to two screen units. */
-static int cs_snap_node_coordinate(int value){return (int)lround((double)value/12.0)*12;}
+static int cs_snap_node_coordinate(int value){int snapped=(int)lround((double)value/12.0)*12;return snapped>32760?32760:(snapped<-32760?-32760:snapped);}
 
 /* Account for large temporary simulator workspaces. This reports only
    allocations routed through this core allocator, not total process memory.
