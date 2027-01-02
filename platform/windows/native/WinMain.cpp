@@ -826,6 +826,101 @@ void finish_touch_gesture(HWND hwnd){
         show_context_menu(hwnd,p);
     }
 }
+
+constexpr int CHIP_LIST=2101,CHIP_TYPE=2102,CHIP_PIN=2103,CHIP_ADD=2104,CHIP_CONNECT=2105,CHIP_NEST=2106,CHIP_SAVE=2107,CHIP_CANCEL=2108,CHIP_STATUS=2109;
+struct ChipEditorState { App* owner=nullptr; int instance=-1; std::unique_ptr<CsSim> definition; bool saved=false; HWND list=nullptr,status=nullptr,type=nullptr,pin=nullptr; };
+void chip_editor_refresh(ChipEditorState* state){
+    if(!state||!state->list||!state->definition)return;
+    SendMessageW(state->list,LB_RESETCONTENT,0,0);
+    const CsSim& sim=*state->definition;
+    for(int i=0;i<sim.gate_count;i++){
+        const CsGate& gate=sim.gates[i];const wchar_t* names[]={L"Input",L"Output",L"AND",L"OR",L"XOR",L"NOT",L"NAND",L"NOR",L"Clock",L"Custom"};
+        wchar_t line[160];int type=std::clamp((int)gate.type,0,9);
+        std::swprintf(line,160,L"%d  %ls  (%d, %d)",i,names[type],gate.x,gate.y);
+        SendMessageW(state->list,LB_ADDSTRING,0,(LPARAM)line);
+    }
+}
+void chip_editor_status(ChipEditorState* state,const wchar_t* message){if(state&&state->status)SetWindowTextW(state->status,message);}
+LRESULT CALLBACK chip_editor_proc(HWND window,UINT message,WPARAM wp,LPARAM lp){
+    ChipEditorState* state=(ChipEditorState*)GetWindowLongPtrW(window,GWLP_USERDATA);
+    if(message==WM_NCCREATE){auto* create=(CREATESTRUCTW*)lp;state=(ChipEditorState*)create->lpCreateParams;SetWindowLongPtrW(window,GWLP_USERDATA,(LONG_PTR)state);}
+    switch(message){
+    case WM_CREATE:{
+        state=(ChipEditorState*)GetWindowLongPtrW(window,GWLP_USERDATA);
+        state->list=CreateWindowExW(WS_EX_CLIENTEDGE,L"LISTBOX",L"",WS_CHILD|WS_VISIBLE|WS_VSCROLL|LBS_EXTENDEDSEL|LBS_NOTIFY,10,10,340,300,window,(HMENU)CHIP_LIST,GetModuleHandleW(nullptr),nullptr);
+        CreateWindowW(L"STATIC",L"Add internal component",WS_CHILD|WS_VISIBLE,365,12,220,22,window,nullptr,GetModuleHandleW(nullptr),nullptr);
+        state->type=CreateWindowW(L"COMBOBOX",L"",WS_CHILD|WS_VISIBLE|CBS_DROPDOWNLIST,365,38,220,180,window,(HMENU)CHIP_TYPE,GetModuleHandleW(nullptr),nullptr);
+        const wchar_t* types[]={L"AND",L"OR",L"XOR",L"NOT",L"NAND",L"NOR",L"Clock"};
+        const int values[]={CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};
+        for(int i=0;i<7;i++){int item=(int)SendMessageW(state->type,CB_ADDSTRING,0,(LPARAM)types[i]);SendMessageW(state->type,CB_SETITEMDATA,item,values[i]);}
+        SendMessageW(state->type,CB_SETCURSEL,0,0);
+        CreateWindowW(L"STATIC",L"Destination pin",WS_CHILD|WS_VISIBLE,365,76,220,20,window,nullptr,GetModuleHandleW(nullptr),nullptr);
+        state->pin=CreateWindowW(L"COMBOBOX",L"",WS_CHILD|WS_VISIBLE|CBS_DROPDOWNLIST,365,98,220,120,window,(HMENU)CHIP_PIN,GetModuleHandleW(nullptr),nullptr);
+        SendMessageW(state->pin,CB_ADDSTRING,0,(LPARAM)L"Input A");SendMessageW(state->pin,CB_ADDSTRING,0,(LPARAM)L"Input B");SendMessageW(state->pin,CB_SETCURSEL,0,0);
+        CreateWindowW(L"BUTTON",L"Add component",WS_CHILD|WS_VISIBLE|WS_TABSTOP,365,140,220,30,window,(HMENU)CHIP_ADD,GetModuleHandleW(nullptr),nullptr);
+        CreateWindowW(L"BUTTON",L"Connect selected gates",WS_CHILD|WS_VISIBLE|WS_TABSTOP,365,176,220,30,window,(HMENU)CHIP_CONNECT,GetModuleHandleW(nullptr),nullptr);
+        CreateWindowW(L"BUTTON",L"Nest selected circuit",WS_CHILD|WS_VISIBLE|WS_TABSTOP,365,212,220,30,window,(HMENU)CHIP_NEST,GetModuleHandleW(nullptr),nullptr);
+        state->status=CreateWindowW(L"STATIC",L"Input/output pin counts are fixed for this instance.",WS_CHILD|WS_VISIBLE,10,320,575,36,window,(HMENU)CHIP_STATUS,GetModuleHandleW(nullptr),nullptr);
+        CreateWindowW(L"BUTTON",L"Save definition",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_DEFPUSHBUTTON,365,270,105,32,window,(HMENU)CHIP_SAVE,GetModuleHandleW(nullptr),nullptr);
+        CreateWindowW(L"BUTTON",L"Cancel",WS_CHILD|WS_VISIBLE|WS_TABSTOP,480,270,105,32,window,(HMENU)CHIP_CANCEL,GetModuleHandleW(nullptr),nullptr);
+        chip_editor_refresh(state);return 0;
+    }
+    case WM_SIZE:{
+        if(!state)return 0;int w=LOWORD(lp),h=HIWORD(lp);
+        MoveWindow(state->list,10,10,std::max(180,w-260),std::max(120,h-92),TRUE);
+        int x=std::max(200,w-240);MoveWindow(state->type,x,38,220,180,TRUE);MoveWindow(state->pin,x,98,220,120,TRUE);
+        MoveWindow(GetDlgItem(window,CHIP_ADD),x,140,220,30,TRUE);MoveWindow(GetDlgItem(window,CHIP_CONNECT),x,176,220,30,TRUE);MoveWindow(GetDlgItem(window,CHIP_NEST),x,212,220,30,TRUE);
+        MoveWindow(state->status,10,h-72,std::max(180,w-260),50,TRUE);MoveWindow(GetDlgItem(window,CHIP_SAVE),x,h-58,105,32,TRUE);MoveWindow(GetDlgItem(window,CHIP_CANCEL),x+115,h-58,105,32,TRUE);return 0;
+    }
+    case WM_COMMAND:
+        if(!state||!state->definition)return 0;
+        switch(LOWORD(wp)){
+        case CHIP_ADD:{
+            int selected=(int)SendMessageW(state->type,CB_GETCURSEL,0,0);int type=(int)SendMessageW(state->type,CB_GETITEMDATA,selected,0);
+            const char* names[]={"AND","OR","XOR","NOT","NAND","NOR","Clock"};int id=cs_add_gate(state->definition.get(),(CsGateType)type,80+(state->definition->gate_count%4)*72,80+(state->definition->gate_count/4)*48,names[selected]);
+            if(id>=0){chip_editor_refresh(state);chip_editor_status(state,L"Component added. Select two gates and connect source to destination.");}else chip_editor_status(state,L"Could not add component: definition capacity reached.");return 0;
+        }
+        case CHIP_CONNECT:{
+            int ids[2];int count=(int)SendMessageW(state->list,LB_GETSELCOUNT,0,0);
+            if(count!=2||SendMessageW(state->list,LB_GETSELITEMS,2,(LPARAM)ids)!=2){chip_editor_status(state,L"Select exactly two gates: source first, destination second.");return 0;}
+            int pin=(int)SendMessageW(state->pin,CB_GETCURSEL,0,0);
+            if(cs_connect(state->definition.get(),ids[0],ids[1],pin)){chip_editor_status(state,L"Connection added.");}else chip_editor_status(state,L"Connection rejected. Check gate types, pin and dependency direction.");return 0;
+        }
+        case CHIP_NEST:{
+            int count=(int)SendMessageW(state->list,LB_GETSELCOUNT,0,0);if(count<2||count>CS_MAX_GATES){chip_editor_status(state,L"Select at least two gates to create a nested chip.");return 0;}
+            std::vector<int> ids((size_t)count);SendMessageW(state->list,LB_GETSELITEMS,count,(LPARAM)ids.data());int outputs[CS_MAX_GATES];
+            int made=cs_create_custom_chip_from_selection(state->definition.get(),ids.data(),count,260,160,"Nested",outputs,CS_MAX_GATES);
+            if(made>0){chip_editor_refresh(state);chip_editor_status(state,L"Nested custom-chip instance created inside this definition.");}else chip_editor_status(state,L"Selection cannot be converted into a nested combinational chip.");return 0;
+        }
+        case CHIP_SAVE:{
+            history_record(state->owner);bool ok=false;
+            {std::lock_guard<std::mutex> lock(state->owner->sim_mutex);ok=cs_update_custom_chip_instance(&state->owner->sim,state->instance,state->definition.get())!=0;if(ok)cs_render_snapshot_capture(&state->owner->sim,&state->owner->snapshot);}
+            if(ok){state->saved=true;DestroyWindow(window);}else chip_editor_status(state,L"Could not save. Keep the original input/output pin counts and use a valid combinational definition.");return 0;
+        }
+        case CHIP_CANCEL:DestroyWindow(window);return 0;
+        }
+        break;
+    case WM_CLOSE:DestroyWindow(window);return 0;
+    }
+    return DefWindowProcW(window,message,wp,lp);
+}
+bool show_chip_editor(HWND owner,int gate){
+    if(!app||gate<0||gate>=app->snapshot.gate_count)return false;
+    app->running=false;int iid=-1;auto definition=std::make_unique<CsSim>();int inputs[CS_MAX_GATES],outputs[CS_MAX_GATES],count=0;
+    {std::lock_guard<std::mutex> lock(app->sim_mutex);iid=cs_gate_instance(&app->sim,gate);if(iid>=0)count=cs_copy_custom_chip_definition(&app->sim,iid,definition.get(),inputs,CS_MAX_GATES,outputs,CS_MAX_GATES);}
+    if(iid<0||count<=0){set_status(app,L"Selected component is not an editable custom-chip instance.");return false;}
+    static bool registered=false;if(!registered){WNDCLASSW cls{};cls.lpfnWndProc=chip_editor_proc;cls.hInstance=GetModuleHandleW(nullptr);cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);cls.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);cls.lpszClassName=L"CPUSimChipEditor";if(!RegisterClassW(&cls)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;registered=true;}
+    ChipEditorState state{};state.owner=app;state.instance=iid;state.definition=std::move(definition);
+    RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);int width=640,height=420;
+    EnableWindow(owner,FALSE);
+    HWND dialog=CreateWindowExW(WS_EX_DLGMODALFRAME,L"CPUSimChipEditor",L"Custom Chip Definition Editor",WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_VISIBLE|WS_CLIPCHILDREN,
+        work.left+(work.right-work.left-width)/2,work.top+(work.bottom-work.top-height)/2,width,height,owner,nullptr,GetModuleHandleW(nullptr),&state);
+    if(!dialog){EnableWindow(owner,TRUE);return false;}
+    MSG message{};while(IsWindow(dialog)&&GetMessageW(&message,nullptr,0,0)>0){if(!IsDialogMessageW(dialog,&message)){TranslateMessage(&message);DispatchMessageW(&message);}}
+    EnableWindow(owner,TRUE);SetForegroundWindow(owner);
+    set_status(app,state.saved?L"Custom-chip definition saved. Other instances retain their previous shared definition.":L"Custom-chip editing cancelled.");
+    InvalidateRect(owner,nullptr,FALSE);return state.saved;
+}
 LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_CREATE:{ SetTimer(hwnd,TIMER_FRAME,33,nullptr); SetTimer(hwnd,TIMER_METRICS,500,nullptr); app->android_rotate_button=CreateWindowW(L"BUTTON",L"Rotate device",WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON,0,0,112,26,hwnd,(HMENU)ID_ANDROID_ROTATE,GetModuleHandleW(nullptr),nullptr); ShowWindow(app->android_rotate_button,SW_HIDE); app->android_fold_button=CreateWindowW(L"BUTTON",L"Unfold",WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON,0,0,88,26,hwnd,(HMENU)ID_ANDROID_FOLD,GetModuleHandleW(nullptr),nullptr); ShowWindow(app->android_fold_button,SW_HIDE); GESTURECONFIG gestures[2]{};gestures[0].dwID=GID_TWOFINGERTAP;gestures[0].dwWant=GC_TWOFINGERTAP;gestures[1].dwID=GID_PAN;gestures[1].dwWant=GC_PAN;SetGestureConfig(hwnd,0,2,gestures,sizeof(GESTURECONFIG));return 0; }
@@ -1003,7 +1098,7 @@ LRESULT CALLBACK wndproc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         else set_status(app,L"Selected component is not a custom-chip instance.");
         InvalidateRect(hwnd,nullptr,FALSE);return 0;
       }
-      case ID_EDIT_CHIP:set_status(app,L"Custom-chip copy-on-edit editor is being integrated.");return 0;
+      case ID_EDIT_CHIP:{int gate=app->selected_gate;if(gate<0)for(int i=0;i<app->snapshot.gate_count;i++)if(app->selected_gates[i]){gate=i;break;}show_chip_editor(hwnd,gate);return 0;}
       case ID_ADD_INPUT:case ID_ADD_OUTPUT:case ID_ADD_AND:case ID_ADD_OR:case ID_ADD_XOR:case ID_ADD_NOT:case ID_ADD_NAND:case ID_ADD_NOR:case ID_ADD_CLOCK:{history_record(app);CsGateType types[]={CS_INPUT,CS_OUTPUT,CS_AND,CS_OR,CS_XOR,CS_NOT,CS_NAND,CS_NOR,CS_CLOCK};int type=(int)LOWORD(wp)-(int)ID_ADD_INPUT;if(type<0||type>=9)return 0;char name[CS_NAME]{};const char* names[]={"Input","Output","AND","OR","XOR","NOT","NAND","NOR","Clock"};std::strncpy(name,names[type],CS_NAME-1);RECT client{};GetClientRect(hwnd,&client);int px=app->placement_x,py=app->placement_y;if(!app->placement_from_context){px=(int)std::lround((client.right/2-80+app->view_x)/(2.0*app->zoom));py=(int)std::lround(((client.bottom-STATUS_H+TOOLBAR_H)/2-TOOLBAR_H-45+app->view_y)/(2.0*app->zoom));}bool ok=false;{std::lock_guard<std::mutex> l(app->sim_mutex);ok=cs_add_gate(&app->sim,types[type],px,py,name)>=0;cs_render_snapshot_capture(&app->sim,&app->snapshot);}set_status(app,ok?L"Component added.":L"Could not add component (capacity or placement limit).");InvalidateRect(hwnd,nullptr,FALSE);return 0;}
       case ID_RESET:app->running=false;{std::lock_guard<std::mutex> l(app->sim_mutex);cs_reset(&app->sim);}publish(app);InvalidateRect(hwnd,nullptr,FALSE);return 0;
 case ID_ZOOM_OUT:zoom_to_selection_or_center(hwnd,1.0/1.2);return 0;case ID_ZOOM_IN:zoom_to_selection_or_center(hwnd,1.2);return 0;case ID_FIT_VIEW:fit_view(hwnd);return 0;case ID_PRESET_DESKTOP:preset(hwnd,0);return 0;case ID_PRESET_PSP:preset(hwnd,1);return 0;case ID_PRESET_ANDROID:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_FOLDABLE_SQUARE:app->android_tablet=false;app->android_square=false;app->android_foldable=true;app->android_foldable_square=true;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,5);return 0;case ID_PRESET_ANDROID_TABLET:app->android_tablet=true;app->android_square=false;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,3);return 0;case ID_PRESET_ANDROID_SQUARE:app->android_tablet=true;app->android_square=true;app->android_foldable=false;app->android_foldable_square=false;app->android_unfolded=false;app->android_rotated=false;preset(hwnd,4);return 0;
