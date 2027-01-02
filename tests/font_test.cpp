@@ -5,7 +5,10 @@ static const uint8_t bitmap[]={0,0,0,0,255,255,0,0,0,0,0,0,255,255,0,0};
 static uint32_t glyph(void*,uint32_t cp){return cp<128?cp:0;}
 static int raster(void*,uint32_t id,int,CsFontBitmap*b){if(id=='A'){b->pixels=bitmap;b->width=4;b->height=4;b->stride=4;b->advance=5;b->bearing_x=0;b->bearing_y=4;return 1;}return 0;}
 static int draws=0;static void draw(void*,const uint8_t*p,int w,int h,int stride,float,float,float,float,float){assert(p&&w>0&&h>0&&stride==w);draws++;}
-struct FaceData { int rasterized; float advance; };
+struct FaceData { int rasterized; float advance; int metric_queries; };
+static int face_metrics(void*user,uint32_t id,int,CsFontGlyphMetrics*m){FaceData*d=(FaceData*)user;d->metric_queries++;if(!id)return 0;m->width=4;m->height=4;m->advance=d->advance;m->bearing_x=0;m->bearing_y=4;return 1;}
+struct Visibility { int visible; int calls; };
+static int glyph_visible(void*user,float,float,float,float){Visibility*v=(Visibility*)user;v->calls++;return v->visible;}
 static uint32_t ascii_only(void*,uint32_t cp){return cp<128?cp:0;}
 static uint32_t korean_only(void*,uint32_t cp){return cp>=0xac00&&cp<=0xd7a3?1:(cp==0xfffd?2:0);}
 static int raster_face(void*user,uint32_t id,int,CsFontBitmap*b){FaceData*d=(FaceData*)user;d->rasterized++;if(!id)return 0;b->pixels=bitmap;b->width=4;b->height=4;b->stride=4;b->advance=d->advance;b->bearing_x=0;b->bearing_y=4;return 1;}
@@ -20,7 +23,7 @@ int main(){
  cs_font_destroy(f);
  // Automatic per-codepoint fallback: Latin comes from the primary face,
  // while Hangul is resolved and rasterized from the Korean fallback face.
- FaceData latin={0,5.0f},korean={0,12.0f};CsFontFace primary={};primary.user=&latin;primary.glyph_index=ascii_only;primary.rasterize=raster_face;
+ FaceData latin={0,5.0f,0},korean={0,12.0f,0};CsFontFace primary={};primary.user=&latin;primary.glyph_index=ascii_only;primary.rasterize=raster_face;
  CsFontFace fallback={};fallback.user=&korean;fallback.glyph_index=korean_only;fallback.rasterize=raster_face;
  f=cs_font_create(&primary,24,8);assert(f&&cs_font_add_fallback(f,&fallback));
  uint32_t glyph_id=0;uint8_t face_index=0;
@@ -33,5 +36,18 @@ int main(){
  // silently emitting no draw call when no face covers the requested codepoint.
  const char*unsupported="\xd8\xa7";assert(cs_font_draw_utf8(f,unsupported,2,0,24,1,draw,0)==1);
  assert(cs_font_measure_utf8(f,unsupported,2,&advance)&&advance==12.0f);
+ // Metrics-driven visibility must reject an uncached glyph before rasterization,
+ // then reuse the cached SDF when it becomes visible and cull it again on scroll.
+ FaceData measured={0,5.0f,0};CsFontFace measured_face={};measured_face.user=&measured;measured_face.glyph_index=ascii_only;measured_face.rasterize=raster_face;measured_face.metrics=face_metrics;
+ f=cs_font_create(&measured_face,24,8);assert(f);Visibility visibility={0,0};int before_draws=draws;
+ assert(cs_font_draw_utf8_visible(f,"A",1,100,24,1,glyph_visible,draw,&visibility)==0);
+ assert(visibility.calls==1&&measured.rasterized==0&&draws==before_draws);
+ visibility.visible=1;
+ assert(cs_font_draw_utf8_visible(f,"A",1,100,24,1,glyph_visible,draw,&visibility)==1);
+ assert(measured.rasterized==1&&draws==before_draws+1);
+ visibility.visible=0;
+ assert(cs_font_draw_utf8_visible(f,"A",1,100,24,1,glyph_visible,draw,&visibility)==0);
+ assert(measured.rasterized==1&&draws==before_draws+1&&visibility.calls==3);
+ cs_font_destroy(f);
  cs_font_destroy(f);return 0;
 }
