@@ -15,7 +15,9 @@ The original physical device remains in each event for diagnostics. Widgets shou
 | --- | --- |
 | D-pad up/down/left/right | Keyboard Up/Down/Left/Right key down/up |
 | Cross / Accept | Finger primary button down/up |
+| Keyboard Enter | Finger primary / click (also retains Enter key state) |
 | Circle / Back | Finger Back button down/up |
+| Keyboard Backspace | Finger Back button (also retains Backspace key state) |
 | Other buttons | Ordinary button events |
 
 Thus Cross is a finger-style primary activation, while Circle is the finger Back action. Platform shells can still use these actions for platform-specific navigation, but should not invent a third logical input source.
