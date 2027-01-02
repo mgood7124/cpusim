@@ -35,6 +35,10 @@ if(CPUSIM_BUILD_TESTS)
  target_include_directories(cpusim_help_test PRIVATE core)
  add_test(NAME cpusim_help_test COMMAND cpusim_help_test)
 
+ add_executable(cpusim_font_test tests/font_test.cpp)
+ target_link_libraries(cpusim_font_test PRIVATE cpusim_font)
+ add_test(NAME cpusim_font_test COMMAND cpusim_font_test)
+
  add_executable(cpusim_ui_libraries_test tests/ui_libraries_test.cpp)
  target_link_libraries(cpusim_ui_libraries_test PRIVATE cpusim_input cpusim_vector cpusim_font)
  add_test(NAME cpusim_ui_libraries_test COMMAND cpusim_ui_libraries_test)
