@@ -306,3 +306,16 @@ At 60 FPS, the frame budget is 16.67 ms. Report dropped frames and percentile ti
 - The PSP atlas backend must be connected to the active vector text path before PSP UI text benefits from these optimizations.
 
 Update this document whenever an optimization is added, removed, or benchmarked. Distinguish measured results from estimates and architectural intentions.
+
+## Width-constrained text and ellipsis
+
+Ellipsis is a text-layout operation, not a control-specific decoration. Callers that know a text region's available width should use `cs_font_draw_utf8_ellipsis` or `cs_vector_text_ellipsis` rather than measuring and manually slicing strings.
+
+- Full text is drawn unchanged when it fits.
+- When it does not fit, the renderer reserves the measured width of U+2026; if that glyph is unavailable, it falls back to three periods.
+- The retained prefix is selected at UTF-8 codepoint boundaries, and the suffix is never cut in the middle of a UTF-8 encoded codepoint.
+- Vector text supports the same operation for immediate and deferred/batched text commands. Its maximum width is expressed in canvas-local units.
+- The normal glyph visibility callback still culls each resulting glyph against the active clip, so ellipsis does not bypass scrolling or clipping.
+- If even the ellipsis marker cannot fit, no glyphs are drawn.
+
+The current truncation boundary is UTF-8-codepoint-safe; full Unicode grapheme-cluster segmentation (for example, emoji ZWJ sequences and combining-mark clusters) remains a future shaping/layout enhancement. Width measurement uses the configured shaping callback when present. Keep the available width in layout units and avoid pre-truncating strings in widgets, so resizing can naturally restore the full text.
