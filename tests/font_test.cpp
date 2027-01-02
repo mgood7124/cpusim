@@ -29,7 +29,8 @@ int main(){
  float advance=0;assert(cs_font_measure_utf8(f,"A",1,&advance)&&advance==5.0f);
  draws=0;assert(cs_font_draw_utf8_ellipsis(f,"AAAA",4,0,24,1,11,nullptr,draw,nullptr)==4&&draws==4);
  assert(cs_font_draw_utf8_ellipsis(f,"A",1,0,24,1,20,nullptr,draw,nullptr)==1&&draws==5);
- // A combining sequence cannot be cut between its base and accent.\n const char*accented="A\xcc\x81A";draws=0;assert(cs_font_draw_utf8_ellipsis(f,accented,4,0,24,1,18,nullptr,draw,nullptr)==3&&draws==3);
+ // A combining sequence cannot be cut between its base and accent.
+ const char*accented="A\xcc\x81A";draws=0;assert(cs_font_draw_utf8_ellipsis(f,accented,4,0,24,1,18,nullptr,draw,nullptr)==3&&draws==3);
  cs_font_destroy(f);
  // Automatic per-codepoint fallback: Latin comes from the primary face,
  // while Hangul is resolved and rasterized from the Korean fallback face.
