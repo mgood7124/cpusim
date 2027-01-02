@@ -45,6 +45,24 @@ API int cpusim_gate_instance(void*p,int gate){
  if(!p)return -1;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);
  return cs_gate_instance(&n->sim,gate);
 }
+API void* cpusim_chip_editor_create(void*p,int gate){
+ if(!p)return nullptr;NativeSim*parent=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>guard(parent->mutex);
+ int iid=cs_gate_instance(&parent->sim,gate);if(iid<0)return nullptr;
+ NativeSim*editor=new(std::nothrow) NativeSim();if(!editor)return nullptr;
+ int inputs[CS_MAX_GATES],outputs[CS_MAX_GATES];
+ int count=cs_copy_custom_chip_definition(&parent->sim,iid,&editor->sim,inputs,CS_MAX_GATES,outputs,CS_MAX_GATES);
+ if(count<=0){delete editor;return nullptr;}
+ editor->parent=parent;editor->parent_instance=iid;
+ if(!cs_render_snapshot_capture(&editor->sim,&editor->snapshot)){delete editor;return nullptr;}
+ return editor;
+}
+API int cpusim_chip_editor_commit(void*p){
+ if(!p)return 0;NativeSim*editor=static_cast<NativeSim*>(p);NativeSim*parent=editor->parent;
+ if(!parent)return 0;
+ std::scoped_lock<std::mutex,std::mutex>guard(parent->mutex,editor->mutex);
+ int ok=cs_update_custom_chip_instance(&parent->sim,editor->parent_instance,&editor->sim);
+ if(ok)cs_render_snapshot_capture(&parent->sim,&parent->snapshot);return ok;
+}
 API int cpusim_duplicate_chip(void*p,int gate,int x,int y,const char*name){
  if(!p)return 0;NativeSim*n=static_cast<NativeSim*>(p);std::lock_guard<std::mutex>g(n->mutex);
  int iid=cs_gate_instance(&n->sim,gate);if(iid<0)return 0;int outputs[CS_MAX_GATES];
