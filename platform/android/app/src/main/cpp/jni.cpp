@@ -1,20 +1,38 @@
 #include <jni.h>
 #include "sim.h"
+#include "cpusim_input.h"
 #include "../../../../../../core/help.h"
 #include <new>
 #include <vector>
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
+static CsInputContext* android_input=0;
 static CsSim* sim(jlong p) { return reinterpret_cast<CsSim*>(p); }
+static void android_input_submit(const CsInputEvent& event){
+ if(!android_input)return;
+ cs_input_push(android_input,&event);CsInputEvent queued{};
+ while(cs_input_poll(android_input,&queued))cs_input_dispatch(android_input,&queued);
+ cs_input_advance_time(android_input,event.timestamp);
+}
 extern "C" JNIEXPORT jlong JNICALL Java_org_cpusim_MainActivity_nativeCreate(JNIEnv*,jclass) {
     cs_memory_set_limit(CS_MEMORY_BUDGET_BYTES);
     CsSim* s = static_cast<CsSim*>(cs_memory_alloc(sizeof(CsSim))); if (!s) return 0;
     new(s) CsSim();
     if(!cs_load_builtin_demo(s)){s->~CsSim();cs_memory_free(s,sizeof(CsSim));return 0;}
+    if(!android_input)android_input=cs_input_create();
     return reinterpret_cast<jlong>(s);
 }
-extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong p){if(p){CsSim*s=sim(p);s->~CsSim();cs_memory_free(s,sizeof(CsSim));}}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeDestroy(JNIEnv*,jclass,jlong p){if(p){CsSim*s=sim(p);s->~CsSim();cs_memory_free(s,sizeof(CsSim));}if(android_input){cs_input_destroy(android_input);android_input=0;}}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeInputPointer(JNIEnv*,jclass,jlong,jint type,jint pointer,jint x,jint y,jlong timestamp){
+ CsInputEvent e={};e.type=(uint32_t)type;e.device=CS_DEVICE_TOUCH;e.source=CS_SOURCE_FINGER;e.pointer_id=(uint32_t)pointer;e.code=CS_BUTTON_PRIMARY;e.x=x;e.y=y;e.timestamp=(uint64_t)timestamp;android_input_submit(e);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeInputKey(JNIEnv*,jclass,jlong,jint type,jint key,jlong timestamp){
+ CsInputEvent e={};e.type=(uint32_t)type;e.device=CS_DEVICE_KEYBOARD;e.source=CS_SOURCE_KEYBOARD;e.code=(uint32_t)key;e.timestamp=(uint64_t)timestamp;android_input_submit(e);
+}
+extern "C" JNIEXPORT void JNICALL Java_org_cpusim_MainActivity_nativeInputGesture(JNIEnv*,jclass,jlong,jint gesture,jint contacts,jint x,jint y,jint dx,jint dy,jfloat scale,jfloat rotation,jlong timestamp){
+ cs_input_finger_gesture(android_input,(uint32_t)gesture,(uint32_t)contacts,x,y,dx,dy,scale,rotation,(uint64_t)timestamp);
+}
 extern "C" JNIEXPORT jintArray JNICALL Java_org_cpusim_MainActivity_nativeWireRoutes(JNIEnv*e,jclass,jlong p){
  if(!p)return 0;CsRenderSnapshot snap{};if(!cs_render_snapshot_capture(sim(p),&snap))return 0;
  std::vector<jint> values;values.reserve(snap.wire_count*9);
