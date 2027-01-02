@@ -29,6 +29,7 @@ internal sealed class SimulatorWorker : IDisposable
     public void Step() { Enqueue(() => { running = false; Native.cpusim_step(handle); Publish(); }); }
     public void Reset() { Enqueue(() => { running = false; Native.cpusim_reset(handle); Publish(); }); }
     public void AddGate(int type,int x,int y,string name) { Enqueue(() => { if(Native.cpusim_add_gate(handle,type,x,y,name)>=0)Publish(); }); }
+    public void Connect(int from,int to,int input) { Enqueue(() => { if(Native.cpusim_connect(handle,from,to,input)!=0)Publish(); }); }
     public Task<int> CreateChipAsync(int[] ids,int x,int y,string name) => InvokeAsync(() => { int count=Native.cpusim_create_chip(handle,ids, x,y,name);Publish();return count; });
     public Task<int> DuplicateChipAsync(int gate,int x,int y,string name) => InvokeAsync(() => { int count=Native.cpusim_duplicate_chip(handle,gate,x,y,name);Publish();return count; });
 
