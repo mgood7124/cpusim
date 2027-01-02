@@ -359,6 +359,19 @@ void preset(HWND hwnd,int p){
     RECT outer{0,0,client_w,client_h};
     DWORD style=(DWORD)GetWindowLongPtrW(hwnd,GWL_STYLE);
     DWORD ex_style=(DWORD)GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
+
+    /* Device previews keep their target viewport instead of allowing a
+       desktop-style resize to turn the Android profile into an arbitrary,
+       excessively tall window. Desktop mode restores normal resizing. */
+    if(p==0) {
+        style|=WS_THICKFRAME|WS_MAXIMIZEBOX;
+    } else {
+        style&=~(WS_THICKFRAME|WS_MAXIMIZEBOX);
+    }
+    SetWindowLongPtrW(hwnd,GWL_STYLE,(LONG_PTR)style);
+    SetWindowPos(hwnd,nullptr,0,0,0,0,
+                 SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED);
+
     AdjustWindowRectEx(&outer,style,GetMenu(hwnd)!=nullptr,ex_style);
     int w=outer.right-outer.left,h=outer.bottom-outer.top;
 
