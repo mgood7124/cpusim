@@ -413,6 +413,17 @@ int canvas_x(const App* a,int world){return 80+(int)std::lround(world*2.0*a->zoo
 int canvas_y(const App* a,int world){return TOOLBAR_H+45+(int)std::lround(world*2.0*a->zoom)-a->view_y;}
 POINT zoom_selection_anchor(HWND hwnd){
     RECT client{};GetClientRect(hwnd,&client);
+    /* The PSP-style selector is the active canvas pointer, not the selected
+       circuit object. Prefer that stable navigation position so zoom follows
+       the selector just as it does on the PSP D-pad-controlled canvas. */
+    if(app->last_canvas_pointer_valid&&app->last_canvas_pointer.x>=0&&
+       app->last_canvas_pointer.x<client.right&&
+       app->last_canvas_pointer.y>=TOOLBAR_H&&
+       app->last_canvas_pointer.y<client.bottom-STATUS_H)
+        return app->last_canvas_pointer;
+
+    /* With no active selector position, use the current selection as a
+       useful fallback before falling back to the viewport centre. */
     CsRenderSnapshot snap{};{std::lock_guard<std::mutex> lock(app->sim_mutex);snap=app->snapshot;}
     double sx=0,sy=0;int count=0;
     for(int i=0;i<snap.gate_count;i++)if(app->selected_gates[i]||i==app->selected_gate){
@@ -425,7 +436,6 @@ POINT zoom_selection_anchor(HWND hwnd){
             return {canvas_x(app,route.points[mid].x),canvas_y(app,route.points[mid].y)};
         }
     }
-    if(app->last_canvas_pointer_valid&&app->last_canvas_pointer.x>=0&&app->last_canvas_pointer.x<client.right&&app->last_canvas_pointer.y>=TOOLBAR_H&&app->last_canvas_pointer.y<client.bottom-STATUS_H)return app->last_canvas_pointer;
     return {client.right/2,(TOOLBAR_H+client.bottom-STATUS_H)/2};
 }
 void zoom_at(HWND hwnd,double factor,POINT anchor){
